@@ -2726,7 +2726,7 @@ export async function handleRequest(request, env, ctx) {
     if (tvMore) {
       const key = env.PROGRAM_LIBRARY_KEY;
       if (!key || !sameSecret(tvMore[1], key)) return notFound();
-      if (request.method !== "GET" && !(tvMore[5] && request.method === "POST")) return roomRefuse(405, "This page only answers GET.");
+      if (request.method !== "GET" && !((tvMore[5] || tvMore[2] === "say") && request.method === "POST")) return roomRefuse(405, "This page only answers GET.");
       const base = `/buttons/${key}`;
       const q = url.searchParams;
       // A DJ'S SLEEVE: the cover their playlist wears, the same file a swap
@@ -2960,8 +2960,20 @@ export async function handleRequest(request, env, ctx) {
       // another is said; the same words twice within a minute are done once
       // (a reload, a second press). What was heard and done goes to the TV
       // page by a short-lived note, never in its address.
+      // THE FMWAX TV APP POSTS THEM (v1.7, the review of 2026-11-19): the words
+      // as a form's `q`, so they are in no address; TV Bro can only make an
+      // address, so a GET is still done. An app on an older house gets this
+      // door's 405 and asks the old way.
       if (tvMore[2] === "say") {
-        const words = String(q.get("q") ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+        let asked = q.get("q");
+        if (request.method === "POST") {
+          const origin = request.headers.get("origin");
+          if (origin && origin !== "null" && origin !== url.origin) return roomRefuse(403, `This was sent from ${origin}, not from ${url.origin}.`);
+          let form = null;
+          try { form = await request.formData(); } catch { form = null; }
+          asked = form?.get("q");
+        }
+        const words = String(asked ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
         const kv = programsKV(env);
         let said;
         const x = words ? tvIntent(words, roomNames, { playNow: playNowMode(env) !== "off" }) : null;

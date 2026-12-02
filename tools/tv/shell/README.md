@@ -17,7 +17,8 @@ code and building it yourself.
   check is the address's scheme, host and port against the saved one
   (`Main.ours`).
 - **The microphone, for two things.** Guide pressed: the TV's own speech
-  recognition listens, and the words go to the house's `…/tv/say?q=`. Talk on
+  recognition listens, and the words are posted to the house's `…/tv/say`
+  (since v1.7; a command that did not get through is not said again). Talk on
   the TV: the house's own pages may have the microphone (`onPermissionRequest`),
   no other page. Android asks the TV's owner first, once. The words are never
   logged. Nothing listens off the screen: when the app leaves it (Home,
@@ -35,9 +36,15 @@ code and building it yourself.
   thing another app may set, a private IPv4 address only:
   `adb shell am start -n house.fmwax.tv/.Main -e denon 192.168.1.50`
   (`-e denon none` forgets it).
+- **Home to TV** (v1.7, optional, off until asked for). With a receiver set,
+  `adb shell am start -n house.fmwax.tv/.Main -e home tv` asks that leaving
+  the app with the remote's Home key puts the receiver on its TV input and
+  leaves it there (`-e home none` turns it off). Only Home, by Android's own
+  word that the person is leaving (`onUserLeaveHint`); standby is not that.
+  The music is not paused. A receiver already on TV gets nothing.
 - **Permissions:** the internet, the microphone, and audio settings (for
   WebRTC, Talk's line). No storage, no location, no camera.
-- **Its version** goes in the user agent (`fmwaxTV/1.6`). The house uses it
+- **Its version** goes in the user agent (`fmwaxTV/1.7`). The house uses it
   to give Talk to the app only (a TV's browser gives a page no microphone) and
   About fmwax shows it.
 

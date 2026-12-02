@@ -62,6 +62,25 @@ final class Denon {
         } });
     }
 
+    // HOME TO TV (2026-12-01, the owner: "when I hit the Home button ... can I
+    // make it that the input switches to TV rather than WiiM?"; a setting, off
+    // unless asked for: Main.homeTv). To TV and LEFT THERE: a Talk switch
+    // waiting to be undone is dropped first, in the line's order, so the
+    // back() that onStop queues after it finds nothing to undo (Codex: else
+    // the receiver went back to the WiiM). Already on TV, nothing is sent; an
+    // input not read is switched anyway (to TV twice is harmless), and the
+    // log says which happened, never a switch that did not go.
+    void homeToTv() {
+        line.execute(new Runnable() { public void run() {
+            before = null;
+            String now = input();
+            if ("TV".equals(now)) { Log.i("fmwaxTV", "Home: receiver already on TV"); return; }
+            boolean sent = send("SITV");
+            Log.i("fmwaxTV", "Home: receiver on " + (now == null ? "(not read)" : now)
+                + (sent ? ", switched to TV" : ", NOT switched (not reached)"));
+        } });
+    }
+
     // The input now, from "SI?": the receiver also sends unasked status
     // lines, so its answer is looked for among them for a second.
     private String input() {

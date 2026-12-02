@@ -51,11 +51,15 @@ import java.util.ArrayList;
 // THE RECEIVER (Denon.java) is the one thing an intent may set, a private
 // address only:
 //   adb shell am start -n house.fmwax.tv/.Main -e denon 192.168.x.y
-// and "-e denon none" forgets it.
+// and "-e denon none" forgets it. With a receiver set, "-e home tv" asks that
+// leaving the app with Home puts it on its TV input (v1.7, off until asked
+// for: Codex, a receiver set for Talk must not start switching by itself);
+// "-e home none" turns that off again.
 //
 // VOICE: Guide listens through the TV's own speech recognition (Google's),
 // and the words go to the page's …/tv/say?q=<words>, the same door TV Bro's
-// voice search used (mcp/tvsay.js), so the house does the rest.
+// voice search used (mcp/tvsay.js), so the house does the rest. Since v1.7
+// the app posts them (the words in no address) and never says them twice.
 public class Main extends Activity {
     private static final int VOICE = 1, TALK_MIC = 2;
     private SharedPreferences prefs;
@@ -83,6 +87,9 @@ public class Main extends Activity {
         String d = intent == null ? null : intent.getStringExtra("denon");
         if ("none".equals(d)) prefs.edit().remove("denon").apply();
         else if (d != null && Denon.ok(d.trim())) prefs.edit().putString("denon", d.trim()).apply();
+        String home = intent == null ? null : intent.getStringExtra("home");
+        if ("tv".equals(home)) prefs.edit().putBoolean("homeTv", true).apply();
+        else if ("none".equals(home)) prefs.edit().remove("homeTv").apply();
         String h = prefs.getString("denon", null);
         // Every start of the app comes here (the fmwax button's too): the same
         // receiver keeps its one line (Codex: a new one each time was a thread
@@ -180,6 +187,21 @@ public class Main extends Activity {
         if (web != null) web.onResume();
     }
 
+    // HOME TO TV (v1.7, see Denon.homeToTv; only with "-e home tv"). Android
+    // calls this when the person leaves the app by their own choice (Home),
+    // before onPause; not for standby or a screen that goes dark, which
+    // onPause and onStop also see (Codex: the switch hangs on this alone).
+    // The app's own asking for the microphone starts Android's question over
+    // it, which may count as leaving too, so not while that is open.
+    private boolean askingMic;
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (denon == null || askingMic || !prefs.getBoolean("homeTv", false)) return;
+        Log.i("fmwaxTV", "left by Home: receiver to TV");
+        denon.homeToTv();
+    }
+
     // Any address of the house's TV page, or of its voice door, made the
     // page's own: https://host/buttons/<key>/tv
     static String tvPage(String s) {
@@ -222,12 +244,28 @@ public class Main extends Activity {
             public void onReceivedError(WebView v, android.webkit.WebResourceRequest req, android.webkit.WebResourceError err) {
                 if (!req.isForMainFrame()) return;
                 failed = req.getUrl().toString();
+                // WORDS ARE NOT SAID AGAIN (v1.7, the review of 2026-11-19): a
+                // voice command that did not get through may have been done
+                // all the same, so what is asked again is the TV page, never
+                // the words.
+                if (isSay(req.getUrl())) { failed = page; said = null; Log.i("fmwaxTV", "words not got through: the TV page asked, not the words"); }
                 tries++;
                 Log.i("fmwaxTV", "page not reached (" + err.getDescription() + "), try " + tries);
                 showWaiting(true);
                 retryLater.postDelayed(new Runnable() { public void run() {
                     if (failed != null && web != null) { String u = failed; failed = null; web.loadUrl(u); }
                 } }, Math.min(30000, 2000L * tries));
+            }
+            // AN OLDER HOUSE (before the house took a POST at its voice
+            // door) answers the words with 405, having done nothing: they
+            // are then asked the old way, in the address, once.
+            @Override
+            public void onReceivedHttpError(WebView v, android.webkit.WebResourceRequest req, android.webkit.WebResourceResponse res) {
+                if (!req.isForMainFrame() || res.getStatusCode() != 405 || said == null || !isSay(req.getUrl())) return;
+                final String q = said;
+                said = null;
+                Log.i("fmwaxTV", "an older house (405): the words asked the old way");
+                retryLater.post(new Runnable() { public void run() { if (web != null) web.loadUrl(page + "/say?q=" + q); } });
             }
             @Override
             public void onPageFinished(WebView v, String url) {
@@ -273,6 +311,7 @@ public class Main extends Activity {
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { grantMic(req); return; }
                 if (micAsked != null) micAsked.deny();
                 micAsked = req;
+                askingMic = true;
                 requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, TALK_MIC);
             }
             @Override
@@ -345,6 +384,10 @@ public class Main extends Activity {
     private final Handler later = new Handler(Looper.getMainLooper());
     private final Handler retryLater = new Handler(Looper.getMainLooper()); // its own: say() clears `later`
 
+    // The words just posted, for an older house's 405 only (onReceivedHttpError).
+    private String said;
+    private boolean isSay(Uri u) { return ours(u) && u.getPath() != null && u.getPath().endsWith("/tv/say"); }
+
     private void say(String words, long hideAfter) {
         if (band == null) return;
         later.removeCallbacksAndMessages(null);
@@ -355,6 +398,7 @@ public class Main extends Activity {
 
     private void listen() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            askingMic = true;
             requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, VOICE);
             return;
         }
@@ -383,8 +427,9 @@ public class Main extends Activity {
                 if (heard == null || heard.isEmpty() || heard.get(0).trim().isEmpty()) { say("Didn't catch that. Press Guide and try again.", 3500); return; }
                 say("“" + heard.get(0).trim() + "”", 2500);
                 try {
+                    // POSTED (v1.7): the words in the form's body, in no address.
                     String q = URLEncoder.encode(heard.get(0).trim(), "UTF-8").replace("+", "%20");
-                    if (web != null) web.loadUrl(page + "/say?q=" + q);
+                    if (web != null) { said = q; Log.i("fmwaxTV", "words posted"); web.postUrl(page + "/say", ("q=" + q).getBytes("UTF-8")); }
                 } catch (Exception ignored) { }
             }
         });
@@ -398,6 +443,7 @@ public class Main extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] got) {
+        askingMic = false;
         boolean yes = got.length > 0 && got[0] == PackageManager.PERMISSION_GRANTED;
         if (req == VOICE && yes) listen();
         if (req == TALK_MIC && micAsked != null) {

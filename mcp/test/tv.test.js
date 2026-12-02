@@ -824,7 +824,15 @@ test("…/tv/say does it once, in the TV's room, and the TV page says what was h
     const second = await (await call(e, (await say("skip")).headers.get("location").replace(/^\/buttons\//, ""))).text();
     assert.ok(second.includes(`“skip”: Said a moment ago, not done twice: ${firstSaid}</p>`), second.match(/<p class="bsay"[^>]*>[^<]*/)?.[0]);
     assert.equal((await call(e, `wrongkey123456/tv/say?q=pause`)).status, 404);
-    assert.equal((await call(e, `${KEY}/tv/say?q=pause`, { method: "POST", body: "x" })).status, 405);
+    // The fmwax TV app posts the words (v1.7): the same door, the words in no address.
+    const form = (words, headers = {}) => call(e, `${KEY}/tv/say`, { method: "POST", body: new URLSearchParams({ q: words }).toString(),
+      headers: { cookie, "content-type": "application/x-www-form-urlencoded", ...headers } });
+    const posted = await form("what's playing");
+    assert.equal(posted.status, 303);
+    const postedPage = await (await call(e, posted.headers.get("location").replace(/^\/buttons\//, ""), { headers: { cookie } })).text();
+    assert.match(postedPage, /“what&#39;s playing”: Nothing is playing on Spotify\.<\/p>/);
+    assert.equal((await form("pause", { origin: "https://elsewhere.test" })).status, 403, "a form from another site is refused");
+    assert.equal((await call(e, `${KEY}/tv/shelf`, { method: "POST", body: "x" })).status, 405, "the other TV pages still only answer GET");
   } finally { f.restore(); }
 });
 

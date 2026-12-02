@@ -44,6 +44,10 @@ fmwax is now among the TV's apps. Add it to the home screen's favourites to keep
 
   `adb shell am start -n house.fmwax.tv/.Main -e denon 192.168.1.50`
 
+- **Home back to TV sound** (app 1.7 and later, only if you ask for it). If your music plays through that same receiver on another input, the app can put the receiver on its TV input when you leave fmwax with the remote's **Home** key, so the TV has its sound again. The music keeps playing; it is not paused. Turn it on once from a computer (`-e home none` turns it off):
+
+  `adb shell am start -n house.fmwax.tv/.Main -e home tv`
+
 **A new version of the app:** the same steps 2 to 4. It installs over the old one and keeps the address. About fmwax shows which version is on the TV.
 
 **What the app may do:** it opens only your house's pages, nothing else; only those pages may use the microphone; the address stays on the TV, out of the TV's backups. Its code is in [tools/tv/shell](../../tools/tv/shell), and the release page lists the download's checksum.
