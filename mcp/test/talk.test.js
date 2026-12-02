@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import worker, { __test } from "../worker.js";
 import { station } from "../station.js";
-import { VOICE_PROMPT, CAP_MINUTES, backendPrompt, voicePrompt } from "../voice.js";
+import { VOICE_PROMPT, VOICE_MODEL, CAP_MINUTES, backendPrompt, voicePrompt } from "../voice.js";
 import { makeEnv, installFetch, track, buttons, PID } from "./harness.js";
 import { ARCHIVE } from "../archive-identity.js";
 import { spkWords } from "../programs.js";
@@ -163,7 +163,7 @@ test("a session: the offer goes to OpenAI inside the documented shape, and an an
     assert.equal(call.headers.authorization, `Bearer ${SECRET}`);
     assert.equal(call.headers["content-type"], "application/json");
     const s = call.body.session;
-    assert.equal(s.model, "gpt-live-1");
+    assert.equal(s.model, VOICE_MODEL);
     assert.equal(s.instructions, VOICE_PROMPT);
     assert.equal(s.delegation.type, "responses");
     const r = s.delegation.responses;

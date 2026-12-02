@@ -22,7 +22,7 @@ test("the numbers are the owner's, and the models are named once", () => {
   assert.equal(CAP_MINUTES, 60, "sixty minutes a day (the owner, 2026-09-11)");
   assert.equal(BEAT_MS, 30_000, "still here, every half minute");
   assert.equal(IDLE_CLOSE_MS, 30_000, "thirty seconds after the desk has finished (the owner, 2026-09-12)");
-  assert.equal(VOICE_MODEL, "gpt-live-1");
+  assert.equal(VOICE_MODEL, "gpt-live-1.1", "gpt-live-1 shuts down 2027-06-01 (the owner, 2026-12-01)");
   assert.equal(DEFAULT_BACKEND_MODEL, "gpt-5.6-terra", "stage 0: one tool round trip fewer");
   assert.equal(backendModel({}), "gpt-5.6-terra");
   assert.equal(backendModel({ VOICE_BACKEND_MODEL: "gpt-5.6-luna" }), "gpt-5.6-luna", "luna is one config line away");

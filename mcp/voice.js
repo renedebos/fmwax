@@ -61,7 +61,16 @@ export const IDLE_CLOSE_MS = 30_000;
 // The backend's text is a few cents a set on top and is not metered here.
 export const VOICE_CENTS_PER_MINUTE = 5;
 
-export const VOICE_MODEL = "gpt-live-1";
+// THE VOICE MODEL, named here and nowhere else (the owner, 2026-12-01: "use
+// the most recent gpt-live-1.1"). OpenAI's docs that day: gpt-live-1.1 hears
+// more accurately and keeps one accent across languages, at the same $0.05 a
+// minute, on the same /v1/live/sessions with the same session shape;
+// gpt-live-1 is deprecated and shuts down 2027-06-01. Each model has its own
+// limit on calls at once. TO MOVE TO A NEWER ONE: check its model page (the
+// price, and that it still takes /v1/live/sessions), change this line and
+// the one test that names it (test/voice-shape.test.js), deploy, make one
+// call. The setup page's Talk step asks OpenAI about this same name.
+export const VOICE_MODEL = "gpt-live-1.1";
 // Stage 0, 2026-09-12: both backend models played Sunny's hour to her brief;
 // terra did it in one tool round trip, luna took two. In a voice turn the
 // round trip is the cost that shows, so terra is the default and luna is one
@@ -222,7 +231,7 @@ export function canonicalDevice(args, devices) {
 // ------------------------------------------------------------ the prompts
 
 // In the sections OpenAI's prompting guide asks for. The VOICE prompt is what
-// gpt-live-1 hears; the BACKEND prompt goes to the Responses model that
+// the voice model (VOICE_MODEL) hears; the BACKEND prompt goes to the Responses model that
 // holds the tools. The DJ briefs are NOT copied in — get_dj returns them,
 // which is how Claude works today and how stage 0 measured both models.
 // THE ARCHIVE, SAID (the owner, 2026-10-10, asking Talk for a night of the

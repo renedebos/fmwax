@@ -395,7 +395,7 @@ Other decisions worth knowing:
   ledger (`station.js`, the `voice-*` ops; the day is the house's, from
   `HOUSE_TZ`, else the Tidal country's capital, else UTC) if at least a
   minute of the day's sixty is left, builds the GPT-Live session —
-  `gpt-live-1` with the voice prompt, delegating to `VOICE_BACKEND_MODEL`
+  `VOICE_MODEL` (`gpt-live-1.1`, voice.js) with the voice prompt, delegating to `VOICE_BACKEND_MODEL`
   (default `gpt-5.6-terra`) with the backend prompt, the voice's function
   definitions and `web_search` — binds OpenAI's session id to the row, and
   returns the answer with a per-session capability. **A line is charged by
