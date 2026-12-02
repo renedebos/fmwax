@@ -1064,7 +1064,7 @@ const TV_SCRIPT = `<script>
     main.setAttribute("data-tone", b.tone); q(".band").setAttribute("data-tone", b.tone);
     set(q(".b1 span"), b.title || ""); set(q(".b2 span"), b.line2 || ""); show(q(".b2"), !!b.line2);
     set(q(".b3 span"), b.line3 || ""); show(q(".b3"), !!b.line3);
-    pic(q(".sleeve"), b.art); pic(q(".dcover"), b.art); pic(q(".dbg"), b.art); pic(q(".acover"), b.art);
+    pic(q(".sleeve"), b.art); pic(q(".dcover"), b.art); pic(q(".dbg"), b.art);
     var c = b.ctl || null;
     all("[data-t=main]").forEach(function (m) {
       m.setAttribute("data-do", c ? c.do : ""); m.setAttribute("data-device", c ? c.device : "");
@@ -1098,6 +1098,10 @@ const TV_SCRIPT = `<script>
   function fillAbout() {
     var a = song.about, b = band || {}, f = song.facts;
     set(q(".a1"), b.title || ""); set(q(".a2"), b.artist || ""); set(q(".a3"), b.album || "");
+    /* ITS COVER WITH ITS TITLE (the owner, 2026-12-01: the page stays on its
+       song when the next one starts, but the cover changed to the next
+       song's): drawn here, with the words, not with every look. */
+    pic(q(".acover"), b.art);
     show(q(".awords"), !!a);
     if (a) {
       set(q(".albl"), [a.dj, a.label, a.years].filter(Boolean).join(" \\u00b7 "));

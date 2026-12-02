@@ -1388,3 +1388,11 @@ test("the TV's About this song draws the added blocks under their own labels", a
   assert.ok(src.includes('"About the artist"') && src.includes("About the song, from Last.fm"));
   assert.ok(src.includes("From Last.fm, written by its listeners."));
 });
+
+test("About this song keeps its own cover: drawn with its title, not with every look", () => {
+  const html = renderTv({ base: "/b/k", rooms: [{ name: "Pro Plus", slug: "pro-plus", wiim: true }], room: { name: "Pro Plus", slug: "pro-plus", wiim: true }, now: null, readings: {} });
+  const draw = html.slice(html.indexOf("function draw()"), html.indexOf("function fillAbout()"));
+  const fill = html.slice(html.indexOf("function fillAbout()"), html.indexOf("function fillAbout()") + 900);
+  assert.ok(draw.length > 100 && !draw.includes('".acover"'), "a look (the next song) does not touch About's cover");
+  assert.ok(fill.includes('pic(q(".acover"), b.art)'), "it is drawn where About's title is");
+});
