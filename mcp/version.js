@@ -2,11 +2,11 @@
 // repository; a copy made by tools/copy/make-copy.mjs has the commit it was
 // made from here, which the setup page compares with the public repository's
 // newest (updates.js) to say when a newer version is out.
-export const VERSION = "b1f36618ef51bee78ac3dea30c5c7467bad52066";
+export const VERSION = "e0b1380234ebd5182cf27cd4aedd70a099297118";
 // The day that copy was made, YYYY-MM-DD in the maker's own zone: what a
 // person reads ("the version of 5 November 2026"; the owner, 2026-11-05).
 // Stamped by the copy script with VERSION.
-export const VERSION_DAY = "2026-12-01";
+export const VERSION_DAY = "2026-12-02";
 // True once this house's own GitHub copy was brought up to date by its "Get
 // the latest version" workflow (install/update.mjs sets it): updates are on,
 // whether or not the setup page saw them turned on.

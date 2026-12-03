@@ -53,7 +53,7 @@ import {
 import { activateProgram, askLine, refireWaiting, reviseProgram, settleRecord } from "./writes.js";
 import { ASK_START_CALLS, asksToStart, startAsked } from "./asks.js";
 import { fromRecord, sendBackWords, setBreaks } from "./setcheck.js";
-import { logWeek, repeatsField, weekBreak, weekField } from "./week.js";
+import { logWeek, repeatsField, weekBreak, weekField, restMarks, REST_NOTE } from "./week.js";
 import { LASTFM_NOTE, lastfmFor } from "./lastfm.js";
 import { lookUpAndKeep } from "./musicbrainz.js";
 import { geniusOn, geniusSong } from "./genius.js";
@@ -92,7 +92,7 @@ export function talkMayWrite(env, pl) {
 // was not sent back already. A ledger that cannot answer counts nothing.
 // `stamped`: a send-back was waiting under this key, which this call answers.
 // `week`: the playlist a request's or an endless job's set is going to, and
-// the house's week is counted with the rules (NOT THIS WEEK, week.js): a song
+// the house's week is counted with the rules (NOT THIS MONTH, week.js): a song
 // from it is sent back once like any break, so the curator can swap it before
 // the set lands. A chat write is flagged after it lands instead.
 async function countRules(env, key, uris, spacing, last, { withinMs = 0, lastActs = [], week = null } = {}) {
@@ -244,7 +244,7 @@ export async function callTool(env, name, args, budget) {
             "Take a record's year from here, never from search_tracks' `released`, which is often a reissue." } : {};
         })()),
         // THE HOUSE'S WEEK (2026-11-07, week.js): every DJ's songs of the
-        // last seven days, which house_rules' NOT THIS WEEK keeps out.
+        // last seven days, which house_rules' NOT THIS MONTH keeps out.
         ...(await weekField(env)),
         house_rules: HOUSE_RULES,
       };
@@ -475,8 +475,8 @@ export async function callTool(env, name, args, budget) {
           "artist's cut of the same riddim or tune, another take is not a repeat (2026-09-25: The Selector read 150 " +
           "avoided songs as used-up riddims and made a 6-song set). Make the minutes asked, three quarters at the " +
           "least: \"a short true set\" is for a listener's narrow request, never for an endless job, whose field is " +
-          "the DJ's whole brief. Leave out the songs in get_dj's `played_last_7_days` too, every DJ's of the house's week, " +
-          "as house_rules' NOT THIS WEEK says: a set holding one is sent back once. " +
+          "the DJ's whole brief. Leave out the songs in get_dj's `played_last_30_days` too, every DJ's of the house's last 30 days, and any " +
+          "search result marked `played`, as house_rules' NOT THIS MONTH says: a set holding one is sent back once. " +
           "NO SAME TITLE BACK TO BACK (the owner, 2026-09-27, after The Selector played " +
           "three Cuss Cusses in a row): in an endless job no two songs in a row share a title — counting `ends_with`, " +
           "the song already last on the list — whatever the brief says about versions; spread them through the " +
@@ -672,7 +672,7 @@ export async function callTool(env, name, args, budget) {
       const last = kind === "topup" && Array.isArray(before) ? before.at(-1) ?? null : null;
       const counted = await countRules(env, `job:${jobId}`, keep, tunedSpacing(env, findDj(env, p.dj)), last,
         { lastActs: kind === "topup" ? lastBatchActs(state.sessions?.[bkey], tunedSpacing(env, findDj(env, p.dj))?.batchActs) : [],
-          // NOT THIS WEEK (week.js). An endless job's own songs are logged as
+          // NOT THIS MONTH (week.js). An endless job's own songs are logged as
           // they play, by the watch, never here: nothing is logged on write.
           week: { playlist: p.playlist } });
       if (counted.sendBack) {
@@ -1225,7 +1225,7 @@ export async function callTool(env, name, args, budget) {
       // claimed: sent back once, then written as sent with the breaks said.
       // A tenant's preset, or the live guest (MC-18).
       const pid = dest.guest ? dest.pl.id : configuredPlaylistId(env, dj.alias);
-      // NOT THIS WEEK is counted with them (week.js): a request once written
+      // NOT THIS MONTH is counted with them (week.js): a request once written
       // is settled, so a repeat can only be swapped before the write.
       const counted = await countRules(env, `req:${requestId}`, args.uris, tunedSpacing(env, dj), null,
         { week: { playlist: pid } });
@@ -2090,11 +2090,16 @@ export async function callTool(env, name, args, budget) {
       // THE SEARCH COUNT (the owner, 2026-11-08): one line a call, so a day's
       // searches can be laid beside the sets they made (`set:` below).
       console.log(`search: n=${resolved.length} missed=${unmatched.length} failed=${failed.length} catalog=${cat.name}`);
+      let rested = 0;
       if (seen.length && env.STATION) {
-        try { await station(env, "seen-put", { rows: seen.slice(0, 300) }, { unbudgeted: true }); } catch { /* not counted, then */ }
+        try {
+          const kept = await station(env, "seen-put", { rows: seen.slice(0, 300), played: true }, { unbudgeted: true });
+          rested = restMarks(env, resolved, kept?.played);
+        } catch { /* not counted, then */ }
       }
       return {
         resolved,
+        ...(rested ? { note_played: REST_NOTE } : {}),
         ...(unmatched.length
           ? { no_matches: unmatched, note: "re-query these with different wording" }
           : {}),

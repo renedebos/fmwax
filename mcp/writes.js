@@ -421,7 +421,7 @@ export async function reviseProgram(env, args, budget) {
       const week = brought.length ? await logWeek(env, { uris: brought, items: out.items, dj: dj?.key ?? null,
         catalog: pl.catalog ?? playlistRef(pl.id)?.catalog ?? null, playlist: pl.id }) : [];
       if (week.length) {
-        warnings.push(`Already in the house's last 7 days (NOT THIS WEEK): ${week.map((r) => repeatLine(env, r)).join("; ")}. ` +
+        warnings.push(`Already in the house's last 30 days (NOT THIS MONTH): ${week.map((r) => repeatLine(env, r)).join("; ")}. ` +
           "Swap any the listener did not ask for by name.");
       }
       // The write cleared `ask:<playlistId>`, as every write does; the kept

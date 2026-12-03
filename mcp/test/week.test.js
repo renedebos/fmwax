@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import worker, { __test } from "../worker.js";
 import { makeEnv, installFetch, track } from "./harness.js";
-import { station, weekList, weekRepeats, WEEK_MS, WEEK_REDO_MS } from "../station.js";
+import { station, weekList, weekRepeats, REST_MS, WEEK_REDO_MS } from "../station.js";
 import { endlessRemember } from "../endless.js";
 import { HOUSE_RULES } from "../djs.js";
 
@@ -30,12 +30,15 @@ test("the rules: a repeat is a song the week holds, never one older, never this 
   const now = Date.parse("2026-11-07T20:00:00Z");
   const rows = [
     { uri: "a", label: "A — a", at: now - 2 * 24 * 3600e3, playlist: "p1", dj: "soul" },
-    { uri: "b", label: "B — b", at: now - WEEK_MS - 1, playlist: "p1", dj: "soul" },
+    { uri: "b", label: "B — b", at: now - REST_MS - 1, playlist: "p1", dj: "soul" },
     { uri: "c", label: "C — c", at: now - 10 * MIN, playlist: "p2", dj: "vibe" },
     { uri: "a", label: "A — a", at: now - 3 * 24 * 3600e3, playlist: "p2", dj: "hank" },
   ];
   assert.deepEqual(weekRepeats(rows, ["a", "b", "c", "z"], { playlist: "p9", now }).map((r) => r.uri), ["a", "c"],
-    "b is eight days old: out of the week");
+    "b is a day past the thirty: out of the rest");
+  assert.equal(REST_MS, 30 * 24 * 3600e3, "thirty days (the owner, 2026-12-02); seven before");
+  assert.deepEqual(weekRepeats([{ uri: "q", label: "Q — q", at: now - 20 * 24 * 3600e3, playlist: "p1" }], ["q"], { now }).map((r) => r.uri), ["q"],
+    "a song of twenty days ago still rests");
   assert.equal(weekRepeats(rows, ["a"], { now })[0].dj, "soul", "the newest write it was in");
   assert.deepEqual(weekRepeats(rows, ["c"], { playlist: "p2", now }), [],
     "the same playlist half an hour on is the set being fixed, not a song heard again");
@@ -51,7 +54,7 @@ test("the list: newest first, each song once by recording and by name, unnamed o
     { seq: 3, uri: "a2", label: "Prince — Kiss", at: now - 2 * 3600e3 },
     { seq: 4, uri: "b", label: "Chic — Good Times", at: now - 4 * 3600e3 },
     { seq: 5, uri: "c", label: null, at: now - 5 * 3600e3 },
-    { seq: 6, uri: "d", label: "Old — Song", at: now - WEEK_MS - 1 },
+    { seq: 6, uri: "d", label: "Old — Song", at: now - REST_MS - 1 },
   ];
   assert.deepEqual(weekList(rows, { now }), { songs: ["Prince — Kiss", "Chic — Good Times"], more: 0 });
   assert.deepEqual(weekList(rows, { now, max: 1 }), { songs: ["Prince — Kiss"], more: 1 });
@@ -70,8 +73,8 @@ test("a set written to a playlist is logged once it lands, read back in every DJ
       "names from the write's own read-back");
 
     const dj = await callTool(e, "get_dj", { name: "Hank" }, b());
-    assert.equal(dj.played_last_7_days.length, 3, "another DJ's brief carries the house's week");
-    assert.match(dj.house_rules, /NOT THIS WEEK\. A track in played_last_7_days stays out of a new set unless the listener named it/);
+    assert.equal(dj.played_last_30_days.length, 3, "another DJ's brief carries the house's week");
+    assert.match(dj.house_rules, /NOT THIS MONTH\. A track in played_last_30_days, or one a search marks `played`, stays out of a new set unless the listener named it/);
 
     // Another playlist an hour on: two of the three are this week's.
     const later = await callTool(e, "replace_playlist", { playlist: "other", uris: [T(2), T(4), T(3)] }, b());
@@ -114,7 +117,7 @@ test("an undo is not a new choice: restore_playlist logs nothing", async () => {
 test("the week lasts seven days: older writes leave the list and the table", async () => {
   const e = house();
   const now = Date.now();
-  await station(e, "played-log", { rows: [[T(1), "Old — One"]], playlist: "p", now: now - WEEK_MS - 2 * MIN });
+  await station(e, "played-log", { rows: [[T(1), "Old — One"]], playlist: "p", now: now - REST_MS - 2 * MIN });
   await station(e, "played-log", { rows: [[T(2), "New — Two"]], playlist: "p", now: now - MIN });
   assert.deepEqual((await station(e, "played-list", {})).songs, ["New — Two"]);
   assert.deepEqual(week(e).map((r) => r.uri), [T(2)], "pruned on the next write");
@@ -145,18 +148,24 @@ test("a request's set holding a song from this week is sent back once, then writ
     // Sade played on another preset two days ago.
     await station(e, "played-log", { rows: [[uris[2], null]], dj: "soul", playlist: "elsewhere", now: Date.now() - 2 * 24 * 3600e3 });
     assert.equal(week(e)[0].label, "Sade — Smooth Operator", "a song logged without a name takes the one search_tracks showed");
+    // A search marks the resting song on the candidate itself, and no other.
+    const again = await callTool(e, "search_tracks", { queries: ["song 3", "song 1"] }, b());
+    assert.equal(again.resolved[0].results[0].played, "2 days ago, Soul");
+    assert.equal(again.resolved[1].results[0].played, undefined);
+    assert.match(again.note_played, /marked `played` was in the house's last 30 days \(NOT THIS MONTH/);
+    assert.equal(found.note_played, undefined, "nothing resting, nothing said");
 
     await worker.fetch(new Request(`https://x.test/buttons/${KEY}/vibe/request`, { method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" }, body: "mood=a%20party&length=60" }), e);
     const queue = await callTool(e, "list_requests", {}, b());
-    assert.equal(queue.played_last_7_days, undefined, "not in the queue: the curator reads it in get_dj, once");
-    assert.deepEqual((await callTool(e, "get_dj", { name: "Vibe" }, b())).played_last_7_days, ["Sade — Smooth Operator"]);
+    assert.equal(queue.played_last_30_days, undefined, "not in the queue: the curator reads it in get_dj, once");
+    assert.deepEqual((await callTool(e, "get_dj", { name: "Vibe" }, b())).played_last_30_days, ["Sade — Smooth Operator"]);
     const { request_id } = queue.requests[0];
     await assert.rejects(callTool(e, "fulfill_request", { request_id, uris }, b()),
-      /Not written: .*song 3 was already played this week \(Sade — Smooth Operator \(2 days ago, Soul\)\): keep one only if the listener asked for it by name/);
+      /Not written: .*song 3 was already played in the last 30 days \(Sade — Smooth Operator \(2 days ago, Soul\)\): keep one only if the listener asked for it by name/);
     const out = await callTool(e, "fulfill_request", { request_id, uris }, b());
     assert.equal(out.status, "ready", "sent back once, then written as sent: the listener may have named it");
-    assert.match(out.written_as_sent[0], /song 3 was already played this week/);
+    assert.match(out.written_as_sent[0], /song 3 was already played in the last 30 days/);
     assert.deepEqual(week(e).slice(1).map((r) => [r.uri, r.dj, r.btn]), uris.map((u) => [u, "vibe", 1]),
       "the request's set is this week's now, on preset 1");
   } finally { globalThis.fetch = inner; sp.restore(); }
@@ -198,7 +207,7 @@ test("an endless DJ's songs are this week's as they play, never as they are writ
     // A song another DJ's request played this week: sent back once.
     await station(e, "played-log", { rows: [[T(1), "Someone — Elsewhere"]], dj: "soul", playlist: "elsewhere" });
     await assert.rejects(callTool(e, "extend_endless", { job_id: job.job_id, uris: [T(1), T(2), T(3)] }, b()),
-      /song 1 was already played this week/);
+      /song 1 was already played in the last 30 days/);
     const out = await callTool(e, "extend_endless", { job_id: job.job_id, uris: [T(1), T(2), T(3)] }, b());
     assert.equal(out.status, "added");
     assert.ok(![T(2), T(3)].some((u) => week(e).some((r) => r.uri === u)), "a top-up's songs are not logged as written");
@@ -213,7 +222,7 @@ test("endlessRemember answers what it added, so only newly heard songs are logge
 });
 
 test("the house rule is the owner's, word for word", () => {
-  assert.ok(HOUSE_RULES.includes("NOT THIS WEEK. A track in played_last_7_days stays out of a new set " +
+  assert.ok(HOUSE_RULES.includes("NOT THIS MONTH. A track in played_last_30_days, or one a search marks `played`, stays out of a new set " +
     "unless the listener named it. A different take of the same song is fine. If the write reports " +
     "repeats you didn't intend, swap them."));
 });

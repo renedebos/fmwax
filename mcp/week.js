@@ -1,3 +1,9 @@
+// THIRTY DAYS SINCE 2026-12-02 (the owner: "build the 30 day song rest"): a
+// week let a hit back every eight days (Smooth Operator four times in ten
+// weeks); the words below still say "week" where the code does. A search
+// marks a resting song `played` (restMarks), since a month of songs is more
+// than the list a brief can carry.
+//
 // THE HOUSE'S WEEK (the owner, 2026-11-07: "a 7-day recently written track
 // log so DJs stop repeating songs across request sets. Tracks only"). Every
 // song a DJ put in front of the house in the last seven days, whoever the DJ
@@ -80,17 +86,35 @@ export async function logHeard(env, heard) {
   }
 }
 
-// The week as a DJ reads it, in get_dj's brief: { played_last_7_days }
+// The week as a DJ reads it, in get_dj's brief: { played_last_30_days }
 // and, past the list's length, how many more the write still catches.
 export async function weekField(env) {
   if (!env?.STATION) return {};
   let got = null;
   try { got = await station(env, "played-list", {}, { unbudgeted: true }); } catch { got = null; }
   if (!got?.ok || !got.songs?.length) return {};
-  return { played_last_7_days: got.songs,
-    ...(got.more ? { played_last_7_days_note: `And ${got.more} older songs, not listed: the house still names them ` +
-      "if a set holds one." } : {}) };
+  return { played_last_30_days: got.songs,
+    ...(got.more ? { played_last_30_days_note: `And ${got.more} older songs, not listed: search_tracks marks one ` +
+      "`played` when it finds it, and the house still names them if a set holds one." } : {}) };
 }
+
+// A search's results, each resting song marked: `played` is the ledger's
+// answer to seen-put ({ uri: { at, dj } }).
+export function restMarks(env, resolved, played, now = Date.now()) {
+  let n = 0;
+  for (const r of resolved ?? []) {
+    for (const t of r.results ?? []) {
+      const p = t?.uri ? played?.[t.uri] : null;
+      if (!p) continue;
+      const who = p.dj ? findDj(env, p.dj)?.name ?? p.dj : null;
+      t.played = `${agoWords(p.at, now)}${who ? `, ${who}` : ""}`;
+      n += 1;
+    }
+  }
+  return n;
+}
+export const REST_NOTE = "A result marked `played` was in the house's last 30 days (NOT THIS MONTH in house_rules): " +
+  "leave it out unless the listener named that song; another take of it is fine.";
 
 // When, in words a DJ reads at a glance.
 export function agoWords(at, now = Date.now()) {
@@ -111,7 +135,7 @@ export function repeatLine(env, r, now = Date.now()) {
 export function repeatsField(env, repeats, now = Date.now()) {
   if (!repeats?.length) return {};
   return { repeats: repeats.map((r) => repeatLine(env, r, now)),
-    repeats_note: "Already in the house's last 7 days (NOT THIS WEEK in house_rules). Written as sent: swap any " +
+    repeats_note: "Already in the house's last 30 days (NOT THIS MONTH in house_rules). Written as sent: swap any " +
       "the listener did not name, with the whole set rewritten." };
 }
 
@@ -122,6 +146,6 @@ export function weekBreak(env, played, uris, now = Date.now()) {
   if (!at.length) return [];
   const where = at.length === 1 ? `song ${at[0].i + 1} was` : `songs ${at.map((x) => x.i + 1).join(", ")} were`;
   const names = at.slice(0, 5).map((x) => repeatLine(env, x.r, now)).join("; ");
-  return [`${where} already played this week (${names}${at.length > 5 ? "; …" : ""}): keep one only if the ` +
+  return [`${where} already played in the last 30 days (${names}${at.length > 5 ? "; …" : ""}): keep one only if the ` +
     "listener asked for it by name"];
 }

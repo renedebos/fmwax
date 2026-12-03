@@ -8,7 +8,7 @@
 
 import { advance, decideSubmit, prunable, decideClaim, destinationHolder, waitingOn,
   voiceDecide, voiceDue, voiceTotals, voiceEndFor, voiceSweepDecide,
-  helperPutDoc, playerPutDoc, playerForgetDoc, keptPlayerOut, weekRepeats, weekList, WEEK_MS,
+  helperPutDoc, playerPutDoc, playerForgetDoc, keptPlayerOut, weekRepeats, weekList, REST_MS,
   alexaOnceAnswer, ALEXA_SEEN_KEEP_MS, alexaHeardRow, ALEXA_HEARD_KEEP } from "../station.js";
 import { APP_CSS } from "../programs.js";
 import { endlessPeekOf } from "../endless.js";
@@ -569,7 +569,14 @@ export function makeStation() {
       for (const [uri, lead, title, album, ms] of (args.rows ?? []).slice(0, 300)) {
         if (uri) seen.set(uri, { uri, lead, title, album, ms: Number(ms) || 0 });
       }
-      return { ok: true };
+      const played = {};
+      if (args.played) {
+        const want = new Set((args.rows ?? []).map((r) => r?.[0]));
+        for (const r of week) {
+          if (want.has(r.uri) && r.at >= now - REST_MS && (!played[r.uri] || r.at > played[r.uri].at)) played[r.uri] = { at: r.at, dj: r.dj ?? null };
+        }
+      }
+      return { ok: true, played };
     }
     if (op === "seen-get") {
       const tracks = {};
@@ -591,12 +598,12 @@ export function makeStation() {
           dj: args.dj ?? null, btn: Number.isInteger(args.btn) ? args.btn : null, catalog: args.catalog ?? null,
           playlist: args.playlist ?? null, source: args.source === "played" ? "played" : "written" });
       }
-      for (let i = week.length - 1; i >= 0; i--) if (week[i].at < now - WEEK_MS) week.splice(i, 1);
+      for (let i = week.length - 1; i >= 0; i--) if (week[i].at < now - REST_MS) week.splice(i, 1);
       return { ok: true, repeats, write_id, logged: rows.length };
     }
     if (op === "played-by") {
       const seenBy = new Set(), out = [];
-      for (const r of week) if (r.at >= now - WEEK_MS && r.dj && r.label && !seenBy.has(`${r.label}|${r.dj}`)) { seenBy.add(`${r.label}|${r.dj}`); out.push({ label: r.label, dj: r.dj }); }
+      for (const r of week) if (r.at >= now - REST_MS && r.dj && r.label && !seenBy.has(`${r.label}|${r.dj}`)) { seenBy.add(`${r.label}|${r.dj}`); out.push({ label: r.label, dj: r.dj }); }
       return { ok: true, rows: out };
     }
     if (op === "played-list") return { ok: true, ...weekList(week, { now, ...(Number(args.max) > 0 ? { max: Number(args.max) } : {}) }) };

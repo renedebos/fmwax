@@ -195,15 +195,15 @@ Nothing the app sends can make a start quieter: a start plays at the volume the 
 
 ## Repeats
 
-> {if endless} No song from the last 7 days, and a DJ doesn't play a song again until 150 of their others have played.
-> No song from the last 7 days, and never the same song twice in one set.
+> {if endless} No song from the last 30 days, and a DJ doesn't play a song again until 150 of their others have played.
+> No song from the last 30 days, and never the same song twice in one set.
 
 {if endless} An endless DJ remembers what they've played, so the same preset, pressed night after night, keeps finding something new.
 
-- **Nothing from this week** (since 2026-11-07). A song played in the last **7 days**, by any DJ on any preset, stays out of a new set, unless you asked for that song by name. Another take of it (a live one, a remaster) is a different song and can play. A set counts once it's on a preset; an undo, or an old set put back, doesn't. [week.js; station.js `played_week`]
-- {if endless} **For an endless DJ, only what played** goes into the week, as with their own list below.
-- **How it's kept to.** Every DJ gets the week's list before making a set. A set asked for on a DJ's page, or by an endless preset, that still holds one is sent back to the DJ once (see the checks below). A set made in Claude, ChatGPT or Talk is written as sent, and the DJ is told which songs were already heard this week, to swap.
-- {if endless} **150 songs before a repeat.** Each DJ keeps a list of the last **150 songs** they played, and leaves them out of every new set. That's about five evenings of listening, but it's counted in songs, not days. A DJ you play every night would come round to a song within a week, which the week's rule above now stops. One you play once a month may not for months. The list belongs to the DJ, not the preset, so it goes with them to another number. [house.json `endless`: `noRepeatSongs`; endless.js `endlessRemember`]
+- **Nothing from the last 30 days** (since 2026-12-02). A song played in the last **30 days**, by any DJ on any preset, stays out of a new set, unless you asked for that song by name. It was 7 days at first; a hit then came back every week or two. Another take of it (a live one, a remaster) is a different song and can play. A set counts once it's on a preset; an undo, or an old set put back, doesn't. [week.js; station.js `played_week`]
+- {if endless} **For an endless DJ, only what played** goes into the 30 days, as with their own list below.
+- **How it's kept to.** Every DJ gets the list of the newest 400 before making a set, and a song the DJ looks up is marked if it's resting. A set asked for on a DJ's page, or by an endless preset, that still holds one is sent back to the DJ once (see the checks below). A set made in Claude, ChatGPT or Talk is written as sent, and the DJ is told which songs were already heard in the 30 days, to swap.
+- {if endless} **150 songs before a repeat.** Each DJ keeps a list of the last **150 songs** they played, and leaves them out of every new set. That's about five evenings of listening, but it's counted in songs, not days. A DJ you play every night would come round to a song within a week, which the 30-day rule above now stops. One you play once a month may not for months. The list belongs to the DJ, not the preset, so it goes with them to another number. [house.json `endless`: `noRepeatSongs`; endless.js `endlessRemember`]
 - {if endless} **Only what played counts.** A song that was on the playlist but never played isn't used up (since 2026-09-25).
 - {if endless} **Nothing the house just played.** Anything heard in the last **3 hours** is left out too, whoever played it: another DJ, the Shelf, the Spotify app itself. This comes from Spotify's own history, which logs a song only after about 30 seconds, so a quick skip doesn't count, and music from another service or the radio isn't in it (since 2026-10-18). [endless.js `HEARD_WINDOW_MS`]
 - {if endless} **Nothing twice on one playlist.** New songs added to a playing set never repeat one already on it.
@@ -213,7 +213,7 @@ Nothing the app sends can make a start quieter: a start plays at the volume the 
 **The house checks a set before it plays:** every endless set, every set asked for on a DJ's page (since 2026-10-18), and a set asked of a DJ by name, by voice or in Claude or ChatGPT (since 2026-10-24). A set that names no DJ isn't checked.
 
 - Never the same recording twice.
-- No song from this week, unless you asked for it by name (since 2026-11-07). Checked like this for an endless set and a set asked for on a DJ's page; a set asked by voice or in Claude or ChatGPT is told after it's written instead.
+- No song from the last 30 days, unless you asked for it by name (since 2026-12-02). Checked like this for an endless set and a set asked for on a DJ's page; a set asked by voice or in Claude or ChatGPT is told after it's written instead.
 - Never one song twice in two versions: a remaster, a live take, another mix or edit (since 2026-09-27).
 - Never the same song or title back to back: a song's versions are spread through the set.
 - Each DJ's own spacing of artists. Genre and Sessions never play an act twice in a row, or three times an hour. Soul never plays three in a row from one act. Vibe plays one song an act. Deep Dive never plays two from one album in a row. Sessions' top-ups leave out the acts of the last two batches (since 2026-11-02). The **Same artist** slider changes the spacing.

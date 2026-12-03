@@ -592,7 +592,8 @@ const SCHEMA = `
   -- THE HOUSE'S WEEK (2026-11-07, week.js): every song a DJ put in front of
   -- the house in the last seven days, one row a song and one write_id a
   -- write. A set written to a playlist counts once it landed; an endless
-  -- DJ's songs once they played. Kept seven days, pruned on the next write.
+  -- DJ's songs once they played. Kept seven days until 2026-12-02, thirty
+  -- since (REST_MS); pruned on the next write.
   CREATE TABLE IF NOT EXISTS played_week (
     seq      INTEGER PRIMARY KEY AUTOINCREMENT,
     write_id TEXT NOT NULL,
@@ -651,13 +652,17 @@ export const hourKey = (now) => new Date(now).toISOString().slice(0, 13);
 // playlist took less than half an hour ago: that is the same set being fixed
 // (a send-back answered, "swap song 3", a revise), not a song heard again.
 // Each repeat once, in the set's order, with its newest row.
-export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+// THIRTY DAYS since 2026-12-02 (the owner: "build the 30 day song rest",
+// after Smooth Operator four times in ten weeks, each more than a week
+// apart); seven before. The table and the functions keep "week" in their
+// names. Rows already kept are a week's, so the rest fills over 23 days.
+export const REST_MS = 30 * 24 * 60 * 60 * 1000;
 export const WEEK_REDO_MS = 30 * 60 * 1000;
 export function weekRepeats(rows, uris, { playlist = null, now = Date.now() } = {}) {
   const want = new Set(uris);
   const hit = new Map();
   for (const r of rows ?? []) {
-    if (!r?.uri || !want.has(r.uri) || !(r.at >= now - WEEK_MS)) continue;
+    if (!r?.uri || !want.has(r.uri) || !(r.at >= now - REST_MS)) continue;
     if (playlist && r.playlist === playlist && r.at >= now - WEEK_REDO_MS) continue;
     const had = hit.get(r.uri);
     if (!had || r.at > had.at) hit.set(r.uri, r);
@@ -672,7 +677,7 @@ export function weekRepeats(rows, uris, { playlist = null, now = Date.now() } = 
 // check. Past `max`, counted rather than listed.
 export const WEEK_LIST_MAX = 400;
 export function weekList(rows, { now = Date.now(), max = WEEK_LIST_MAX } = {}) {
-  const fresh = (rows ?? []).filter((r) => r?.uri && r.at >= now - WEEK_MS)
+  const fresh = (rows ?? []).filter((r) => r?.uri && r.at >= now - REST_MS)
     .sort((a, b) => b.at - a.at || (a.seq ?? 0) - (b.seq ?? 0));
   const uris = new Set(), labels = new Set(), songs = [];
   let more = 0;
@@ -1102,7 +1107,7 @@ export class StationLedger {
     for (const uri of new Set(uris)) {
       out.push(...this.sql.exec(
         "SELECT uri, label, at, playlist, dj, btn FROM played_week WHERE uri = ? AND at >= ?",
-        uri, now - WEEK_MS).toArray());
+        uri, now - REST_MS).toArray());
     }
     return out;
   }
@@ -1380,7 +1385,17 @@ export class StationLedger {
           String(album ?? "").slice(0, 200), Number(ms) || 0, now);
       }
       this.sql.exec("DELETE FROM seen_tracks WHERE at < ?", now - SEEN_KEEP_MS);
-      return Response.json({ ok: true });
+      // AND WHICH OF THEM ARE RESTING (2026-12-02): a search's songs the
+      // house's thirty days already hold, with when and whose, so a DJ sees
+      // it on the candidate and not only in a list of four hundred.
+      const played = {};
+      if (args.played) {
+        const uris = rows.map((r) => (Array.isArray(r) && typeof r[0] === "string" ? r[0].slice(0, 80) : "")).filter(Boolean);
+        for (const r of this.#weekRows(uris, now)) {
+          if (!played[r.uri] || r.at > played[r.uri].at) played[r.uri] = { at: r.at, dj: r.dj ?? null };
+        }
+      }
+      return Response.json({ ok: true, played });
     }
     if (op === "seen-get") {
       const uris = (Array.isArray(args.uris) ? args.uris : []).filter((u) => typeof u === "string").slice(0, 120);
@@ -1426,21 +1441,21 @@ export class StationLedger {
           args.catalog ? String(args.catalog).slice(0, 20) : null, playlist,
           args.source === "played" ? "played" : "written");
       });
-      this.sql.exec("DELETE FROM played_week WHERE at < ?", now - WEEK_MS);
+      this.sql.exec("DELETE FROM played_week WHERE at < ?", now - REST_MS);
       return Response.json({ ok: true, repeats, write_id: writeId, logged: rows.length });
     }
     // WHO PLAYED WHOM (readindex.js, the Shelf's Reading by DJ): each song's
     // label with the DJ whose set it was, the week's, once each.
     if (op === "played-by") {
       const rows = this.sql.exec(
-        "SELECT DISTINCT label, dj FROM played_week WHERE at >= ? AND dj IS NOT NULL AND label IS NOT NULL LIMIT 3000",
-        now - WEEK_MS).toArray();
+        "SELECT DISTINCT label, dj FROM played_week WHERE at >= ? AND dj IS NOT NULL AND label IS NOT NULL LIMIT 12000",
+        now - REST_MS).toArray();
       return Response.json({ ok: true, rows });
     }
     if (op === "played-list") {
       const got = this.sql.exec(
-        "SELECT seq, uri, label, at FROM played_week WHERE at >= ? ORDER BY at DESC, seq ASC LIMIT 5000",
-        now - WEEK_MS).toArray();
+        "SELECT seq, uri, label, at FROM played_week WHERE at >= ? ORDER BY at DESC, seq ASC LIMIT 20000",
+        now - REST_MS).toArray();
       const max = Number(args.max) > 0 ? Math.min(Number(args.max), 2000) : undefined;
       return Response.json({ ok: true, ...weekList(got, { now, ...(max ? { max } : {}) }) });
     }

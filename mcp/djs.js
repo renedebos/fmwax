@@ -119,9 +119,10 @@ export const HOUSE_RULES =
   "mistake, because usually it is one. (Found in the wild: two takes of " +
   "Sly's 'Music Lover' back to back in a seven-nights set that never said " +
   "why.)\n\n" +
-  // NOT THIS WEEK (2026-11-07, in the owner's words): the house's week of
+  // NOT THIS MONTH (thirty days since 2026-12-02; NOT THIS WEEK, seven, from
+  // 2026-11-07, in the owner's words): the house's month of
   // songs, every DJ's, which get_dj carries (week.js).
-  "NOT THIS WEEK. A track in played_last_7_days stays out of a new set " +
+  "NOT THIS MONTH. A track in played_last_30_days, or one a search marks `played`, stays out of a new set " +
   "unless the listener named it. A different take of the same song is " +
   "fine. If the write reports repeats you didn't intend, swap them.\n\n" +
   // MOVEMENTS ARE NOT REPEATS (Amadeus) and TALK IS A TRACK ONLY WHERE THE

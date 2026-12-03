@@ -692,8 +692,9 @@ describe("the rule check's tables against the real binding", () => {
 
   // THE HOUSE'S WEEK (week.js, 2026-11-07): the SQL behind the node suite's
   // pure rules — a write logged and checked in one call, a name filled from
-  // seen_tracks, the list deduped, the redo window, and the seven-day prune.
-  test("the house's week: logged, checked, listed once a song, and gone after seven days", async () => {
+  // seen_tracks, the list deduped, the redo window, and the thirty-day prune
+  // (seven days until 2026-12-02).
+  test("the house's rest: logged, checked, listed once a song, and gone after thirty days", async () => {
     const call = ledger();
     const min = 60 * 1000, day = 24 * 60 * min;
     await call("seen-put", { rows: [["spotify:track:b", "Chic", "Good Times", "Risqué", 1]], now: T0 });
@@ -707,10 +708,13 @@ describe("the rule check's tables against the real binding", () => {
     got = await call("seen-get", { uris: ["spotify:track:a", "spotify:track:z"], played: true, playlist: "p2", now: T0 + 20 * min });
     expect(got.played.map((r) => [r.uri, r.label])).toEqual([["spotify:track:a", "Prince — Kiss"]]);
     expect((await call("played-list", { now: T0 + 30 * min })).songs).toEqual(["Prince — Kiss", "Chic — Good Times"], "each song once");
-    // Eight days on: a write prunes the week, and nothing is a repeat.
-    got = await call("played-log", { rows: [["spotify:track:b", "Chic — Good Times"]], playlist: "p3", now: T0 + 8 * day });
+    // Eight days on it still rests (it was free again after seven until 2026-12-02).
+    got = await call("seen-get", { uris: ["spotify:track:b"], played: true, playlist: "p3", now: T0 + 8 * day });
+    expect(got.played.map((r) => r.uri)).toEqual(["spotify:track:b"]);
+    // Thirty-one days on: a write prunes the month, and nothing is a repeat.
+    got = await call("played-log", { rows: [["spotify:track:b", "Chic — Good Times"]], playlist: "p3", now: T0 + 31 * day });
     expect(got.repeats).toEqual([]);
-    expect((await call("played-list", { now: T0 + 8 * day })).songs).toEqual(["Chic — Good Times"]);
+    expect((await call("played-list", { now: T0 + 31 * day })).songs).toEqual(["Chic — Good Times"]);
   });
 });
 
