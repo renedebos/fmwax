@@ -693,3 +693,32 @@ test("a start by voice stamps its speaker for every page; a pause or a refusal d
     assert.equal(refused.headers.get("set-cookie"), null, "a refusal chooses nothing");
   } finally { f.restore(); }
 });
+
+// WHERE A SKIP ACTED (the owner, 2026-12-02: "if we skip a song ... it should
+// move to music right there and then rather than waiting"). "Skip this song"
+// names no speaker, and the page was told where it acted only when one was
+// named: the TV's Talk then waited out its quiet seconds. The speaker Spotify
+// says it acted on is told too, when it is one of the house's.
+test("a skip tells the page where it acted, named or not; a speaker that is not the house's is not told", async () => {
+  const f = installFetch({ contents: [track("t1")], openai: okOpenAI() });
+  const inner = globalThis.fetch;
+  let on = "Pro Plus";
+  globalThis.fetch = async (u, init = {}) => {
+    const url = new URL(String(u));
+    if (url.hostname === "api.spotify.com" && url.pathname === "/v1/me/player" && (init.method ?? "GET") === "GET") {
+      return Response.json({ is_playing: true, progress_ms: 1000, device: { name: on, id: "d1", volume_percent: 50 },
+        item: { name: "Security", uri: "spotify:track:t1", duration_ms: 157000, artists: [{ name: "Otis Redding" }], album: { name: "Pain in My Heart" } } });
+    }
+    return inner(u, init);
+  };
+  try {
+    const e = env();
+    const { cap } = await openSession(e);
+    const skip = (args) => worker.fetch(toolReq(cap, { name: "playback_control", arguments: JSON.stringify(args) }), e).then((r) => r.json());
+    assert.equal((await skip({ action: "next" })).acted, "Pro Plus", "no speaker named: where Spotify is playing");
+    assert.equal((await skip({ action: "next", device: "" })).acted, "Pro Plus", "a blank is not a name");
+    assert.equal((await skip({ action: "pause", device: "pro plus" })).acted, "Pro Plus", "named, in the house's spelling");
+    on = "Somebody's Phone";
+    assert.equal((await skip({ action: "next" })).acted, undefined);
+  } finally { globalThis.fetch = inner; f.restore(); }
+});

@@ -387,6 +387,10 @@ test("the house's clock, what comes next and the DJ's words, and what the Shelf 
   // 2026-11-15 20:42:05 in San Francisco.
   assert.equal(tvClock("America/Los_Angeles", Date.UTC(2026, 10, 16, 4, 42, 5)), 20 * 3600 + 42 * 60 + 5);
   assert.equal(tvClock(null), null); assert.equal(tvClock("Not/AZone"), null);
+  // 23:07, not 11:07, in a house that asks for 24 hours (the owner, 2026-12-02).
+  const tvOf = (o) => renderTv({ base: "/b/k", rooms: [PRO], room: PRO, now: null, readings: {}, ...o });
+  assert.ok(tvOf({ hours24: true }).includes(' data-hours="24"') && !tvOf({}).includes("data-hours="));
+  assert.ok(tvOf({}).includes('set(ck, (H24 ? ("0" + h).slice(-2) : (h % 12 || 12)) + ":" + ("0" + m).slice(-2))'));
   const U = (n) => `spotify:track:${String(n).padStart(22, "0")}`;
   const rec = { title: "The Cramps on Record", sections: [
     { label: "Memphis, October 1977", heading: "Sun's own room", prose: ["They drove south.", "Then the landmark. ‘Human Fly’ is a Lux and Ivy original."],
@@ -1239,12 +1243,29 @@ test("Talk on the TV carries every element Talk's script reads, the TV's room, a
   for (const id of ["hold", "hangup", "tstate", "meter", "minutes", "talkdev", "tspk", "voice", "you", "desk"]) {
     assert.ok(html.includes(`id="${id}"`), `#${id}`);
   }
-  assert.match(html, /<main class="tvd talk" data-phase="rest" data-preopen="1" data-level="1" data-base="\/b\/k" data-room="Pro Plus" data-idle="30000" data-beat="30000" data-rate="5">/, "the TV opens the line with the screen and shows the voice level");
-  assert.match(html, /<p class="vsum tvsound" hidden>The music goes quiet while Talk is open, and comes back when you hang up\.<\/p>/);
+  assert.match(html, /<main class="tvd talk" data-phase="rest" data-preopen="1" data-return="1" data-level="1" data-base="\/b\/k" data-room="Pro Plus" data-idle="30000" data-beat="30000" data-rate="5">/, "the TV opens the line with the screen, is a visit (goes back when the line closes) and shows the voice level");
+  // The TV page notes the view it is left on, for Talk's way back.
+  assert.match(renderTv({ base: "/b/k", rooms: [PRO], room: PRO, now: null, readings: {} }), /sessionStorage\.setItem\("tv:from"/);
+  // The screen redrawn (2026-12-02): the conversation kept on the right, what
+  // is playing under the circle, the help gone but for examples before the first word.
+  assert.ok(html.includes('<div class="thist" id="thistory" aria-live="polite" aria-label="The conversation"></div><div class="ttry">'), "examples show only while the history is empty (the CSS's sibling rule)");
+  assert.ok(html.includes(".thist:not(:empty)+.ttry{display:none}"));
+  assert.ok(html.includes('<section class="tnow" id="tnow" data-slug="pro-plus" hidden aria-label="What\'s playing">'));
+  assert.ok(html.includes('"/tv/now?room=" + encodeURIComponent(np.getAttribute("data-slug"))'));
+  assert.ok(html.includes('<a class="tnc" id="tngo" data-f="now" href="/b/k/tv?room=pro-plus" aria-label="Go to Now playing">'), "the box goes to Now Playing");
+  assert.ok(html.includes('sessionStorage.setItem("tv:view", "dis")'));
+  assert.ok(!html.includes("The music goes quiet while Talk is open") && !html.includes("Say what you want, let go."), "the help paragraphs are gone");
+  assert.ok(!renderTvTalk({ base: "/b/k", devices: ["Pro Plus"] }).includes('id="tnow"'), "no room, no now playing");
   assert.match(html, /<option selected>Pro Plus<\/option><option>Ultra<\/option>/, "the TV page's room");
   assert.ok(html.includes('href="/b/k/tv?room=pro-plus">'), "Home goes back to the TV page's room");
   assert.ok(html.includes("3 of 60 minutes today · about $0.15"));
   assert.ok(html.includes("Quick commands without Talk: press Guide on any other screen"));
+  // Hands-free (the trial, 2026-12-02): nothing of it on a house without it.
+  assert.ok(!html.includes("data-handsfree=") && !html.includes('id="hfguard"'));
+  const hfHtml = renderTvTalk({ base: "/b/k", room: PRO, devices: ["Pro Plus"], handsFree: true, standbyCents: 2 });
+  assert.ok(hfHtml.includes('data-rate="5" data-handsfree="1" data-rate2="2" data-idle2="15000">'));
+  assert.ok(hfHtml.includes('<button class="pill guard" id="hfguard" type="button" aria-pressed="false" hidden>Echo guard: off</button>'));
+  assert.ok(hfHtml.includes("Say <b>“back to the music”</b> to hang up") && !hfHtml.includes("Quick commands without Talk"));
   assert.ok(html.includes("window.fmwaxGuide = function (down)"));
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.equal(scripts.length, 2);

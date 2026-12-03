@@ -750,7 +750,7 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
 // app (inTvApp), since a TV's browser gives a page no microphone.
 export function renderTv({ base, rooms = [], room = null, now = null, readings = {}, readAt = 0, endlessKeys = {},
   playable = {}, fills = [], lan = null, ownKeys = null, reqDj = {}, keyLines = {}, hflash = null, flash = null,
-  canTune = false, tz = null, shelf = null, tune = null, voice = null, version = null, talk = false, clock = Date.now() }) {
+  canTune = false, tz = null, hours24 = false, shelf = null, tune = null, voice = null, version = null, talk = false, clock = Date.now() }) {
   const answer = tvAnswer(now ?? { state: "unknown" }, room ?? { name: "" }, { readAt, readSig: tvReadSig(readings), now: clock, canTune, tz });
   const say = tvFlashWords({ hflash, flash, shelf, tune, voice });
   const band = answer.band;
@@ -850,7 +850,7 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
 </style>
 </head>
 <body>
-<main class="tv" data-build="${TV_BUILD}" data-base="${esc(base)}" data-room="${esc(room?.slug ?? "")}" data-sig="${esc(answer.sig)}"${answer.cheap ? ` data-cheap="1"` : ""}${answer.rest ? ` data-rest="1"` : ""} data-band="${esc(JSON.stringify(band))}" data-view="ctl" data-tone="${esc(band.tone)}" data-room-name="${esc(room?.name ?? "")}" data-clock="${answer.clock ?? ""}">
+<main class="tv" data-build="${TV_BUILD}" data-base="${esc(base)}" data-room="${esc(room?.slug ?? "")}" data-sig="${esc(answer.sig)}"${answer.cheap ? ` data-cheap="1"` : ""}${answer.rest ? ` data-rest="1"` : ""}${hours24 ? ` data-hours="24"` : ""} data-band="${esc(JSON.stringify(band))}" data-view="ctl" data-tone="${esc(band.tone)}" data-room-name="${esc(room?.name ?? "")}" data-clock="${answer.clock ?? ""}">
 <div class="view vctl">${roomsRow}
   <section class="grid" aria-label="${esc(label)}">${grid}
   </section>${bandHtml(band, say, tuneHref)}
@@ -898,7 +898,7 @@ const TV_SCRIPT = `<script>
   var loadedAt = Date.now(), touched = loadedAt, timer = null, busy = false, hold = null, tick = null, sayTimer = null;
   var skipHold = null, pending = null, fails = 0, lostSaid = "";
   function songId(b) { return b ? ((b.song && b.song.uri) || b.title || "") : ""; }
-  var c0 = main.getAttribute("data-clock"), clock = c0 ? { s: Number(c0), got: loadedAt } : null;
+  var c0 = main.getAttribute("data-clock"), clock = c0 ? { s: Number(c0), got: loadedAt } : null, H24 = main.getAttribute("data-hours") === "24";
   var view = "ctl", backTo = "ctl", lastCtl = null, wantDis = false, offAt = 0, GAP = 45000, song = { key: "", next: [], about: null };
   /* ABOUT THIS SONG STAYS OPEN (the owner, 2026-11-18: it went back to the
      song page when the song changed, before the article was read). It closes
@@ -1383,7 +1383,8 @@ const TV_SCRIPT = `<script>
     else if (view === "dis" && !look(band)) open("ctl");
     var s = clock ? (clock.s + (Date.now() - clock.got) / 1000) % 86400 : null, ck = q(".dclock");
     show(ck, s !== null);
-    if (s !== null) { var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; set(ck, (h % 12 || 12) + ":" + ("0" + m).slice(-2)); }
+    /* 23:07 in a house that asks for 24 hours (data-hours), 11:07 otherwise. */
+    if (s !== null) { var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; set(ck, (H24 ? ("0" + h).slice(-2) : (h % 12 || 12)) + ":" + ("0" + m).slice(-2)); }
     dis.classList.toggle("dimmed", view === "dis" && s !== null && (s >= 79200 || s < 25200) && idle >= SHOW);
     var d = DRIFT[Math.floor(Date.now() / 120000) % 4];
     q(".dwrap").style.transform = view === "dis" ? "translate(" + d[0] + "rem," + d[1] + "rem)" : "";
@@ -1524,11 +1525,26 @@ const TV_SCRIPT = `<script>
        remote's Back brings it from the browser's history (tvdj.js). */
     try { document.cookie = "tvdj=; Path=/; Max-Age=0; SameSite=Lax; Secure"; } catch (e) {}
     if (!ev.persisted) return;
+    /* Brought back whole: the view is as it was left, so a note written for
+       a fresh load (Talk's way back, below) is not kept for a later one. */
+    try { sessionStorage.removeItem("tv:view"); sessionStorage.removeItem("tv:focus"); } catch (e) {}
     all("form[data-sent]").forEach(function (f) {
       f.removeAttribute("data-sent");
       var b = f.querySelector("button.tile"), s = b && b.querySelector(".tsub");
       if (b) b.classList.remove("busy"); if (s) s.textContent = s.getAttribute("data-sub") || "";
     });
+  });
+  /* LEFT FOR TALK (the owner, 2026-12-02: Talk is a visit, and "once we hang
+     up ... the talk page or main page returns"). Guide held, or the
+     microphone button, opens the Talk screen over this page; when its line
+     closes it goes back in the history, and this page is loaded again. So the
+     view it was left on is noted on the way out: the song (the display, or
+     About opened from it) or the buttons, and the control the remote was on.
+     Only the Talk screen reads the note, and only when it opened right after. */
+  window.addEventListener("pagehide", function () {
+    var a = document.activeElement, f = a && a.getAttribute ? a.getAttribute("data-f") : null;
+    var song = view === "dis" || (view !== "ctl" && backTo === "dis");
+    try { sessionStorage.setItem("tv:from", JSON.stringify({ v: song ? "dis" : "ctl", f: f, at: Date.now() })); } catch (e) {}
   });
   document.addEventListener("keydown", function (ev) {
     aboutTouch = Date.now();

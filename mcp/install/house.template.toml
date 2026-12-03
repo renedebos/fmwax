@@ -270,6 +270,20 @@ PLAY_NOW = {{playNow}}
 RULES_HISTORY = "on"
 
 #{{end}}
+#{{if dayClock}}
+# The TV page's clock in 24 hours (house.json `site.clock` "24h", the owner,
+# 2026-12-02): 23:07. Absent, it reads 11:07.
+HOUSE_CLOCK = "24"
+
+#{{end}}
+#{{if talkHandsFree}}
+# Hands-free Talk, a trial (house.json `talk.handsFree`, 2026-12-02): in the
+# fmwax TV app the Talk screen opens a line that waits for a voice, nothing
+# held (GPT-Live's standby), and hangs up after thirty quiet seconds. Absent,
+# Talk is hold-to-talk everywhere.
+TALK_HANDSFREE = "trial"
+
+#{{end}}
 #{{if publicCopy}}
 # The public copy made from this repository (house.json `site.publicCopy`,
 # 2026-11-17): its version on GitHub shows beside this house's own, on the

@@ -175,3 +175,65 @@ test("the Station can end a call on a key the page gave: the Worker sends it wit
     assert.equal(secret.reserve.args.cap_minutes, 60);
   } finally { f.restore(); }
 });
+
+// HANDS-FREE TALK, THE TRIAL (the owner, 2026-12-02): the session door asks
+// OpenAI for a line that waits for a voice only where the house has the trial
+// on AND the page asked; a refusal of those fields falls back to the plain
+// line, so Talk is never lost to the trial.
+test("the session door asks for standby only for a house on the trial whose page asked, and falls back when OpenAI refuses it", async () => {
+  const ANSWER = "v=0\r\no=- 2 2 IN IP4 0.0.0.0\r\ns=answer\r\n";
+  const bodies = [];
+  let refuse = false;
+  const f = installFetch({ openai: ({ path, body }) => {
+    if (path.startsWith("/models/")) return new Response("{}", { status: 200 });
+    const b = typeof body === "string" ? JSON.parse(body) : body;
+    bodies.push(b);
+    if (refuse && b.session.wake_policy) return new Response(JSON.stringify({ error: { message: "Unknown parameter: session.wake_policy" } }), { status: 400 });
+    return new Response(JSON.stringify({ session: { id: "live_abc" }, transport: { type: "webrtc", sdp: ANSWER } }), { status: 201, headers: { "content-type": "application/json" } });
+  } });
+  try {
+    const open = async (e, asked) => {
+      bodies.length = 0;
+      const r = await worker.fetch(new Request(`${ORIGIN}/buttons/pagekey12345/talk/session`, { method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/sdp", ...(asked ? { "x-talk-standby": "1" } : {}) }, body: "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n" }), e, null);
+      return { status: r.status, out: await r.json(), sent: bodies.map((b) => b.session) };
+    };
+    // A house for each call: a house takes two lines at once and no more.
+    const trial = async () => { const e = await house({ OPENAI_API_KEY: "sk-the-owners-own-secret-000000", TALK_HANDSFREE: "trial" }); await claim(e); return e; };
+    let got = await open(await trial(), true);
+    assert.equal(got.status, 201);
+    assert.equal(got.out.standby, true);
+    assert.deepEqual(got.sent[0].wake_policy, { type: "speech", vad_threshold: 0.5 });
+    assert.equal(got.sent[0].idle_timeout_s, 15);
+    // The phone's page does not ask: the plain line, on the same house.
+    got = await open(await trial(), false);
+    assert.equal(got.status, 201);
+    assert.equal("standby" in got.out, false);
+    assert.equal("wake_policy" in got.sent[0], false);
+    assert.equal("idle_timeout_s" in got.sent[0], false);
+    // OpenAI refuses the fields: once more without them, and the page is told.
+    refuse = true;
+    got = await open(await trial(), true);
+    assert.equal(got.status, 201, "Talk still opens");
+    assert.equal("standby" in got.out, false);
+    assert.equal(got.sent.length, 2);
+    assert.ok(got.sent[0].wake_policy && !("wake_policy" in got.sent[1]) && !("idle_timeout_s" in got.sent[1]));
+    refuse = false;
+    // The trial's timings, handed over with "done", are kept under one key.
+    const t = await trial();
+    got = await open(t, true);
+    const done = await worker.fetch(new Request(`${ORIGIN}/buttons/pagekey12345/talk/closed`, { method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json", "x-talk-session": got.out.cap }, body: JSON.stringify({ hf: ["started, waiting +0ms", "resumed (woke) +4100ms"] }) }), t, null);
+    assert.equal(done.status, 200);
+    const kept = JSON.parse(await t.PROGRAMS.get("trial:talkhf"));
+    assert.equal(kept.length, 1);
+    assert.deepEqual(kept[0].lines, ["started, waiting +0ms", "resumed (woke) +4100ms"]);
+    // A house without the trial ignores the asking.
+    const off = await house({ OPENAI_API_KEY: "sk-the-owners-own-secret-000000" });
+    await claim(off);
+    got = await open(off, true);
+    assert.equal(got.status, 201);
+    assert.equal("standby" in got.out, false);
+    assert.equal("wake_policy" in got.sent[0], false);
+  } finally { f.restore(); }
+});

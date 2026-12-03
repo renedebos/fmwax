@@ -160,6 +160,8 @@ export function viewOf(house, { at = "mcp" } = {}) {
       receivers: Boolean(devices?.receivers && Object.keys(devices.receivers).length),
       tidal: Boolean(house.tidal?.country),
       timezone: Boolean(house.site?.timezone),
+      // The TV page's clock in 24 hours (house.json `site.clock`, 2026-12-02).
+      dayClock: house.site?.clock === "24h",
       // The archive's site and INDEX are named only where there is an archive
       // button for a set to sit on; a house without one carries no such line.
       // All three or none: the block renders the index URLs now, and rendering
@@ -179,6 +181,8 @@ export function viewOf(house, { at = "mcp" } = {}) {
       playerReuseOff: house.player?.reuse === false,
       // The house rules page shows this house's own history (2026-10-18).
       rulesHistory: house.rules?.history === true,
+      // Hands-free Talk on the TV app, a trial (house.json `talk.handsFree`).
+      talkHandsFree: house.talk?.handsFree === true,
       // The public copy made from this repository, "owner/repo" (2026-11-17):
       // only the author's house names one; its version shows beside the house's.
       publicCopy: /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(String(house.site?.publicCopy ?? "")),

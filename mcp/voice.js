@@ -61,6 +61,32 @@ export const IDLE_CLOSE_MS = 30_000;
 // The backend's text is a few cents a set on top and is not metered here.
 export const VOICE_CENTS_PER_MINUTE = 5;
 
+// HANDS-FREE TALK, A TRIAL (the owner, 2026-12-02: "build the trial"; their
+// shape: the Talk screen opens the line and waits for a voice, nothing held,
+// and about thirty quiet seconds hang up). GPT-Live's standby (OpenAI's guide
+// "Configure standby", read 2026-12-02; WebRTC only): session.wake_policy
+// { type: "speech", vad_threshold 0..1, 0.5 by default } waits for speech
+// before inference starts, and session.idle_timeout_s (5..60) puts the line
+// back on standby after that long without a transcript; session.resumed and
+// session.paused say which. Standby is billed lower ($0.02 a minute on the
+// pricing page that day). A setting of this house (TALK_HANDSFREE = "trial"),
+// off everywhere else, and on the fmwax TV app's Talk screen only: the phone
+// stays hold-to-talk. NOT in the docs, so measured in the room: whether work
+// in flight keeps the line awake, and whether Talk's own voice wakes it.
+export const STANDBY_CENTS_PER_MINUTE = 2;
+export const STANDBY_IDLE_S = 15;
+export const STANDBY_VAD = 0.5;
+// The owner after the first couch try (2026-12-02): thirty quiet seconds
+// "feels quite long ... before the music returns" when nothing is held. So a
+// hands-free line hangs up after fifteen; a held line keeps its thirty.
+export const HANDSFREE_QUIET_MS = 15_000;
+// THE TV'S MICROPHONE, MADE LOUDER FOR THE LINE (programs.js talkScript
+// `louder`): from the couch its loudest moment measured 0.003 to 0.007 of
+// full scale (2026-12-02), and a line that waits for a voice then wakes only
+// sometimes. Ten times is twenty decibels: speech near 0.05, under a limiter.
+export const TV_MIC_GAIN = 10;
+export const handsFree = (env) => String(env?.TALK_HANDSFREE ?? "").trim().toLowerCase() === "trial";
+
 // THE VOICE MODEL, named here and nowhere else (the owner, 2026-12-01: "use
 // the most recent gpt-live-1.1"). OpenAI's docs that day: gpt-live-1.1 hears
 // more accurately and keeps one accent across languages, at the same $0.05 a

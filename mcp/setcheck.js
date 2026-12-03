@@ -147,6 +147,50 @@ export function fromRecord(rec) {
   return { uri, ms, lead: String(artists ?? "").split(", ")[0], title: title ?? "", album: "" };
 }
 
+// THE SAME SONG, ALREADY ON THE LIST (the owner, 2026-12-02: "cigarettes and
+// coffee shows up multiple times... likely they are from different albums but
+// they are the same song". Play now had started Otis Redding on five songs
+// the house found; a minute later the curator's eighteen replaced the four
+// still queued, and its second song was the playing one from another album).
+// The house told the two apart only by their Spotify ids, and a song has a
+// new id on every album it is on. So, at the write, a new song is left out
+// when it is a song that stays on the list: the same recording, or the same
+// act's song of that title in any version.
+// `uris`: the new songs in order. `known`: { uri: { lead, title } } as the
+// ledger saw them in search_tracks; a song it never saw is told by its id
+// alone, never guessed. `staying`: the list's own records that stay
+// ([uri, ms, "Artists — Title"]). → { keep: [uri], left: ["Act — Title"] }.
+// A set of one song's versions was asked for that way, and its titles are not
+// counted against it; and the last song is never left out: a list is not
+// emptied by a rule.
+export function leaveOutSame(uris, known, staying) {
+  const have = new Set(), songs = new Map();
+  for (const rec of staying ?? []) {
+    if (!Array.isArray(rec) || !rec[0]) continue;
+    have.add(rec[0]);
+    const cut = String(rec[2] ?? "").indexOf(" — ");
+    if (cut < 0) continue;
+    const acts = fold(String(rec[2]).slice(0, cut)), base = titleBase(String(rec[2]).slice(cut + 3));
+    if (acts && base) songs.set(base, [...(songs.get(base) ?? []), acts]);
+  }
+  const of = (u) => { const t = known?.[u]; return t ? { who: fold(t.lead), base: titleBase(t.title), t } : null; };
+  const n = new Map();
+  let seen = 0;
+  for (const u of uris) { const k = of(u); if (k?.base) { seen += 1; n.set(k.base, (n.get(k.base) ?? 0) + 1); } }
+  const top = Math.max(0, ...n.values());
+  const versions = top >= 3 && top > seen / 2;
+  const keep = [], left = [];
+  for (const u of uris) {
+    const k = of(u);
+    // The list's record names every artist ("A, B — Title"); the ledger the first.
+    const again = !versions && k?.who && k.base
+      && (songs.get(k.base) ?? []).some((acts) => acts === k.who || acts.startsWith(`${k.who}, `));
+    if (have.has(u) || again) left.push(k?.t?.title ? `${k.t.lead ? `${k.t.lead} — ` : ""}${k.t.title}` : u);
+    else keep.push(u);
+  }
+  return keep.length ? { keep, left } : { keep: [...uris], left: [] };
+}
+
 export function sendBackWords(djName, spacing, breaks) {
   return `Not written: this set breaks rules the house counts for ${djName}` +
     `${spacing?.say ? ` (${spacing.say}; and never the same song twice in a row)` : " (never the same song twice in a row, never the same recording twice)"}: ` +

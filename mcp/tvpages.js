@@ -973,16 +973,26 @@ ${script}
 // Guide held is the hold (the app hands Guide to window.fmwaxGuide); OK held
 // on the button works anywhere. No speaker picker: the TV page's room, or
 // another said by voice.
+// THE SCREEN REDRAWN (the owner, 2026-12-02, from the couch: "there is not a
+// lot of space for the text between the desk and the user ... nice to see
+// more history ... too much space occupied already with instructions and
+// help text", and "maybe the talk page should show what the current playing
+// song is"; the canvas "Talk on the TV, redesigned"). The circle is smaller,
+// on the left, with what is playing in the room under it; the right two
+// thirds are the conversation, newest at the bottom, older turns fading
+// upward and kept from call to call while the screen is open. The help is
+// gone but for examples shown until the first word, and one line in the foot.
 const TALK_TV_CSS = `
-main.tvd.talk{box-sizing:border-box;height:100vh;display:flex;flex-direction:column;gap:1.125rem;padding:1.75rem 2.5rem 1.25rem}
+main.tvd.talk{box-sizing:border-box;height:100vh;display:flex;flex-direction:column;gap:1rem;padding:1.5rem 2.5rem 1rem}
 .dhead{display:flex;align-items:center;gap:1rem}
-.dhead h1{margin:0;font-size:2.125rem;font-weight:800;letter-spacing:-.03rem}
+.dhead h1{margin:0;font-size:2rem;font-weight:800;letter-spacing:-.03rem}
 .dhead .gap{flex:1}
-.tnote{margin:0;font-size:1.0625rem;color:var(--ink-2)}.tnote b{color:var(--ink)}
-.tbody{flex:1;min-height:0;display:flex;align-items:center;gap:3rem}
-.hold{flex:none;box-sizing:border-box;width:16.25rem;height:16.25rem;border-radius:50%;border:.375rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.625rem;cursor:pointer;transition:background .2s,border-color .2s,box-shadow .08s linear}
-.hold svg{width:3.5rem;height:3.5rem;color:var(--focus)}
-.hold .hk{font-size:1.5rem;font-weight:800;text-align:center}.hold .hs{font-size:1rem;color:var(--ink-2);text-align:center;max-width:12rem}
+.tbody{flex:1;min-height:0;display:flex;gap:2.25rem}
+.tleft{flex:none;width:15rem;display:flex;flex-direction:column;align-items:center;gap:.75rem;padding-top:.75rem;min-height:0}
+.tleft .gap{flex:1}
+.hold{flex:none;box-sizing:border-box;width:10.25rem;height:10.25rem;border-radius:50%;border:.3125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.375rem;cursor:pointer;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.hold svg{width:2.375rem;height:2.375rem;color:var(--focus)}
+.hold .hk{font-size:1.1875rem;font-weight:800;text-align:center}.hold .hs{font-size:.8125rem;color:var(--ink-2);text-align:center;max-width:8.5rem;line-height:1.25}
 /* THE BUTTON SAYS THE PHASE (MC-48): the remote's focus is its amber edge,
    never its fill, so the fill can say what the line does. */
 main.talk .hold:focus{background:var(--raised)!important;border-color:var(--focus)!important;color:#E9E8E3!important}
@@ -991,20 +1001,52 @@ main.talk[data-phase=opening] .hold{border-style:dashed}
 main.talk[data-phase=opening] .hold svg{color:#9A9CA4}
 main.talk[data-phase=listening] .hold{background:var(--focus)!important;border-color:var(--focus)!important;color:var(--on-focus)!important;box-shadow:0 0 0 calc(.5rem + var(--lvl,0) * 2.5rem) rgba(242,182,58,.3)}
 main.talk[data-phase=listening] .hold svg{color:var(--on-focus)}main.talk[data-phase=listening] .hold .hs{color:#3A2E0E}
+/* HANDS-FREE (the trial, 2026-12-02; the owner: "should the talk circle have
+   a different color depending on the status?"). Amber on the screen whenever
+   the microphone is open: WAITING (standby) is the dark circle with an amber
+   edge, breathing slowly, and the ring still shows what the microphone hears;
+   listening is the full amber, as held. The last ten quiet seconds the edge
+   fades (data-leaving) and the caption counts down. */
+@keyframes hfwait{0%,100%{box-shadow:0 0 0 calc(.25rem + var(--lvl,0) * 2.5rem) rgba(242,182,58,.16)}50%{box-shadow:0 0 0 calc(1rem + var(--lvl,0) * 2.5rem) rgba(242,182,58,.3)}}
+main.talk[data-phase=waiting] .hold{background:var(--raised)!important;border-color:var(--focus)!important;color:#E9E8E3!important;animation:hfwait 2.8s ease-in-out infinite}
+main.talk[data-phase=waiting] .hold svg{color:var(--focus)}main.talk[data-phase=waiting] .hold .hs{color:#A9AAB2}
+main.talk[data-leaving] .hold{animation:none;border-color:rgba(242,182,58,.4)!important;box-shadow:none}
+main.talk[data-leaving] .tstate{color:var(--focus)}
+main.talk[data-hf="1"][data-mic="1"][data-phase=thinking] .hold,main.talk[data-hf="1"][data-mic="1"][data-phase=speaking] .hold{border-color:var(--focus)!important}
+.pill.guard[aria-pressed=true]{border-color:var(--focus);color:var(--focus)}
 main.talk[data-phase=thinking] .hold,main.talk[data-phase=speaking] .hold{background:#3B5378!important;color:#EDF1F7!important}
 main.talk[data-phase=thinking] .hold svg,main.talk[data-phase=speaking] .hold svg,main.talk[data-phase=thinking] .hold .hs,main.talk[data-phase=speaking] .hold .hs{color:#AFC2E0}
-.twords{display:flex;flex-direction:column;gap:.875rem;min-width:0;flex:1}
-.tstate{margin:0;font-size:1.875rem;font-weight:700;line-height:1.2}
-.tsum{margin:0;font-size:1.1875rem;line-height:1.45;color:var(--ink-2)}
-.vsum.tvsound{margin:0;padding:.75rem 1rem;border-radius:.75rem;background:var(--raised);font-size:1.0625rem;line-height:1.4;color:var(--q-ink)}
-.exchange{margin:0;display:grid;grid-template-columns:5.625rem minmax(0,1fr);column-gap:1.125rem;row-gap:.75rem;align-items:baseline}
-.exchange dt{font-size:.9375rem;font-weight:700;letter-spacing:.125rem;color:var(--ink-2);text-transform:uppercase}
-.exchange dd{margin:0;font-size:1.5rem;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
-.exchange dd#desk{font-family:Newsreader,Georgia,serif;font-weight:400;font-size:1.625rem;line-height:1.4}
-.exchange:not(:has(dd:not(:empty))){display:none}
-.tfoot{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1.25rem;border-top:.125rem solid var(--rule);padding-top:.875rem;font-size:1rem;color:var(--ink-2)}
-.tfoot p{margin:0}.tfoot .meter{color:var(--ink)}.tfoot .gap{flex:1}`;
-export function renderTvTalk({ base, room = null, devices = [], used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5 }) {
+.tstate{margin:0;min-height:1.3em;font-size:.9375rem;font-weight:600;line-height:1.3;text-align:center;color:var(--ink-2)}
+.tnow{width:100%;display:flex;flex-direction:column;gap:.4375rem;padding-bottom:.25rem}
+.tk{font-size:.6875rem;font-weight:700;letter-spacing:.11rem;text-transform:uppercase;color:var(--ink-2)}
+.tnc{box-sizing:border-box;display:flex;align-items:center;gap:.75rem;padding:.5rem;border-radius:.75rem;border:.125rem solid transparent;background:var(--raised);color:var(--ink);text-decoration:none}
+.tnart{flex:none;width:3.75rem;height:3.75rem;border-radius:.4375rem;background:var(--sleeve);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tnart img{width:100%;height:100%;object-fit:cover;display:block}.tnart svg{width:1.75rem;height:1.75rem;color:var(--q-ink)}
+.tnw{display:flex;flex-direction:column;gap:.1875rem;min-width:0}
+.tnw b{font-size:.9375rem;font-weight:700;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tnw span{font-size:.8125rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnw span.tnd{font-size:.75rem;color:var(--q-ink)}
+.tright{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;border-left:.125rem solid var(--rule);padding-left:2.25rem}
+.thist{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:.875rem;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22%);mask-image:linear-gradient(to bottom,transparent 0,#000 22%)}
+.thist:empty{display:none}
+.turn{flex:none;display:flex;flex-direction:column;gap:.1875rem;align-items:flex-start;opacity:.62}
+.turn .tw{font-size:.6875rem;font-weight:700;letter-spacing:.11rem;text-transform:uppercase;color:var(--q-ink)}
+.turn p{margin:0;max-width:92%;font-family:Newsreader,Georgia,serif;font-size:1.1875rem;line-height:1.36;overflow-wrap:anywhere}
+.turn.you{align-items:flex-end}.turn.you .tw{color:var(--ink-2)}
+.turn.you p{max-width:80%;padding:.4375rem .8125rem;border-radius:.875rem .875rem .25rem .875rem;background:var(--mark);font-family:inherit;font-size:1.0625rem;font-weight:600;line-height:1.3}
+.turn:nth-last-child(-n+2){opacity:1}
+.turn:nth-last-child(-n+2) p{font-size:1.4375rem}.turn.you:nth-last-child(-n+2) p{font-size:1.25rem}
+/* Kept from the visit before (talk:hist): quieter, and never the large size. */
+.turn.old,.turn.old:nth-last-child(-n+2){opacity:.45}
+.turn.old:nth-last-child(-n+2) p{font-size:1.1875rem}.turn.you.old:nth-last-child(-n+2) p{font-size:1.0625rem}
+.ttry{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:.75rem}
+.thist:not(:empty)+.ttry{display:none}
+.ttry p{margin:0;font-family:Newsreader,Georgia,serif;font-size:1.625rem;line-height:1.3;color:var(--ink-2)}
+.tfoot{display:flex;align-items:center;flex-wrap:nowrap;white-space:nowrap;gap:1.25rem;border-top:.125rem solid var(--rule);padding-top:.625rem;font-size:.875rem;color:var(--ink-2)}
+.tfoot p{margin:0}.tfoot .meter{color:var(--ink)}.tfoot .gap{flex:1}.tfoot b{color:var(--ink);font-weight:600}`;
+const TALK_I_NOTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle></svg>`;
+export function renderTvTalk({ base, room = null, devices = [], used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5,
+  handsFree = false, standbyCents = 2, quietMs = 15000, micGain = 0 }) {
   const q = room ? `?room=${encodeURIComponent(room.slug)}` : "";
   const here = room?.name ?? devices[0] ?? "";
   const dollars = (sec) => `$${(Math.max(0, Number(sec) || 0) / 60 * (Number(rateCents) || 5) / 100).toFixed(2)}`;
@@ -1013,22 +1055,30 @@ export function renderTvTalk({ base, room = null, devices = [], used = 0, usedSe
   const head = HEAD("Talk, on the TV", TALK_TV_CSS)
     .replace("family=Archivo:wght@400;600;700;800", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400");
   return `${head}
-<main class="tvd talk" data-phase="rest" data-preopen="1" data-level="1" data-base="${esc(base)}" data-room="${esc(here)}" data-idle="${Number(idleMs) || 30000}" data-beat="${Number(beatMs) || 30000}" data-rate="${Number(rateCents) || 5}">
+<main class="tvd talk" data-phase="rest" data-preopen="1" data-return="1" data-level="1" data-base="${esc(base)}" data-room="${esc(here)}" data-idle="${Number(idleMs) || 30000}" data-beat="${Number(beatMs) || 30000}" data-rate="${Number(rateCents) || 5}"${handsFree ? ` data-handsfree="1" data-rate2="${Number(standbyCents) || 2}" data-idle2="${Number(quietMs) || 15000}"${Number(micGain) > 1 ? ` data-micgain="${Number(micGain)}"` : ""}` : ""}>
   <header class="dhead"><a class="pill" data-f="back" href="${esc(base)}/tv${esc(q)}">${TV_I_BACK}Home</a><h1>Talk</h1><span class="gap"></span>` +
-    `<p class="tnote"><span id="tspk">${spkWords(here)}</span> unless you say otherwise</p>` +
     `<select id="talkdev" name="device" hidden aria-label="Speaker to play on">${chooser}</select>` +
+    // The trial's own switch, for the couch: Talk's voice comes out of the
+    // room's speakers and the microphone is open, so with the guard on the
+    // microphone is closed while the desk speaks (and it cannot be talked over).
+    (handsFree ? `<button class="pill guard" id="hfguard" type="button" aria-pressed="false" hidden>Echo guard: off</button>` : "") +
     `<button class="pill hangup" id="hangup" type="button" hidden>Hang up</button></header>
   <div class="tbody">
-    <button class="hold" id="hold" type="button" aria-pressed="false" data-home>${mic}<span class="hk">Hold OK</span><span class="hs">and speak</span></button>
-    <div class="twords">
+    <div class="tleft">
+      <button class="hold" id="hold" type="button" aria-pressed="false" data-home>${mic}<span class="hk">Hold OK</span><span class="hs">and speak</span></button>
       <p class="tstate" id="tstate" aria-live="polite">Hold the button and speak.</p>
-      <p class="tsum">Say what you want, let go. The desk answers out loud and does the rest: a DJ and what you'd like, what's playing, a song's story, steering, keeping a set.</p>
-      <p class="vsum tvsound" hidden>The music goes quiet while Talk is open, and comes back when you hang up.</p>
-      <dl class="exchange lastex" id="exchange" aria-live="polite"><dt>You</dt><dd id="you"></dd><dt>Desk</dt><dd id="desk"></dd></dl>
+      <span class="gap"></span>
+      ${room ? `<section class="tnow" id="tnow" data-slug="${esc(room.slug)}" hidden aria-label="What's playing"><span class="tk" id="tnk">Now playing · ${esc(here)}</span>
+        <a class="tnc" id="tngo" data-f="now" href="${esc(base)}/tv${esc(q)}" aria-label="Go to Now playing"><div class="tnart" id="tnart">${TALK_I_NOTE}</div><div class="tnw"><b id="tnt"></b><span id="tna"></span><span class="tnd" id="tnd"></span></div></a></section>` : ""}
+    </div>
+    <div class="tright">
+      <div class="thist" id="thistory" aria-live="polite" aria-label="The conversation"></div><div class="ttry"><span class="tk">Things to say</span><p>“What’s playing?”</p><p>“Soul, some Stax, for an hour.”</p><p>“Tell me about this song.”</p><p>“Back to the music.”</p></div>
+      <dl class="exchange lastex" id="exchange" hidden><dt>You</dt><dd id="you"></dd><dt>Desk</dt><dd id="desk"></dd></dl>
     </div>
   </div>
   <footer class="tfoot"><p id="minutes">${Number(used) || 0} of ${cap} minutes today · about ${dollars(usedSec)}</p>` +
-    `<p class="meter" id="meter" hidden></p><span class="gap"></span><p class="thelp">Quick commands without Talk: press Guide on any other screen</p></footer>
+    `<p class="meter" id="meter" hidden></p><span class="gap"></span><p id="tspk">${spkWords(here)}</p>` +
+    `<p class="thelp">${handsFree ? "Say <b>“back to the music”</b> to hang up" : "Quick commands without Talk: press Guide on any other screen"}</p></footer>
   <audio id="voice" autoplay playsinline></audio>
 </main>
 ${DJ_SCRIPT(`
@@ -1037,10 +1087,52 @@ ${DJ_SCRIPT(`
   var app = false; try { app = !!window.fmwaxTV; } catch (e) {}
   var key = app ? "Guide" : "OK", hk = main.querySelector(".hold .hk"), hs = main.querySelector(".hold .hs");
   var WORDS = { rest: ["Hold " + key, app ? "or hold OK here" : "and speak"], ready: ["Hold " + key, "and speak"],
-    opening: ["Getting ready\\u2026", "speak when it says Listening"], listening: ["Listening", "let go when you\\u2019re done"],
+    opening: ["Getting ready\\u2026", "wait for Listening"], listening: ["Listening", "let go when done"],
     thinking: ["Thinking\\u2026", ""], speaking: ["Speaking", "hold " + key + " to say more"] };
-  function words() { var w = WORDS[main.getAttribute("data-phase")] || WORDS.rest; if (hk) hk.textContent = w[0]; if (hs) { hs.textContent = w[1]; hs.hidden = !w[1]; } }
-  words(); new MutationObserver(words).observe(main, { attributes: true, attributeFilter: ["data-phase"] });`)}
+  /* Hands-free (the trial): nothing is held, so the words say what the line
+     does; data-hf is set once the house says the line waits for a voice. */
+  var HF = { rest: ["Press " + key, "to talk again"], ready: ["Listening", "just speak"],
+    opening: ["Getting ready\\u2026", "one moment"], waiting: ["Say something", "the microphone is on"],
+    listening: ["Listening", "just speak"], thinking: ["Working\\u2026", ""], speaking: ["Speaking", ""] };
+  function words() { var hfOn = main.getAttribute("data-hf") === "1", ph = main.getAttribute("data-phase"), w = (hfOn ? HF : WORDS)[ph] || WORDS.rest;
+    /* The echo guard closes the microphone while the desk speaks: a press cuts in. */
+    if (hfOn && ph === "speaking" && main.getAttribute("data-guard") === "1") w = ["Speaking", "press " + key + " to cut in"]; if (hk) hk.textContent = w[0]; if (hs) { hs.textContent = w[1]; hs.hidden = !w[1]; } }
+  words(); new MutationObserver(words).observe(main, { attributes: true, attributeFilter: ["data-phase", "data-hf", "data-guard"] });
+  /* WHAT IS PLAYING IN THE ROOM (the owner, 2026-12-02), from the TV page's
+     own look (GET .../tv/now). Asked once with the screen and after Talk has
+     done something; again every half minute only while a look costs Spotify
+     nothing (the answer's "cheap"). */
+  var np = document.getElementById("tnow"), npTimer = null, go = document.getElementById("tngo");
+  /* THE BOX IS A WAY BACK (the owner, 2026-12-02: "scroll there with the
+     remote and press it and then go to the now playing page"): it opens the
+     TV page on its Now Playing display, as that page does when it comes back
+     to one (its own "tv:view" note). Leaving this screen hangs up. */
+  if (go) go.addEventListener("click", function () { try { sessionStorage.setItem("tv:view", "dis"); } catch (e) {} });
+  function npLook() {
+    clearTimeout(npTimer); npTimer = null;
+    if (!np || document.hidden) return;
+    fetch(main.getAttribute("data-base") + "/tv/now?room=" + encodeURIComponent(np.getAttribute("data-slug")), { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (a) {
+        if (!a || !a.band) return;
+        var b = a.band, live = b.tone === "live", art = document.getElementById("tnart");
+        if (!live && !b.still) { np.hidden = true; }
+        else {
+          document.getElementById("tnk").textContent = (live ? "Now playing" : "Last played") + " \\u00b7 " + main.getAttribute("data-room");
+          document.getElementById("tnt").textContent = b.title || "";
+          document.getElementById("tna").textContent = b.artist || b.line2 || "";
+          document.getElementById("tnd").textContent = b.line3 || "";
+          var img = art.querySelector("img"), ph = art.querySelector("svg");
+          if (b.art) { if (!img) { img = document.createElement("img"); img.alt = ""; art.appendChild(img); } if (img.getAttribute("src") !== b.art) img.src = b.art; img.hidden = false; if (ph) ph.style.display = "none"; }
+          else { if (img) img.hidden = true; if (ph) ph.style.display = ""; }
+          np.hidden = false;
+        }
+        if (a.cheap) npTimer = setTimeout(npLook, 30000);
+      }).catch(function () {});
+  }
+  npLook();
+  document.addEventListener("house:pick", function () { clearTimeout(npTimer); npTimer = setTimeout(npLook, 5000); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) npLook(); });`)}
 ${talkScript()}
 </body>
 </html>`;

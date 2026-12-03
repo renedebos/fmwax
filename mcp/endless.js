@@ -18,6 +18,7 @@ import { pageWaits } from "./settings.js";
 import { rollCallSlice } from "./rollcall.js";
 import { tunedSpacing, tuningWords } from "./tuning.js";
 import { logHeard } from "./week.js";
+import { leaveOutSame } from "./setcheck.js";
 
 
 // THE ENDLESS DJ (MC-22, tasks/done/mc22-endless-dj.md). Press 4 and Sunny plays
@@ -1935,14 +1936,25 @@ export async function endlessGuard(env, p) {
   try { busy = (await station(env, "destination-busy", { destination: p.playlist }))?.busy ?? null; } catch { busy = null; }
   if (busy) throw new Error(guestBusyWords(findDj(env, busy.dj)?.name, "Spotify"));
 }
-export async function steerWrite(env, p, player, uris, { now = false, budget = null, fromIdx = 0, lockHeld = false } = {}) {
+// THE NEW SONGS, LESS THE ONES THAT STAY ON THE LIST (setcheck.js
+// leaveOutSame; the owner, 2026-12-02): judged against the list as it is at
+// the write, with the names the ledger saw. A ledger that cannot answer
+// leaves the same recordings out and guesses nothing more.
+export async function lessTheStaying(env, uris, staying) {
+  let known = null;
+  try { known = (await station(env, "seen-get", { uris }, { unbudgeted: true }))?.tracks ?? null; } catch { known = null; }
+  return leaveOutSame(uris, known, staying);
+}
+// `sameOut`: a curator's set (extend_endless) leaves out the songs that stay
+// on the list; a listener's own steer plays what was asked.
+export async function steerWrite(env, p, player, uris, { now = false, budget = null, fromIdx = 0, lockHeld = false, sameOut = false } = {}) {
   if (p.lane && !lockHeld) {
     const id = `steer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const got = await laneLock(env, { id, tenancy: p.tenancy });
     if (got !== "ok") throw new Error(got === "moved"
       ? "the guest DJ changed since this steer began. Nothing was changed."
       : "another write is landing on the guest DJ's list; try again in a moment. Nothing was changed.");
-    try { return await steerWrite(env, p, player, uris, { now, budget, fromIdx, lockHeld: true }); }
+    try { return await steerWrite(env, p, player, uris, { now, budget, fromIdx, lockHeld: true, sameOut }); }
     finally { await laneUnlock(env, id); }
   }
   await endlessGuard(env, p);
@@ -1950,7 +1962,10 @@ export async function steerWrite(env, p, player, uris, { now = false, budget = n
   const at = endlessLeft(tracks, player?.item?.uri, player?.progress_ms, fromIdx);
   // Autoplay past the end, or a song not on the list: keep the whole list
   // and jump, since "after this song" has no place in it.
-  const head = at ? tracks.slice(0, at.idx + 1).map((t) => t[0]) : tracks.map((t) => t[0]);
+  const stay = at ? tracks.slice(0, at.idx + 1) : tracks;
+  const head = stay.map((t) => t[0]);
+  let left = [];
+  if (sameOut) ({ keep: uris, left } = await lessTheStaying(env, uris, stay));
   const next = [...head, ...uris];
   const cat = catalogFor(env, "spotify");
   await cat.replaceItems(p.playlist, next.slice(0, cat.batch));
@@ -1963,7 +1978,7 @@ export async function steerWrite(env, p, player, uris, { now = false, budget = n
     jumped = player.device.name;
   }
   await endlessWrote(env, p.playlist, next);
-  return { replaced: tracks.length - head.length, headLen: head.length, jumped };
+  return { replaced: tracks.length - head.length, headLen: head.length, jumped, wrote: uris, left };
 }
 
 // How many re-saves are actually outstanding: one per preset PER BOX, because

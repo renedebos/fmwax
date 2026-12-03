@@ -83,3 +83,52 @@ test("a curator's steer older than the DJ's latest steer is closed without a wri
     assert.deepEqual(await endlessJobs(e), [], "the job is closed");
   } finally { globalThis.fetch = inner; f.restore(); }
 });
+
+// THE SAME SONG FROM ANOTHER ALBUM (the owner, 2026-12-02: "cigarettes and
+// coffee shows up multiple times... likely they are from different albums but
+// they are the same song"). Play now's opener was playing; the curator's set
+// replaced what was queued, and its second song was the opener from another
+// album: a new Spotify id, so the house took it for a new song.
+test("a curator's steer or top-up leaves out a song that stays on the list, from whatever album", async () => {
+  const { station } = await import("../station.js");
+  const U = (c) => "spotify:track:" + c.repeat(22);
+  for (const kind of ["steer", "topup"]) {
+    const e = makeEnv();
+    e.HOUSE_TZ = "America/Los_Angeles";
+    e.ENDLESS = JSON.stringify({ mode: "live", dailyRuns: 12, presets: [{ button: 4, dj: "vibe", playlist: PL, hours: 4, topupMinutes: 20, batchMinutes: 45 }] });
+    e.AUTOFULFILL_ENABLED = "true"; e.REQUEST_ROUTINE_ID = "trig"; e.REQUEST_ROUTINE_TOKEN = "tok";
+    const f = installFetch({ contents: [{ ...track("t0", "Cigarettes and Coffee", "Otis Redding"), duration_ms: 4 * MIN },
+      ...Array.from({ length: 4 }, (_, i) => ({ ...track(`t${i + 1}`, `Opener ${i + 1}`, `Act ${i + 1}`), duration_ms: 4 * MIN }))] });
+    const inner = globalThis.fetch;
+    // A steer finds the first song playing; a top-up the last, the list nearly out.
+    const on = kind === "steer" ? "t0" : "t4";
+    globalThis.fetch = async (u, init = {}) => {
+      const url = new URL(String(u));
+      if (url.hostname === "api.anthropic.com") return Response.json({ type: "routine_fire" });
+      if (url.pathname === "/v1/me/player/recently-played") return Response.json({ items: [] });
+      if (url.pathname === "/v1/me/player" && (init.method ?? "GET") === "GET") {
+        return Response.json({ is_playing: true, device: { name: "Pro Plus", id: "d1" }, context: { uri: `spotify:playlist:${PL}` },
+          progress_ms: 10_000, item: { uri: `spotify:track:${on}`, name: "x", artists: [{ name: "Someone" }] } });
+      }
+      return inner(u, init);
+    };
+    try {
+      await endlessWatch(e, Date.now() - 2 * MIN);
+      if (kind === "steer") assert.equal((await endlessPageSteer(e, { button: 4, words: "Otis Redding", by: "by play now" })).status, "asked");
+      const job = (await endlessJobs(e)).find((j) => j.kind === kind);
+      assert.ok(job, `a ${kind} job is open`);
+      await station(e, "seen-put", { rows: [[U("a"), "William Bell", "You Don't Miss Your Water", "The Soul of a Bell", 133000],
+        [U("b"), "Otis Redding", "Cigarettes and Coffee", "The Soul Album", 240000],
+        [U("c"), "Carla Thomas", "B-A-B-Y", "Carla", 170000], [U("d"), "Sam & Dave", "Hold On", "Hold On", 150000]] });
+      const out = await __test.callTool(e, "extend_endless", { job_id: job.job_id, uris: [U("a"), U("b"), U("c"), U("d")] }, { remaining: 40 });
+      assert.equal(out.status, kind === "steer" ? "steered" : "added", JSON.stringify(out));
+      assert.deepEqual(out.left_out, ["Otis Redding — Cigarettes and Coffee"]);
+      assert.equal(out.added, 3);
+      const ids = f.state.contents.map((x) => x.id);
+      assert.deepEqual(ids, kind === "steer" ? ["t0", "a".repeat(22), "c".repeat(22), "d".repeat(22)]
+        : ["t0", "t1", "t2", "t3", "t4", "a".repeat(22), "c".repeat(22), "d".repeat(22)], "the song is on the list once");
+      const log = e.STATION.endless.log.map((l) => `${l.event} ${l.detail ?? ""}`).join(" | ");
+      assert.match(log, /1 left out, already on the list \(Otis Redding — Cigarettes and Coffee\)/, log);
+    } finally { globalThis.fetch = inner; f.restore(); }
+  }
+});

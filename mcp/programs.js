@@ -9354,6 +9354,73 @@ export function talkScript() {
   var IDLE_MS = Number(main.getAttribute("data-idle")) || 30000;
   var BEAT_MS = Number(main.getAttribute("data-beat")) || 30000;
   var RATE = Number(main.getAttribute("data-rate")) || 5;
+  // HANDS-FREE, A TRIAL (the owner, 2026-12-02; voice.js handsFree). A page
+  // that carries data-handsfree asks the house for a line that WAITS FOR A
+  // VOICE (GPT-Live's standby): nothing is held, the microphone stays open,
+  // speech wakes the line (session.resumed), fifteen seconds without a word
+  // put it back to waiting (session.paused, the lower rate), and thirty quiet
+  // seconds hang up, as ever. Only what the house answers decides (hf): a
+  // line opened without standby is hold-to-talk as before. Amber on the
+  // screen whenever the microphone is open. The talkhf lines in the console
+  // are the trial's measurements (timings, never what was said).
+  var RATE2 = Number(main.getAttribute("data-rate2")) || 2;
+  var IDLE_HF = Number(main.getAttribute("data-idle2")) || IDLE_MS, hfLines = [];
+  var hfAsk = main.getAttribute("data-handsfree") === "1", hf = false, awake = false;
+  var standbyMs = 0, standbySince = 0, lastOut = 0, deskLoud = 0, outCtx = null, heardLog = false, spokeLog = false;
+  var guardBtn = document.getElementById("hfguard"), guard = false, hfHeld = false, wakes = 0, micShown = null;
+  // ON UNLESS SWITCHED OFF (the couch, 2026-12-02 ~21:52: "it's been fuzzy".
+  // The log: words "heard" in step with the desk's own voice, a "sentence"
+  // growing to 33 words while it spoke. The TV's microphone hears Talk from
+  // the room's speakers, the browser's echo canceller cannot follow the
+  // receiver's delay, and the desk answered itself). With the guard on, the
+  // microphone is closed while the desk is heard and a second after; a press
+  // of the button opens it for six seconds, to cut in.
+  var bargeUntil = 0, lastIn = 0;
+  try { guard = !!guardBtn && window.localStorage.getItem("fmwax.hfguard2") !== "0"; } catch (e) { guard = !!guardBtn; }
+  var micN = 0, micSum = 0, micPeak = 0, micSaid = false;
+  function micLine() {
+    if (!hf || micSaid) return;
+    micSaid = true;
+    hflog("microphone: peak " + micPeak.toFixed(4) + ", mean " + (micN ? micSum / micN : 0).toFixed(4) + " over " + micN + " looks" + (lvlCtx ? "" : " (not measured)")
+      + ", sent " + (boostOn ? "x" + MIC_GAIN : "as it is"));
+  }
+  // THE TV'S MICROPHONE IS FAINT (measured from the couch, 2026-12-02, after
+  // "it can't hear me": three calls that did hear had a loudest moment of
+  // 0.003 to 0.007 of full scale, some forty decibels down, and the TV app's
+  // browser adds no gain of its own. A line that waits for a voice wakes on
+  // how sure it is that it hears speech, and at that level it sometimes is
+  // not: one call heard nothing in 23 seconds, another only after 11). So on
+  // a page that says so (data-micgain, the TV's hands-free screen) the line
+  // is sent the microphone made louder, through a limiter so a voice close
+  // by does not clip. The level on the screen and in the timings stays the
+  // microphone's own. If the browser will not run the audio graph, the line
+  // gets the plain microphone back within two seconds.
+  var MIC_GAIN = Number(main.getAttribute("data-micgain")) || 0, boostCtx = null, boostOn = false, boostTimer = null;
+  function louder(stream) {
+    boostOn = false;
+    if (!(MIC_GAIN > 1) || !window.AudioContext) return stream;
+    try {
+      var ctx = new AudioContext();
+      var g = ctx.createGain(), c = ctx.createDynamicsCompressor(), out = ctx.createMediaStreamDestination();
+      g.gain.value = MIC_GAIN;
+      c.threshold.value = -18; c.knee.value = 12; c.ratio.value = 8; c.attack.value = 0.005; c.release.value = 0.15;
+      ctx.createMediaStreamSource(stream).connect(g); g.connect(c); c.connect(out);
+      if (!out.stream || !out.stream.getAudioTracks().length) { try { ctx.close(); } catch (x) {} return stream; }
+      if (ctx.resume) { try { ctx.resume(); } catch (x) {} }
+      boostCtx = ctx; boostOn = true;
+      return out.stream;
+    } catch (e) { boostCtx = null; return stream; }
+  }
+  function hflog(what) {
+    var line = what + " +" + (startedAt ? Date.now() - startedAt : 0) + "ms";
+    if (hfLines.length < 80) hfLines.push(line);
+    try { console.log("talkhf " + line); } catch (e) {}
+  }
+  function showGuard() { if (!guardBtn) return; guardBtn.textContent = "Echo guard: " + (guard ? "on" : "off"); guardBtn.setAttribute("aria-pressed", guard ? "true" : "false"); main.setAttribute("data-guard", guard ? "1" : "0"); }
+  if (guardBtn) { showGuard(); guardBtn.addEventListener("click", function () {
+    guard = !guard; try { window.localStorage.setItem("fmwax.hfguard2", guard ? "1" : "0"); } catch (e) {}
+    showGuard(); hflog("guard " + (guard ? "on" : "off"));
+  }); }
   var meter = document.getElementById("meter");
   var hangup = document.getElementById("hangup");
   var hold = document.getElementById("hold");
@@ -9372,11 +9439,31 @@ export function talkScript() {
   // TV's own room, the line hangs up as soon as the desk has finished
   // answering, and the receiver goes back to the music. Another room's music
   // changes nothing; a browser and the phone have no receiver to give back.
-  var tvRoom = main.getAttribute("data-room") || "", musicHere = false, musicTimer = null;
-  function heardHere(name) {
+  var tvRoom = main.getAttribute("data-room") || "", musicHere = false, musicTimer = null, musicAt = 0;
+  function heardHere(name, any, atOnce) {
     var tv = false;
     try { tv = !!(window.fmwaxTV && window.fmwaxTV.sound && window.fmwaxTV.sound()); } catch (e) {}
-    if (tv && tvRoom && String(name || "").toLowerCase() === tvRoom.toLowerCase()) musicHere = true;
+    if (tv && (any || (tvRoom && String(name || "").toLowerCase() === tvRoom.toLowerCase()))) {
+      musicHere = true; musicAt = Date.now();
+      if (atOnce && hf) backNow(0);
+    }
+  }
+  // A SKIP OR A PAUSE IS ITS OWN ANSWER (the owner, 2026-12-02, after trying
+  // it: "if we skip a song ... it should move to music right there and then
+  // rather than waiting"). Hands-free, once the house says the skip, the
+  // pause or the play-again was done in this room, the line hangs up without
+  // waiting for the desk to say so: the next song is the answer. Only a word
+  // the desk is in the middle of is let finish, three seconds at most.
+  var nowTimer = null;
+  function backNow(n) {
+    clearTimeout(nowTimer);
+    nowTimer = setTimeout(function () {
+      nowTimer = null;
+      if (!live || !musicHere || pressed || closing) return;
+      if (Date.now() - deskLoud < 400 && n < 10) { backNow(n + 1); return; }
+      hflog("done in this room: back to the music at once");
+      close("music");
+    }, 300);
   }
   var state = document.getElementById("tstate");
   var you = document.getElementById("you");
@@ -9427,13 +9514,15 @@ export function talkScript() {
   // don't speak yet; "listening" only once the line said it unmuted.
   function phaseOf(t) {
     var p = /^(Asking for the microphone|Opening the line|Connecting)/.test(t) || t === "\u2026" ? "opening"
+      : /^(Waiting|Hanging up in)/.test(t) ? "waiting"
       : /^Listening/.test(t) ? "listening"
       : /^(Thinking|Working)/.test(t) ? "thinking"
       : /speaking/i.test(t) ? "speaking"
       : live ? "ready" : "rest";
     if (main.setAttribute) main.setAttribute("data-phase", p);
   }
-  function idleWords() { return pressed ? "Listening." : (talked ? "Thinking…" : "Hold the button and speak."); }
+  function idleWords() { if (hf) return awake ? "Listening." : "Waiting. Say something.";
+    return pressed ? "Listening." : (talked ? "Thinking…" : "Hold the button and speak."); }
   // Every event carries an id, and the ones that matter are acknowledged
   // by it (session.input_audio.muted / unmuted, session.instructions.appended).
   function send(ev) {
@@ -9447,7 +9536,12 @@ export function talkScript() {
   // The microphone's own track is live only while the button is held — a
   // local gate under OpenAI's mute, so nothing leaves the phone that the
   // thumb did not ask for, whatever the line acknowledges.
-  function micOn(on) { if (mic) mic.getAudioTracks().forEach(function (t) { t.enabled = !!on; }); }
+  function micOn(on) {
+    if (mic) mic.getAudioTracks().forEach(function (t) { t.enabled = !!on; });
+    /* Hands-free says on the screen whether the microphone is open, in every
+       phase (Codex, 2026-12-02): the circle's amber edge follows this. */
+    if (hfAsk && micShown !== !!(on && mic)) { micShown = !!(on && mic); main.setAttribute("data-mic", micShown ? "1" : "0"); }
+  }
   // Only an acknowledgement for THIS request counts (client_event_id);
   // a stale one is ignored.
   function acks(ev, id) { return !!id && (!ev.client_event_id || ev.client_event_id === id); }
@@ -9463,7 +9557,40 @@ export function talkScript() {
     if (!startedAt) return;
     var sec = Math.max(15, Math.round((Date.now() - startedAt) / 1000));
     var m = Math.floor(sec / 60), s = sec % 60;
+    if (hf) {
+      /* Two rates: the waiting seconds at standby's, the rest at the line's. */
+      var sb = Math.min(sec, Math.round((standbyMs + (standbySince ? Date.now() - standbySince : 0)) / 1000));
+      var cost = ((sec - sb) * RATE + sb * RATE2) / 60 / 100;
+      meter.textContent = "This line: " + m + ":" + (s < 10 ? "0" : "") + s + " · $" + cost.toFixed(2) +
+        " (" + Math.floor(sb / 60) + ":" + (sb % 60 < 10 ? "0" : "") + (sb % 60) + " waiting)";
+      return;
+    }
     meter.textContent = "This line: " + m + ":" + (s < 10 ? "0" : "") + s + " · " + dollars(sec);
+  }
+  // Hands-free, every second: the caption leaves "speaking" once the desk
+  // has been quiet a moment, and the last ten quiet seconds count down.
+  function hfTick() {
+    if (!hf || !live || closing) return;
+    var now = Date.now();
+    if (main.getAttribute("data-phase") === "speaking" && now - Math.max(lastOut, deskLoud) > 2500 && !busy()) say(idleWords());
+    /* THE DESK HAS FINISHED when its voice has been silent a second and a
+       half after its last word, nothing is in flight and the person has not
+       spoken since (the owner, 2026-12-02: after "skip" the desk said so,
+       and then there was silence: it took ten seconds to count as finished). */
+    if (!inflight.finished && !busy() && !Object.keys(pendingOutputs).length && lastOut && lastOut > lastIn && now - Math.max(lastOut, deskLoud) > 1500) {
+      inflight.finished = true; idle();
+    }
+    /* The desk still heard (its words can arrive before its voice has
+       finished): the quiet seconds start when the voice stops. */
+    if (idleTimer && now - deskLoud < 1500) idle();
+    var left = inflight.deadline ? Math.ceil((inflight.deadline - now) / 1000) : 0;
+    if (left > 0 && left <= 10 && !finishing) {
+      main.setAttribute("data-leaving", "1");
+      say("Hanging up in " + left + "… say something to stay.");
+    } else if (main.getAttribute("data-leaving")) {
+      if (main.removeAttribute) main.removeAttribute("data-leaving");
+      say(idleWords());
+    }
   }
   // "Still here", every half minute while the line is open: the ledger's
   // clock runs on, and the minutes line follows it. A line the ledger has
@@ -9487,20 +9614,27 @@ export function talkScript() {
   function idle() {
     clearTimeout(idleTimer); idleTimer = null; inflight.deadline = 0;
     if (live && musicHere && inflight.finished && !pressed && !busy() && !Object.keys(pendingOutputs).length) {
+      /* Hands-free knows when the desk's voice has stopped (hfTick), so it
+         waits only for a word from the desk after the work was done, six
+         seconds at most (the desk may have said "skipping" before it). */
+      if (hf && lastOut < musicAt && Date.now() - musicAt < 6000) return;
       /* A beat for the desk's last words to finish playing; armed once, as
          the watchdogs look again every second. */
       if (!musicTimer) musicTimer = setTimeout(function () {
         musicTimer = null;
-        if (live && musicHere && inflight.finished && !pressed && !busy() && !Object.keys(pendingOutputs).length) close("hangup");
-      }, 2500);
+        if (live && musicHere && inflight.finished && !pressed && !busy() && !Object.keys(pendingOutputs).length) close("music");
+      }, hf ? 700 : 2500);
       return;
     }
     clearTimeout(musicTimer); musicTimer = null;
     if (live && finishing && ((!busy() && !Object.keys(pendingOutputs).length) || Date.now() > finishing)) { close("hangup"); return; }
     if (live && leaving && !pressed && !busy()) { close("away"); return; }
     if (!live || pressed || !inflight.finished || busy()) return;
-    inflight.deadline = Date.now() + IDLE_MS;
-    idleTimer = setTimeout(function () { close("quiet"); }, IDLE_MS);
+    /* Hands-free counts from the last thing heard or said, so the quiet
+       seconds are the owner's thirty whatever marked the desk finished. */
+    var wait = hf ? Math.max(1000, Math.max(lastHeard, deskLoud) + IDLE_HF - Date.now()) : IDLE_MS;
+    inflight.deadline = Date.now() + wait;
+    idleTimer = setTimeout(function () { close("quiet"); }, wait);
   }
   function working(kind, id) {
     var now = Date.now();
@@ -9538,11 +9672,36 @@ export function talkScript() {
         if (lvlCtx !== ctx) return;
         an.getFloatTimeDomainData(buf);
         var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-        var v = pressed ? Math.min(1, Math.sqrt(Math.sqrt(sum / buf.length)) * 3) : 0;
+        var v = pressed || (hf && live) ? Math.min(1, Math.sqrt(Math.sqrt(sum / buf.length)) * 3) : 0;
         hold.style.setProperty("--lvl", v.toFixed(2));
+        /* What the microphone gave this line (the couch, 2026-12-02: "it
+           can't hear me", and the timings could not say whether the TV's
+           microphone was silent or the line never woke): its loudest moment
+           and how much of the line was above a whisper. Numbers only. */
+        if (hf && live) { var rms = Math.sqrt(sum / buf.length); micN += 1; micSum += rms; if (rms > micPeak) micPeak = rms; }
         window.requestAnimationFrame(tick);
       })();
     } catch (e) { lvlCtx = null; }
+  }
+  // THE DESK'S OWN VOICE, for the echo guard (hands-free): the room's
+  // speakers play it and the microphone is open, so with the guard on the
+  // microphone's track is closed while the desk is heard and a moment after.
+  function deskLevels(stream) {
+    if (!hfAsk || outCtx || !window.AudioContext || !window.requestAnimationFrame) return;
+    try {
+      outCtx = new AudioContext();
+      var an = outCtx.createAnalyser(); an.fftSize = 512;
+      outCtx.createMediaStreamSource(stream).connect(an);
+      var buf = new Float32Array(an.fftSize), ctx = outCtx, seen = false;
+      (function tick() {
+        if (outCtx !== ctx) return;
+        an.getFloatTimeDomainData(buf);
+        var sum = 0; for (var i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        if (Math.sqrt(sum / buf.length) > 0.01) { deskLoud = Date.now(); if (!seen) { seen = true; hflog("desk's voice measured"); } }
+        if (hf && live) micOn(!guard || Date.now() - deskLoud > 1000 || Date.now() < bargeUntil);
+        window.requestAnimationFrame(tick);
+      })();
+    } catch (e) { outCtx = null; }
   }
   async function open() {
     if (pc || opening) return;
@@ -9559,8 +9718,20 @@ export function talkScript() {
     }, 25000);
     try {
       pc = new RTCPeerConnection();
-      mic.getTracks().forEach(function (t) { pc.addTrack(t, mic); });
-      pc.ontrack = function (e) { audio.srcObject = e.streams[0]; };
+      var sendS = louder(mic), senders = [];
+      sendS.getTracks().forEach(function (t) { senders.push(pc.addTrack(t, sendS)); });
+      /* A graph that never ran would send silence: the plain microphone then. */
+      if (boostOn) {
+        var bctx = boostCtx;
+        boostTimer = setTimeout(function () {
+          if (boostCtx !== bctx || bctx.state === "running") return;
+          boostOn = false;
+          var raw = mic && mic.getAudioTracks()[0];
+          senders.forEach(function (sn) { if (sn && sn.replaceTrack && raw) { try { sn.replaceTrack(raw); } catch (x) {} } });
+          hflog("the louder microphone did not run: the plain one");
+        }, 2000);
+      }
+      pc.ontrack = function (e) { audio.srcObject = e.streams[0]; deskLevels(e.streams[0]); };
       dc = pc.createDataChannel("oai-events");
       dc.onmessage = onEvent;
       // Any end of the channel or the connection that this page did not ask
@@ -9584,10 +9755,13 @@ export function talkScript() {
       });
       say("Opening the line…");
       var res = await fetch(base + "/talk/session", {
-        method: "POST", headers: { "content-type": "application/sdp" }, body: (pc.localDescription || offer).sdp });
+        method: "POST", headers: hfAsk ? { "content-type": "application/sdp", "x-talk-standby": "1" } : { "content-type": "application/sdp" },
+        body: (pc.localDescription || offer).sdp });
       var out = null; try { out = await res.json(); } catch (e) {}
       if (!res.ok || !out || !out.sdp) { say((out && out.error) || "The line could not be opened."); teardown(); return; }
       cap = out.cap;
+      hf = hfAsk && !!out.standby;
+      if (hfAsk) { main.setAttribute("data-hf", hf ? "1" : "0"); if (guardBtn) guardBtn.hidden = !hf; }
       showMinutes(out);
       await pc.setRemoteDescription({ type: "answer", sdp: out.sdp });
       say("Connecting…");
@@ -9608,8 +9782,126 @@ export function talkScript() {
     /* Shown from the first words on, and kept through a press that clears
        it, so the page does not jump on every press (the review, 2026-09-27). */
     if (piece) { var lx = el.closest && el.closest(".lastex"); if (lx) lx.classList.add("said"); }
+    if (piece) turnOf(who, piece);
   }
+  // THE CONVERSATION KEPT (the TV's redrawn Talk screen, 2026-12-02; the
+  // owner: "nice to see more history"): where the page has a history, each
+  // turn is a block of its own, newest last, kept from call to call while
+  // the page is open (the last sixteen). The desk can begin to answer while
+  // the person's words still arrive, so a turn goes on if its speaker's last
+  // piece is under three seconds old, whoever spoke between.
+  var hist = document.getElementById("thistory"), turns = { you: null, desk: null }, turnAt = { you: 0, desk: 0 };
+  function turnEl(who, old) {
+    var d = document.createElement("div"); d.className = "turn " + who + (old ? " old" : "");
+    var w = document.createElement("span"); w.className = "tw"; w.textContent = who === "you" ? "You" : "Desk";
+    var p = document.createElement("p");
+    d.appendChild(w); d.appendChild(p); hist.appendChild(d);
+    while (hist.children.length > 16) hist.removeChild(hist.firstChild);
+    return p;
+  }
+  function turnOf(who, piece) {
+    if (!hist || !hist.appendChild || !document.createElement) return;
+    var now = Date.now();
+    if (!turns[who] || now - turnAt[who] > 3000) turns[who] = turnEl(who, false);
+    turnAt[who] = now;
+    turns[who].textContent += piece;
+  }
+  // KEPT FOR THE NEXT VISIT (the owner, 2026-12-02: Talk on the TV is a visit
+  // now, and a screen that leaves by itself would take the answer with it).
+  // The last eight turns stay in this screen's own session storage for two
+  // hours and are shown, dimmed, above the new ones. Nothing of it goes to
+  // the house: what was said is never kept there.
+  var HIST_KEY = "talk:hist", HIST_MS = 2 * 3600 * 1000;
+  function store() { try { return window.sessionStorage || null; } catch (e) { return null; } }
+  function histKeep() {
+    var st = store();
+    if (!st || !hist || !hist.children) return;
+    try {
+      var rows = [];
+      for (var i = Math.max(0, hist.children.length - 8); i < hist.children.length; i++) {
+        var d = hist.children[i], p = d.querySelector ? d.querySelector("p") : null;
+        if (p && p.textContent) rows.push([String(d.className).indexOf("you") >= 0 ? "you" : "desk", String(p.textContent).slice(0, 700)]);
+      }
+      if (rows.length) st.setItem(HIST_KEY, JSON.stringify({ at: Date.now(), rows: rows }));
+    } catch (e) {}
+  }
+  (function () {
+    var st = store(), k = null;
+    if (!st || !hist || !hist.appendChild || !document.createElement) return;
+    try { k = JSON.parse(st.getItem(HIST_KEY) || "null"); } catch (e) { k = null; }
+    if (!k || !(Date.now() - k.at < HIST_MS) || !Array.isArray(k.rows)) return;
+    k.rows.slice(-8).forEach(function (r) {
+      if (!r || (r[0] !== "you" && r[0] !== "desk") || !r[1]) return;
+      turnEl(r[0], true).textContent = String(r[1]).slice(0, 700);
+    });
+  })();
+  // A VISIT, THEN BACK (the owner, 2026-12-02: "the talk page shows up and
+  // once we hang up (go back to music) that the talk page or main page
+  // returns"). On the TV (data-return) a line that closed as it was meant to
+  // (a goodbye, a command answered, the quiet seconds, Hang up) takes the
+  // screen back where it came from, two seconds after it says so. A line
+  // that failed stays, so its reason can be read; so does a screen with
+  // nowhere to go back to. A press or a key in those two seconds keeps the
+  // screen. The TV page notes the view it was left on ("tv:from", tv.js);
+  // when this screen opened right after, the note goes back with it.
+  var RETURNS = main.getAttribute("data-return") === "1", BACK_MS = 2000, backTimer = null, goBack = false, closeWords = "";
+  var from = null;
+  try { from = JSON.parse((store() && store().getItem("tv:from")) || "null"); } catch (e) { from = null; }
+  if (!from || !(Date.now() - from.at < 15000)) from = null;
+  function stay() { clearTimeout(backTimer); backTimer = null; goBack = false; }
+  function leaveSoon() {
+    if (!RETURNS || !window.history || !(window.history.length > 1)) return;
+    clearTimeout(backTimer);
+    backTimer = setTimeout(function () {
+      backTimer = null;
+      var st = store();
+      try { if (st && from) { st.setItem("tv:view", from.v === "dis" ? "dis" : "ctl"); if (from.f) st.setItem("tv:focus", String(from.f)); } } catch (e) {}
+      histKeep();
+      window.history.back();
+    }, BACK_MS);
+  }
+  document.addEventListener("keydown", function () { if (backTimer) stay(); });
 
+  // "BACK TO THE MUSIC" (the owner, 2026-12-02, from the couch: telling Talk
+  // to go back to the music did nothing, and the wait for the hang-up felt
+  // long). When all the person said is a goodbye, the page hangs up itself,
+  // at once: no model has to understand it. Only a whole sentence counts, so
+  // "back to the music of the seventies" is still a request. Work in flight
+  // is finished first, as the Hang up button does.
+  // The couch, the same night: three goodbyes were not taken. The desk
+  // answers within a second, and the first version read the sentence off the
+  // page's "You" line, which the desk's first word had already cleared. So
+  // the page keeps the person's words itself (a sentence ends after two and
+  // a half quiet seconds), looks six tenths of a second after the last of
+  // them whoever is speaking, and knows more ways of saying it. The trial's
+  // log gets the count of words and the verdict, never the words.
+  var BYE_LEAD = "((ok|okay|alright|all right|thanks|thank you|please|now|and|so|hey|well|yeah|yes|no|great|good|cool|perfect|nice) )*" +
+    "((can you|could you|would you|will you|you can|i want to|i d like to|i would like to|let s|lets|let us|just|please) )*";
+  var BYE_CORE = "(hang up( now| the call| talk)?|goodbye|good bye|bye|bye bye|bye for now|see you( later)?" +
+    "|that s all|thats all|that is all|that will be all|that s it|thats it|that is it|that s everything|nothing else|no more|never mind|nevermind" +
+    "|i m done|im done|i am done|we re done|were done|we are done|done" +
+    "|((go|get|take me|bring me|switch|put it|put me|get me|take us) )?back to (the |my |our )?music" +
+    "|return to (the |my )?music|(bring|put|turn|switch) (the |my )?music back( on)?|(the |my )?music back( on)?" +
+    "|(resume|continue|restart|unmute) (the |my )?music|play (the |my )?music again|music( again)?" +
+    "|stop listening|stop talking|close talk|close this|end( the)? call|end talk|exit|quit|close)";
+  var BYE = new RegExp("^" + BYE_LEAD + BYE_CORE + "( (please|now|thanks|thank you|then|again))*$");
+  var byeTimer = null, youBuf = "", youBufAt = 0;
+  function byeCheck(piece) {
+    var now = Date.now();
+    if (now - youBufAt > 2500) youBuf = "";
+    youBuf += piece || ""; youBufAt = now;
+    clearTimeout(byeTimer);
+    byeTimer = setTimeout(function () {
+      if (!live || closing) return;
+      var said = youBuf.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/^ +| +$/g, "");
+      var bye = BYE.test(said);
+      if (hf) hflog("a sentence of " + (said ? said.split(" ").length : 0) + " words, goodbye: " + (bye ? "yes" : "no"));
+      if (!bye) return;
+      youBuf = "";
+      if (busy() && !finishing) { finishing = Date.now() + FINISH_MS; hangup.textContent = "Hang up now"; say(FINISH_WORDS); return; }
+      close("bye");
+    }, 600);
+  }
   function onEvent(m) {
     var ev; try { ev = JSON.parse(m.data); } catch (e) { return; }
     var t = String(ev.type || "");
@@ -9617,11 +9909,19 @@ export function talkScript() {
     if (t === "session.started") {
       live = true; startedAt = Date.now(); clearTimeout(startTimer); lastHeard = Date.now(); leaving = false;
       soundTo(true);
-      if (pressed) unmute(); else send({ type: "session.input_audio.mute" });
+      /* Hands-free: the microphone open from the start, the line waiting. */
+      /* A screen hidden while the line was opening (Codex, 2026-12-02): it
+         closes at once, and hands-free never opens its microphone unseen. */
+      if (document.hidden) leaving = true;
+      if (hf) { awake = false; wakes = 0; standbyMs = 0; standbySince = Date.now(); heardLog = spokeLog = false; bargeUntil = 0; micN = micSum = micPeak = 0; micSaid = false; micOn(!leaving); hflog("started, waiting, guard " + (guard ? "on" : "off")); }
+      /* A hold begun while the house had not yet said which kind of line
+         this is, and it is hold-to-talk after all (Codex): the hold counts. */
+      else if (hfAsk && hfHeld) { hfHeld = false; press(); }
+      else if (pressed) unmute(); else send({ type: "session.input_audio.mute" });
       tellSpeaker();
       hangup.hidden = false;
       beatTimer = setInterval(beat, BEAT_MS);
-      meter.hidden = false; tickMeter(); meterTimer = setInterval(function () { tickMeter(); watchdogs(); }, 1000);
+      meter.hidden = false; tickMeter(); meterTimer = setInterval(function () { tickMeter(); watchdogs(); hfTick(); }, 1000);
       inflight.finished = true;
       say(idleWords()); idle(); return;
     }
@@ -9635,13 +9935,39 @@ export function talkScript() {
       if (!acks(ev, pendingMute)) return;
       pendingMute = null; clearTimeout(ackTimer); say(idleWords()); return;
     }
+    // Standby's two events (hands-free): a voice woke the line; the idle
+    // timeout put it back to waiting. The waiting seconds are the lower rate's.
+    // Measured on the couch (2026-12-02): no session.resumed came for the
+    // first wake, so words either way also say the line is awake.
+    if (hf && !awake && (t === "session.input_transcript.delta" || t === "session.output_transcript.delta")) {
+      awake = true; if (standbySince) { standbyMs += Date.now() - standbySince; standbySince = 0; }
+      if (main.getAttribute("data-phase") === "waiting") { if (main.removeAttribute) main.removeAttribute("data-leaving"); say(idleWords()); }
+    }
+    if (t === "session.resumed") {
+      if (hf) { awake = true; if (standbySince) { standbyMs += Date.now() - standbySince; standbySince = 0; }
+        /* A wake is someone starting to speak (Codex, 2026-12-02: the words
+           come after it, and the quiet clock must not hang up between). Three
+           wakes in a row with no word heard are noise, and keep nothing. */
+        if (++wakes <= 3) { lastHeard = Date.now(); idle(); }
+        heardLog = spokeLog = false; hflog("resumed (woke)" + (wakes > 3 ? " NO WORDS SINCE " + wakes + " WAKES" : "")); if (!busy() && main.getAttribute("data-phase") !== "speaking") say(idleWords()); }
+      return;
+    }
+    if (t === "session.paused") {
+      if (hf) { awake = false; standbySince = Date.now(); hflog("paused" + (busy() ? " WITH WORK IN FLIGHT" : ""));
+        if (!busy() && main.getAttribute("data-phase") !== "speaking") say(idleWords()); }
+      return;
+    }
+    if (t === "session.usage.updated") { if (hf) { try { hflog("usage " + JSON.stringify(ev.usage || {}).slice(0, 200)); } catch (e) {} } return; }
     // Speech either way means the desk has not finished: the quiet clock
     // waits for the end of the desk's answer.
-    if (t === "session.input_transcript.delta") { transcript(you, "you", ev); inflight.finished = false; idle(); return; }
+    if (t === "session.input_transcript.delta") { lastIn = Date.now(); if (hf) { wakes = 0; spokeLog = false; if (!heardLog) { heardLog = true; hflog("first words heard"); } }
+      transcript(you, "you", ev); byeCheck(ev.delta != null ? ev.delta : ev.transcript); inflight.finished = false; idle(); return; }
     // The caption follows the desk: "Thinking…" only between the person's
     // release and the first word back; "Speaking…" while it answers; then
     // back to the button (the owner, 2026-09-12: "it says thinking").
-    if (t === "session.output_transcript.delta") { transcript(desk, "desk", ev); if (!pressed) say("The desk is speaking…"); inflight.finished = false; idle(); return; }
+    if (t === "session.output_transcript.delta") { lastOut = Date.now(); deskLoud = Math.max(deskLoud, lastOut);
+      if (hf) { heardLog = false; if (!spokeLog) { spokeLog = true; hflog("desk's first word"); } }
+      transcript(desk, "desk", ev); if (!pressed) say("The desk is speaking…"); inflight.finished = false; idle(); return; }
     if (t === "session.output_transcript.done") { talked = false; if (!pressed) say(idleWords()); inflight.finished = true; idle(); return; }
     if (t === "session.input_transcript.done") { return; }
     // The backend's Responses events arrive WRAPPED (the docs' envelope:
@@ -9670,7 +9996,7 @@ export function talkScript() {
       if (item && item.type === "function_call") { working("response", "bare"); toolCall(item, "bare"); }
       return;
     }
-    if (t === "session.closed") { ended(closedWords(ev), ev); return; }
+    if (t === "session.closed") { ended(closing && closeWords ? closeWords : closedWords(ev), ev); return; }
     if (t === "error") { say((ev.error && ev.error.message) || "Something went wrong."); return; }
   }
 
@@ -9694,14 +10020,17 @@ export function talkScript() {
         body: JSON.stringify({ name: item.name, arguments: item.arguments }) });
       var out = null; try { out = await res.json(); } catch (e) {}
       if (res.status === 401) { ended((out && out.error) || "This session is over."); return; }
-      if (out && out.started) heardHere(out.started);
+      if (out && (out.started || out.acted)) heardHere(out.started || out.acted, false, !out.started);
       /* A start by voice stamps its speaker (2026-10-10): the line follows. */
       document.dispatchEvent(new CustomEvent("house:pick"));
       output = out && out.output != null ? out.output
         : JSON.stringify({ error: (out && out.error) || ("The desk answered " + res.status + ".") });
     } catch (e) { output = JSON.stringify({ error: "The desk could not be reached." }); }
     if (item.name === "ask_dj") {
-      try { var told = JSON.parse(output); if (told && told.status === "sent" && told.said) askLine = String(told.said).replace(/\\s*You can hang up\\.\\s*$/, ""); } catch (e) {}
+      try { var told = JSON.parse(output); if (told && told.status === "sent" && told.said) askLine = String(told.said).replace(/\\s*You can hang up\\.\\s*$/, "");
+        /* A set filed with a DJ comes in minutes: hands-free goes back to the
+           music after the desk has said so, whichever room it is for. */
+        if (hf && told && told.status === "sent") heardHere("", true); } catch (e) {}
     }
     box.outputs[callId] = output;
     box.waiting -= 1;
@@ -9754,6 +10083,21 @@ export function talkScript() {
   }
   function press(e) {
     if (e) e.preventDefault();
+    stay();
+    /* Hands-free: nothing is held. A press opens a closed line, and on an
+       open one it only keeps it (the quiet seconds start again). Until the
+       house has said which kind of line this is, a press waits. */
+    if (hfAsk && (hf || !live)) {
+      hfHeld = true;
+      if (!pc && !opening) open();
+      else if (live) {
+        lastHeard = Date.now(); leaving = false; if (finishing) { finishing = 0; hangup.textContent = "Hang up"; }
+        /* Cutting in on the desk with the guard on: the microphone opens. */
+        if (hf && guard && Date.now() - deskLoud < 1000) { bargeUntil = Date.now() + 6000; micOn(true); hflog("cut in by the button"); }
+        idle();
+      }
+      return;
+    }
     if (pressed) return;
     pressed = true; lastHeard = Date.now(); leaving = false;
     if (lvlCtx && lvlCtx.state === "suspended") { try { lvlCtx.resume(); } catch (x) {} }
@@ -9768,6 +10112,7 @@ export function talkScript() {
   }
   function release(e) {
     if (e) e.preventDefault();
+    hfHeld = false;
     if (!pressed) return;
     pressed = false; lastHeard = Date.now();
     hold.classList.remove("down"); hold.setAttribute("aria-pressed", "false");
@@ -9800,9 +10145,14 @@ export function talkScript() {
   // asked to close; the page does not wait on either to say it is over.
   function close(why) {
     if (!pc || closing) return;
-    closing = true; finishing = 0; musicHere = false; clearTimeout(musicTimer);
-    var words = why === "quiet" ? "Hung up after " + Math.round(IDLE_MS / 1000) + " quiet seconds."
+    closing = true; finishing = 0; musicHere = false; clearTimeout(musicTimer); clearTimeout(nowTimer); nowTimer = null;
+    goBack = why === "bye" || why === "music" || why === "quiet" || why === "hangup";
+    micLine();
+    if (hf) hflog("closing: " + why);
+    var words = why === "bye" || (why === "music" && hf) ? (askLine ? askLine + " " : "") + "Back to the music."
+      : why === "quiet" ? "Hung up after " + Math.round((hf ? IDLE_HF : IDLE_MS) / 1000) + " quiet seconds."
       : why === "away" ? "Hung up when you left the page." : (askLine ? askLine + " Hung up." : "Hung up.");
+    closeWords = words;
     say("Closing…");
     done();
     send({ type: "session.close" });
@@ -9816,8 +10166,9 @@ export function talkScript() {
       fetch(base + "/talk/closed", {
         method: "POST", keepalive: true,
         headers: { "content-type": "application/json", "x-talk-session": cap },
-        body: "{}" })
+        body: hfLines.length ? JSON.stringify({ hf: hfLines }) : "{}" })
         .then(function (r) { return r.json(); }).then(showMinutes).catch(function () {});
+      hfLines = [];
     } catch (e) {}
   }
   hangup.addEventListener("click", function () {
@@ -9844,20 +10195,30 @@ export function talkScript() {
   // Nothing this page counted is sent; there is nothing for it to say but
   // that it is finished.
   function ended(msg, ev) {
+    var back = goBack && closing;
+    goBack = false; closeWords = "";
+    micLine();
     done();
     teardown(); say(msg);
+    histKeep();
+    if (back) leaveSoon();
   }
   function teardown() {
     soundTo(false);
     live = false; closing = false; pressed = false; talked = false; pendingUnmute = null; pendingMute = null;
     finishing = 0; askLine = null; hangup.textContent = "Hang up";
-    clearTimeout(idleTimer); clearTimeout(startTimer); clearInterval(beatTimer); clearTimeout(ackTimer); clearInterval(meterTimer);
+    clearTimeout(idleTimer); clearTimeout(startTimer); clearInterval(beatTimer); clearTimeout(ackTimer); clearInterval(meterTimer); clearTimeout(byeTimer); youBuf = "";
     idleTimer = null; inflight = { responses: {}, tools: {}, continuation: false, finished: false, deadline: 0 }; pendingOutputs = {};
     if (startedAt) tickMeter();
+    if (hfAsk) { if (hf) hflog("closed"); hf = false; awake = false; standbyMs = 0; standbySince = 0; hfHeld = false;
+      if (main.removeAttribute) main.removeAttribute("data-leaving");
+      if (outCtx) { try { outCtx.close(); } catch (e) {} outCtx = null; } }
     hangup.hidden = true;
     micOn(false);
     if (mic) mic.getTracks().forEach(function (t) { t.stop(); });
     if (lvlCtx) { try { lvlCtx.close(); } catch (e) {} lvlCtx = null; }
+    clearTimeout(boostTimer); boostTimer = null;
+    if (boostCtx) { try { boostCtx.close(); } catch (e) {} boostCtx = null; }
     if (hold.style && hold.style.setProperty) hold.style.setProperty("--lvl", "0");
     if (dc) { dc.onclose = null; dc.onmessage = null; }
     if (pc) { pc.onconnectionstatechange = null; try { pc.close(); } catch (e) {} }
@@ -9867,10 +10228,11 @@ export function talkScript() {
   // On the way out a beacon is the one request a browser promises to send;
   // it carries no headers, so the capability rides in its body.
   window.addEventListener("pagehide", function () {
+    histKeep();
     if (!pc) return;
     if (cap && navigator.sendBeacon) {
       try {
-        navigator.sendBeacon(base + "/talk/closed", new Blob([JSON.stringify({ cap: cap })], { type: "application/json" }));
+        navigator.sendBeacon(base + "/talk/closed", new Blob([JSON.stringify(hfLines.length ? { cap: cap, hf: hfLines } : { cap: cap })], { type: "application/json" }));
         doneSent = true;
       } catch (e) {}
     }

@@ -201,3 +201,31 @@ test("the last batches are what the last writes added, or the whole list until t
   assert.deepEqual(lastBatchActs({ tracks: null }, 2), []);
   assert.deepEqual(lastBatchActs(undefined), []);
 });
+
+// THE SAME SONG, ALREADY ON THE LIST (the owner, 2026-12-02: "cigarettes and
+// coffee shows up multiple times... likely they are from different albums but
+// they are the same song").
+test("a new song that stays on the list is left out, whatever album it comes from", async () => {
+  const { leaveOutSame } = await import("../setcheck.js");
+  const staying = [["u:old", 240000, "Otis Redding — Cigarettes and Coffee"], ["u:two", 1, "Sam & Dave, Otis Redding — Hold On"],
+    ["u:ewf", 1, "Earth, Wind & Fire — Shining Star"]];
+  const known = {
+    "u:a": { lead: "Otis Redding", title: "Shout Bamalama" },
+    "u:b": { lead: "Otis Redding", title: "Cigarettes and Coffee - 2008 Remaster" },
+    "u:c": { lead: "Aretha Franklin", title: "Cigarettes and Coffee" },
+    "u:d": { lead: "Earth, Wind & Fire", title: "Shining Star (Live)" },
+    "u:e": { lead: "Sam & Dave", title: "Hold On" },
+  };
+  assert.deepEqual(leaveOutSame(["u:a", "u:b", "u:c", "u:d", "u:e", "u:old", "u:unseen"], known, staying),
+    { keep: ["u:a", "u:c", "u:unseen"],
+      left: ["Otis Redding — Cigarettes and Coffee - 2008 Remaster", "Earth, Wind & Fire — Shining Star (Live)", "Sam & Dave — Hold On", "u:old"] },
+  "another act's song of that title stays; a song the ledger never saw is told by its id alone");
+  // No ledger: the same recordings only.
+  assert.deepEqual(leaveOutSame(["u:b", "u:old"], null, staying), { keep: ["u:b"], left: ["u:old"] });
+  // A set of one song's versions was asked for that way.
+  const nardis = { n1: { lead: "Bill Evans", title: "Nardis" }, n2: { lead: "Bill Evans", title: "Nardis - Live" }, n3: { lead: "Bill Evans", title: "Nardis (Take 2)" } };
+  assert.deepEqual(leaveOutSame(["n1", "n2", "n3"], nardis, [["n0", 1, "Bill Evans — Nardis"]]), { keep: ["n1", "n2", "n3"], left: [] });
+  // A list is not emptied by a rule.
+  assert.deepEqual(leaveOutSame(["u:b"], known, staying), { keep: ["u:b"], left: [] });
+  assert.deepEqual(leaveOutSame(["u:a"], known, []), { keep: ["u:a"], left: [] });
+});

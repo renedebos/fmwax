@@ -18,7 +18,7 @@ import {
 import {
   ENDLESS_LEASE_MS, steerMinutes, endlessDay, endlessFile, endlessGuard,
   endlessJobs, endlessLoad, endlessLog, endlessNoStart, endlessPresets, endlessReport,
-  endlessRing, endlessTracks, endlessUpdate, endlessWrote, batchSizes, lastBatchActs, laneLock, laneUndo, laneUnlock,
+  endlessRing, endlessTracks, endlessUpdate, endlessWrote, batchSizes, lastBatchActs, laneLock, laneUndo, laneUnlock, lessTheStaying,
   endlessSlots, parseEndless, playEndless, programStill, sleptThrough, startsOn, steerWrite,
   RESEARCH_STEPS, cleanResearch, folderOut, heardLately, keepResearch, laneSubject, nearbyOf, researchFolders, researchIfArtist,
   waiting, NO_CURATOR, noCuratorWords,
@@ -95,6 +95,9 @@ export function talkMayWrite(env, pl) {
 // the house's week is counted with the rules (NOT THIS MONTH, week.js): a song
 // from it is sent back once like any break, so the curator can swap it before
 // the set lands. A chat write is flagged after it lands instead.
+// "; 2 left out, already on the list (A — x, B — y)", for the endless log.
+const leftWords = (left) => (left?.length
+  ? `; ${left.length} left out, already on the list (${left.slice(0, 4).join(", ")}${left.length > 4 ? ", …" : ""})` : "");
 async function countRules(env, key, uris, spacing, last, { withinMs = 0, lastActs = [], week = null } = {}) {
   let got = null;
   try {
@@ -708,6 +711,7 @@ export async function callTool(env, name, args, budget) {
       }
       let result = null;
       let resetSession = false;
+      let leftOut = [];
       try {
         // STEERED AGAIN SINCE (the owner, 2026-11-19: "the Ubiquity label on
         // Hank, right away" by Talk on the TV was done twice. Play now filed a
@@ -725,10 +729,14 @@ export async function callTool(env, name, args, budget) {
         }
         if (kind === "steer") {
           if (!onIt) return closeJob("not-playing", `${djName} is not playing any more, so there is nothing to steer.`);
-          const out = await steerWrite(env, p, pl, keep, { now: job.when === "now", budget, fromIdx: state.sessions?.[bkey]?.idx ?? 0, lockHeld: !!lockId });
-          logEvents.push({ event: "steer-landed", detail: `${keep.length} songs replace the ${out.replaced} queued${out.jumped ? `; started on ${out.jumped}` : ", after the playing song"}` });
+          // The songs that stay (the playing one and those before it) are
+          // not put on again from another album (the owner, 2026-12-02).
+          const out = await steerWrite(env, p, pl, keep, { now: job.when === "now", budget, fromIdx: state.sessions?.[bkey]?.idx ?? 0, lockHeld: !!lockId, sameOut: true });
+          keep.splice(0, keep.length, ...out.wrote);
+          logEvents.push({ event: "steer-landed", detail: `${keep.length} songs replace the ${out.replaced} queued${out.jumped ? `; started on ${out.jumped}` : ", after the playing song"}${leftWords(out.left)}` });
           result = { status: "steered", replaced: out.replaced, ...(out.jumped ? { started_on: out.jumped } : {}),
-            note: "What was queued after the playing song is replaced. Report one line and stop." };
+            ...(out.left.length ? { left_out: out.left } : {}),
+            note: `What was queued after the playing song is replaced.${out.left.length ? " The songs in left_out were already on the list, so they were not added again." : ""} Report one line and stop.` };
         } else if (kind === "fresh" && (startOn || (!onIt && !newerSession))) {
           // STAGE 3: the list is replaced, with a backup first, for the next
           // press — or, from Start fresh, started at once on the named speaker.
@@ -793,6 +801,11 @@ export async function callTool(env, name, args, budget) {
           let listed = null;
           try { listed = await endlessTracks(env, p.playlist); } catch { listed = null; }
           const was = Array.isArray(listed) ? listed : before;
+          // A song already on the list is not added again from another
+          // album (the owner, 2026-12-02): the whole list stays, so all of it counts.
+          const less = await lessTheStaying(env, keep, was);
+          leftOut = less.left;
+          keep.splice(0, keep.length, ...less.keep);
           await catalogFor(env, "spotify").appendItems(p.playlist, keep);
           // IF AUTOPLAY ALREADY TOOK OVER (the list ran out before this landed),
           // the new songs sit after a finished list and would never play. The
@@ -823,9 +836,10 @@ export async function callTool(env, name, args, budget) {
               } catch { landedAt = null; }
             }
           } catch { /* the songs are on the list either way */ }
-          logEvents.push({ event: "topup-landed", resumed, landedAt });
+          logEvents.push({ event: "topup-landed", resumed, landedAt, left: leftOut });
           result = { status: "added", ...(resumed ? { resumed_on: resumed } : {}),
-            note: "Appended to the end of the playing preset. Report one line and stop." };
+            ...(leftOut.length ? { left_out: leftOut } : {}),
+            note: `Appended to the end of the playing preset.${leftOut.length ? " The songs in left_out were already on the list, so they were not added again." : ""} Report one line and stop.` };
         }
       } catch (e) {
         await release();
@@ -881,7 +895,7 @@ export async function callTool(env, name, args, budget) {
       const mins = tracks && kind !== "steer" ? Math.round(tracks.slice(-keep.length).reduce((a, t) => a + (t[1] || 0), 0) / 60000) : null;
       await endlessLog(env, logEvents.map((e) => ({ at: Date.now(), btn: p.button, event: e.event,
         detail: e.event === "topup-landed"
-          ? `${keep.length} songs${mins != null ? `, ${mins} min` : ""}${dropped.length ? `; ${dropped.length} repeats dropped` : ""}${
+          ? `${keep.length} songs${mins != null ? `, ${mins} min` : ""}${dropped.length ? `; ${dropped.length} repeats dropped` : ""}${leftWords(e.left)}${
             e.resumed ? `; autoplay had taken over, so the set restarted on ${e.resumed}${
               e.landedAt === "first-new" ? " at the first new song" : e.landedAt === "elsewhere" ? ", but the speaker did not start at the first new song" : ""}` : ""}`
           : `${e.detail}${dropped.length ? `; ${dropped.length} repeats dropped` : ""}` })));

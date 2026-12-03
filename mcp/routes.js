@@ -10,6 +10,7 @@ import { DJ_ASKS, GLANCE, GLANCE_NOW, WHICH, WHICH_NEEDS, WHICH_SCRIPTS } from "
 import { STARTER_DJS, starterUris } from "./starters.js";
 import {
   talkMinutes, TALK_MINUTES_CHOICES, TALK_MINUTES_NEW, BEAT_MS, IDLE_CLOSE_MS, VOICE_CENTS_PER_MINUTE, VOICE_MODEL, backendModel,
+  handsFree, STANDBY_CENTS_PER_MINUTE, STANDBY_IDLE_S, STANDBY_VAD, HANDSFREE_QUIET_MS, TV_MIC_GAIN,
   houseDay, originCheck, contentTypeCheck, capFrom, CAP_RE, mintCap, parseToolCall,
   speakerRule, canonicalDevice, voicePrompt, backendPrompt,
 } from "./voice.js";
@@ -2204,7 +2205,7 @@ export async function handleRequest(request, env, ctx) {
             // The TV's home names no DJ for what is said next (tvdj.js).
             const version = await verP;
             const tvRes = roomPage(renderTv({
-              canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, version, talk: talkOn(env) && inTvApp(request.headers.get("user-agent")),
+              canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hours24: String(env.HOUSE_CLOCK ?? "").trim() === "24", version, talk: talkOn(env) && inTvApp(request.headers.get("user-agent")),
               shelf: sp ? { code: sp, on: room?.name ?? "" } : null, tune: tn, voice,
               base, rooms, room, now: barNow, lan: barNow.lan ?? null, endlessKeys, ownKeys: ownRows, reqDj,
               keyLines: { ...(await requestLinesP), ...laneLine },
@@ -2512,6 +2513,9 @@ export async function handleRequest(request, env, ctx) {
         const release = async () => {
           try { await station(envB, "voice-void", { cap }); } catch { /* the sweep settles it */ }
         };
+        // HANDS-FREE (the trial, voice.js handsFree): only where the house
+        // has it on AND the page asked (the TV app's Talk screen does).
+        let standby = handsFree(env) && request.headers.get("x-talk-standby") === "1";
         const body = {
           session: {
             model: VOICE_MODEL, instructions: voicePrompt({ archive: talkArchive(env), asks: askDjOn(env) }),
@@ -2539,17 +2543,28 @@ export async function handleRequest(request, env, ctx) {
           },
           transport: { type: "webrtc", sdp },
         };
-        let res, text;
-        try {
-          res = await subrequest(envB, "https://api.openai.com/v1/live/sessions", {
-            method: "POST",
-            headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
-            body: JSON.stringify(body),
-          });
-          text = await res.text();
-        } catch { return say(502, { error: "OpenAI could not be reached. Try again in a moment." }); }
-        let out = null;
-        try { out = JSON.parse(text); } catch { out = null; }
+        let res, text, out = null;
+        for (;;) {
+          if (standby) { body.session.wake_policy = { type: "speech", vad_threshold: STANDBY_VAD }; body.session.idle_timeout_s = STANDBY_IDLE_S; }
+          else { delete body.session.wake_policy; delete body.session.idle_timeout_s; }
+          try {
+            res = await subrequest(envB, "https://api.openai.com/v1/live/sessions", {
+              method: "POST",
+              headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" },
+              body: JSON.stringify(body),
+            });
+            text = await res.text();
+          } catch { return say(502, { error: "OpenAI could not be reached. Try again in a moment." }); }
+          try { out = JSON.parse(text); } catch { out = null; }
+          // A refusal of the standby fields must not take Talk away: once
+          // more without them, and the page is told it is hold-to-talk. A
+          // 4xx with a body opened nothing, so nothing is charged twice.
+          if (standby && res.status >= 400 && res.status < 500) {
+            console.log(`talk:session standby refused (${res.status}): ${String(out?.error?.message ?? "").slice(0, 200)}`);
+            standby = false; continue;
+          }
+          break;
+        }
         if (res.status >= 400 && res.status < 500) {
           await release();
           const msg = out?.error?.message ? String(out.error.message).slice(0, 300) : `status ${res.status}`;
@@ -2571,8 +2586,8 @@ export async function handleRequest(request, env, ctx) {
         try { bound = await station(envB, "voice-bind", { cap, session_id: sid }); } catch { bound = null; }
         if (!bound?.ok) return say(503, { error: "The ledger could not take the session. Try again in a moment." });
         // For `wrangler tail` during the room test: what opened, never what was said.
-        console.log(`talk:session opened cap=${cap.slice(0, 8)} used=${reserved.used}/${reserved.cap_minutes} backend=${backendModel(env)}`);
-        return say(201, { id: sid, sdp: out.transport.sdp, cap,
+        console.log(`talk:session opened cap=${cap.slice(0, 8)} used=${reserved.used}/${reserved.cap_minutes} backend=${backendModel(env)}${standby ? " standby" : ""}`);
+        return say(201, { id: sid, sdp: out.transport.sdp, cap, ...(standby ? { standby: true } : {}),
           used: reserved.used, used_sec: reserved.used_sec ?? null, cap_minutes: reserved.cap_minutes, remaining: reserved.remaining });
       }
 
@@ -2623,6 +2638,20 @@ export async function handleRequest(request, env, ctx) {
         let day = null;
         try { day = await station(envB, "voice-day", { day: houseDay(env), cap_minutes: talkMinutes(env) }); } catch { day = null; }
         console.log(`talk:closed cap=${cap.slice(0, 8)} seconds=${settled.seconds ?? "?"} by=${settled.closed_by}${settled.note ? ` (${settled.note})` : ""}`);
+        // THE TRIAL'S MEASUREMENTS (hands-free, 2026-12-02): the TV app's
+        // console does not reach the TV's log, so the page hands its timing
+        // lines over with "done" (what happened when, never what was said),
+        // and the house keeps the last eight calls' under one key.
+        if (handsFree(env) && Array.isArray(body?.hf) && body.hf.length) {
+          try {
+            const lines = body.hf.slice(0, 80).map((l) => String(l).slice(0, 160));
+            let kept = []; try { kept = JSON.parse((await env.PROGRAMS.get("trial:talkhf")) ?? "[]"); } catch { kept = []; }
+            if (!Array.isArray(kept)) kept = [];
+            kept = kept.filter((c) => c?.cap !== cap.slice(0, 8));
+            kept.push({ cap: cap.slice(0, 8), at: new Date().toISOString(), seconds: settled.seconds ?? null, lines });
+            await env.PROGRAMS.put("trial:talkhf", JSON.stringify(kept.slice(-8)));
+          } catch { /* a measurement lost is not a call lost */ }
+        }
         return say(200, { ok: true, minutes: settled.minutes, seconds: settled.seconds, closed_by: settled.closed_by,
           used: day?.used ?? null, used_sec: day?.used_sec ?? null, cap_minutes: talkMinutes(env), remaining: day?.remaining ?? null });
       }
@@ -2699,7 +2728,17 @@ export async function handleRequest(request, env, ctx) {
         // the TV's own room (talkScript).
         const stamped = canon && talkStarted(call.name, call.args, out);
         const startedOn = stamped ? canon : call.name === "steer_endless" && out?.started_on ? String(out.started_on).slice(0, 60) : null;
-        return say(200, { output: JSON.stringify(out), ...(startedOn ? { started: startedOn } : {}) }, stamped
+        // AND WHERE IT ONLY ACTED (the owner, 2026-12-02, from the couch: "when
+        // we say skip the song and the desk says it skips ... and then still
+        // there is silence ... should it maybe just immediately go to the
+        // music"): a skip, a pause, the volume. No choice of speaker, so no
+        // stamp; the TV's Talk goes back to the music after its answer.
+        // No speaker named (the couch, the same night: "skip this song" names
+        // none, so the line waited out its quiet seconds): the speaker
+        // Spotify says it acted on, when it is one of the house's.
+        const actedOn = !startedOn && call.name === "playback_control"
+          ? canon ?? canonicalDevice({ device: out?.device }, devices) : null;
+        return say(200, { output: JSON.stringify(out), ...(startedOn ? { started: startedOn } : {}), ...(actedOn ? { acted: actedOn } : {}) }, stamped
           ? { "set-cookie": pickCookie(canon) } : {});
       } catch (err) {
         // The tool's own refusal is an answer the desk can say aloud.
@@ -2923,7 +2962,8 @@ export async function handleRequest(request, env, ctx) {
           used = d.used ?? 0; usedSec = d.used_sec ?? 0;
         } catch { used = 0; usedSec = 0; }
         const res = roomPage(renderTvTalk({ base, room, devices: roomNames, used, usedSec, cap: talkMinutes(env),
-          idleMs: IDLE_CLOSE_MS, beatMs: BEAT_MS, rateCents: VOICE_CENTS_PER_MINUTE }));
+          idleMs: IDLE_CLOSE_MS, beatMs: BEAT_MS, rateCents: VOICE_CENTS_PER_MINUTE,
+          handsFree: handsFree(env), standbyCents: STANDBY_CENTS_PER_MINUTE, quietMs: HANDSFREE_QUIET_MS, micGain: TV_MIC_GAIN }));
         res.headers.append("set-cookie", tvDjClear);
         return res;
       }

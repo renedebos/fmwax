@@ -82,6 +82,12 @@ test("MC-47's switch: play now is off unless house.json says dry or on, and noth
   assert.match(render({ ...plain(), playNow: "dry" }, TEMPLATE), /\nPLAY_NOW = "dry"\n/);
   assert.match(render({ ...plain(), playNow: "on" }, TEMPLATE), /\nPLAY_NOW = "on"\n/);
   assert.throws(() => render({ ...plain(), playNow: true }, TEMPLATE), /playNow is "true": it must be "off", "dry" or "on"/);
+  // Hands-free Talk (the trial, 2026-12-02): only where the house says so.
+  assert.ok(!render(plain(), TEMPLATE).includes("TALK_HANDSFREE"));
+  assert.match(render({ ...plain(), talk: { handsFree: true } }, TEMPLATE), /\nTALK_HANDSFREE = "trial"\n/);
+  // The TV page's clock in 24 hours (the owner, 2026-12-02): only where the house says so.
+  assert.ok(!render(plain(), TEMPLATE).includes("HOUSE_CLOCK"));
+  assert.match(render({ ...plain(), site: { ...plain().site, clock: "24h" } }, TEMPLATE), /\nHOUSE_CLOCK = "24"\n/);
 });
 
 test("a house with the pipe off names no routine at all", () => {
