@@ -486,17 +486,23 @@ test("the Talk page: the bar with Talk on, one script under the nonce, the wall'
     const res = await worker.fetch(get(`/buttons/${KEY}/talk`), e);
     assert.equal(res.status, 200);
     const html = await res.text();
-    assert.match(html, /<main class="page djpage talk tabbed" data-base="\/buttons\/abcdefabcdefabcdefabcdef" data-idle="30000" data-beat="30000" data-rate="5">/);
-    // The DJ page's clothes: the deep block, a ghost glyph, the name, the summary, the facts line, labelled blocks.
-    // ONE PAGE HEADER (MC-30 stage 4): the title and the "?" above the card.
+    assert.match(html, /<main class="page djpage talk tabbed" data-phase="rest" data-base="\/buttons\/abcdefabcdefabcdefabcdef" data-idle="30000" data-beat="30000" data-rate="5">/);
+    // ONE PAGE HEADER (MC-30 stage 4): the title and the "?" above the page.
     assert.match(html, /<header class="masthead wallhead pagehead">\s*<h1>Talk<\/h1><details class="help pagehelp" name="pagehead"><summary class="helpq" aria-label="How Talk works">/);
-    assert.match(html, /<section class="djhead talkcard" aria-label="Talk">/);
-    assert.match(html, /<span class="ghost" aria-hidden="true">\u201c<\/span>/);
-    assert.match(html, /<p class="vsum">Hold the button, say what you want, let go\./);
-    assert.match(html, /<h2 class="blabel" id="exh">The last exchange<\/h2>/);
+    // THE THREAD (the owner, 2026-12-03, canvas direction A): the conversation
+    // is the page, things to say until the first word, and the button in a
+    // bar above the now bar with the state, the speaker, the meter and Hang up.
+    assert.match(html, /<div class="thist" id="thistory" data-follow="1" aria-live="polite" aria-label="The conversation"><\/div><section class="ttry" aria-labelledby="tryh">\s*<h2 id="tryh">Things to say<\/h2>\s*<p>“What’s playing\?”<\/p>\s*<p>“Soul, some Stax, for an hour\.”<\/p>\s*<p>“Tell me about this song\.”<\/p>/, "no second WiiM in this house: no move among the examples");
+    assert.match(html, /<section class="tdock" aria-label="Talk">\s*<div class="dwords">\s*<p class="tstate" id="tstate" aria-live="polite">Hold the button and speak\.<\/p>/);
+    assert.ok(!/class="djhead|class="ghost"|The last exchange/.test(html), "the deep card and the last-exchange block are gone");
+    assert.match(html, /<dl class="exchange" id="exchange" hidden><dt>You<\/dt><dd id="you"><\/dd><dt>Desk<\/dt><dd id="desk"><\/dd><\/dl>/, "the script's two lines, unseen");
+    assert.match(html, /var FOLLOW = !!\(hist && hist\.getAttribute && hist\.getAttribute\("data-follow"\) === "1"\);/);
+    // The hands-free timings say what the backend was asked and did (2026-12-03:
+    // a skip promised and not done, and the timings could not tell why).
+    assert.ok(html.includes('if (hf && it === "response.created") hflog("backend asked");') && html.includes('" asked");') && html.includes('", no room told"'));
     // No Speaker section since 2026-09-23: one line under the button says it.
     assert.ok(!html.includes('id="devh"'), "no Speaker heading");
-    assert.match(html, /The line is on the clock while it is open<\/b>, talking or not, at 5 cents a minute; the house has 60 minutes a day\. The meter in the card counts this line and the day\. <b>Hang up<\/b> when you are done, or the line hangs up by itself 30 seconds after it has finished answering — never while it is still working\./);
+    assert.match(html, /The line is on the clock while it is open<\/b>, talking or not, at 5 cents a minute; the house has 60 minutes a day\. The meter beside the button counts this line and the day\. <b>Hang up<\/b> when you are done, or the line hangs up by itself 30 seconds after it has finished answering — never while it is still working\./);
     assert.match(html, /<p class="vfacts meter" id="meter" hidden><\/p>/, "this line's meter, until a line opens");
     assert.match(html, /<button class="chip light hangup" id="hangup" type="button" hidden>Hang up<\/button>/);
     assert.ok(!/<a class="chip light round backline"/.test(html), "a tab needs no way back: the tab bar is it");
@@ -517,11 +523,11 @@ test("the Talk page: the bar with Talk on, one script under the nonce, the wall'
     assert.equal(strip(csp), strip(wall.headers.get("content-security-policy")));
     assert.equal(res.headers.get("cache-control"), "no-store");
     // The chooser: every speaker in the house, the default chosen.
-    // A line under the button, the picker laid over it (2026-09-23).
-    assert.match(html, /<p class="tspk"><span id="tspk">Plays on the <b>Pro Plus<\/b><\/span> unless you say otherwise<select class="devsel" id="talkdev" name="device" data-pick hidden aria-label="Speaker to play on"><option selected>Pro Plus<\/option><option>Everywhere<\/option><\/select><\/p>/);
-    assert.ok(html.indexOf('class="tspk"') > html.indexOf('id="hold"') && html.indexOf('class="tspk"') < html.indexOf('id="minutes"'), "under the button, above the minutes");
+    // A line beside the button (under it until the thread, 2026-12-03), the picker unseen in it.
+    assert.match(html, /<p class="tspk"><span id="tspk">Plays on the <b>Pro Plus<\/b><\/span><select class="devsel" id="talkdev" name="device" data-pick hidden aria-label="Speaker to play on"><option selected>Pro Plus<\/option><option>Everywhere<\/option><\/select><\/p>/);
+    assert.ok(html.indexOf('class="tspk"') > html.indexOf('id="tstate"') && html.indexOf('class="tspk"') < html.indexOf('id="minutes"') && html.indexOf('id="minutes"') < html.indexOf('id="hold"'), "under the state, above the minutes, the button last");
     assert.match(html, /<p class="vfacts" id="minutes">0 of 60 minutes today · about \$0\.00<\/p>/);
-    assert.match(html, /<button class="hold" id="hold" type="button" aria-pressed="false">Hold to talk<\/button>/);
+    assert.match(html, /<button class="hold" id="hold" type="button" aria-pressed="false" aria-label="Hold to talk"><svg viewBox="0 0 24 24" aria-hidden="true">[\s\S]*?<\/svg><span>Hold<\/span><\/button>/);
     assert.match(html, /<audio id="voice" autoplay playsinline><\/audio>/);
     // The script talks to the three doors and the documented channel, and holds nothing secret.
     for (const s of ['"/talk/session"', '"/talk/tool"', '"/talk/closed"', '"/talk/beat"', 'setInterval(beat, BEAT_MS)',

@@ -213,7 +213,7 @@ test("in the TV app the page tells the app when a line opens and when it closes"
   await p.advance(2600);
   assert.equal(said.at(-1), false, "off when it closes");
   const html = renderTalk({ base: "/buttons/k", devices: ["Pro Plus"], defaultDevice: "Pro Plus" });
-  assert.match(html, /<p class="vsum tvsound" hidden>On this TV the music goes quiet while you talk, and comes back when you hang up\.<\/p>/);
+  assert.match(html, /<p class="tvsound" hidden>On this TV the music goes quiet while you talk, and comes back when you hang up\.<\/p>/);
   const plain = page();
   await plain.start();
   await plain.hangUp();

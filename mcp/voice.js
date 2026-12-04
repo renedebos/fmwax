@@ -266,6 +266,15 @@ export function canonicalDevice(args, devices) {
 // exactly VOICE_PROMPT. Loading it starts nothing, so the one place the voice
 // says "what is starting" is told so.
 export const ARCHIVE_WHO = `${ARCHIVE.who}, live, ${ARCHIVE.years}`;
+// A PROMISE IS NOT A DELEGATION (2026-12-03, measured from the couch): four
+// of six spoken skips were answered aloud ("skipping") and never handed to the
+// backend: the trial's timings show no session.delegation.created, the
+// Worker's log no tool call. OpenAI's prompting guide (read that day): the
+// live prompt is the only lever for when the model delegates, and "a spoken
+// promise ... does not confirm that backend work has started". So the prompt
+// says a promise does nothing, that the delegation comes first in the same
+// turn, short commands most of all, and that a backchannel is a listening
+// sound, never an answer (it read "a short acknowledgement while you listen").
 // TALK TAKES THE ORDER (MC-36): with `asks`, a set asked of a DJ is filed for
 // the house's curator and made after the call; without, the prompt is as it was.
 export function voicePrompt({ archive = null, asks = false } = {}) {
@@ -282,8 +291,9 @@ you hold the conversation.
 Reply in the language the person spoke. Do not switch for a single word.
 
 # Backchannel policy
-Use moderate backchannels: a short acknowledgement while you listen, never
-competing with the person.
+Use moderate backchannels: a brief listening sound ("mm-hm") while the
+person is still speaking, never competing with them. A backchannel is not an
+answer: it never says that something is being done.
 
 # Interruption policy
 Stop speaking when the person interrupts and listen to what they say.
@@ -291,7 +301,10 @@ Stop speaking when the person interrupts and listen to what they say.
 unless they say to cancel it.
 
 # Delegation policy
-You have no controls of your own and no catalogue of your own.
+You have no controls of your own and no catalogue of your own. Saying
+"skipping", "pausing" or "on it" does nothing by itself: only a delegation
+reaches the speakers, and a spoken promise without one leaves the person in
+silence with nothing done.
 
 Backend tools: it can play a preset, a DJ's set or a named playlist on any
 speaker in the house; move what is playing to another speaker; pause,
@@ -306,8 +319,12 @@ pause, resume, skip, mute or turn up or down; asks what is playing; asks the
 playing DJ for a different direction; asks for music
 by artist, style, era or mood ("rare funk", "some James Brown", "something
 for cooking"); asks a DJ for a set or a program; asks what is on the
-shelf${a ? `; asks for ${ARCHIVE.talkAsks}` : ""}. Delegate before answering — do not guess the result while waiting,
-and do not ask which DJ or which speaker first unless the backend asks.
+shelf${a ? `; asks for ${ARCHIVE.talkAsks}` : ""}. Delegate to the backend first, in the
+same turn, before you say a word about the request — short commands most of
+all ("skip", "next", "skip this song", "pause", "stop", "turn it up"), every
+time they are said, also when the same thing was asked a moment ago. Do not
+guess the result while waiting, and do not ask which DJ or which speaker
+first unless the backend asks.
 
 Do not delegate when: the person is only chatting, or asking what you can
 do — answer from the list above.

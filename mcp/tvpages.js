@@ -982,56 +982,70 @@ ${script}
 // thirds are the conversation, newest at the bottom, older turns fading
 // upward and kept from call to call while the screen is open. The help is
 // gone but for examples shown until the first word, and one line in the foot.
+// THE SLEEVE BESIDE IT (the owner, 2026-12-03, from the canvas "The Talk Page,
+// Redrawn", TV direction B: "build ... B for the tv"). Talk on the TV is a
+// short visit while music plays and most questions from the couch are about
+// the song, so what is playing has the left column: the record's sleeve,
+// large, with the song under it, still the way to Now Playing. The circle is
+// small, in a row above the conversation, its words beside it and the line's
+// caption at the row's end. With nothing playing the column is gone and the
+// conversation has the whole screen.
 const TALK_TV_CSS = `
 main.tvd.talk{box-sizing:border-box;height:100vh;display:flex;flex-direction:column;gap:1rem;padding:1.5rem 2.5rem 1rem}
 .dhead{display:flex;align-items:center;gap:1rem}
 .dhead h1{margin:0;font-size:2rem;font-weight:800;letter-spacing:-.03rem}
 .dhead .gap{flex:1}
 .tbody{flex:1;min-height:0;display:flex;gap:2.25rem}
-.tleft{flex:none;width:15rem;display:flex;flex-direction:column;align-items:center;gap:.75rem;padding-top:.75rem;min-height:0}
-.tleft .gap{flex:1}
-.hold{flex:none;box-sizing:border-box;width:10.25rem;height:10.25rem;border-radius:50%;border:.3125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.375rem;cursor:pointer;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
-.hold svg{width:2.375rem;height:2.375rem;color:var(--focus)}
-.hold .hk{font-size:1.1875rem;font-weight:800;text-align:center}.hold .hs{font-size:.8125rem;color:var(--ink-2);text-align:center;max-width:8.5rem;line-height:1.25}
-/* THE BUTTON SAYS THE PHASE (MC-48): the remote's focus is its amber edge,
-   never its fill, so the fill can say what the line does. */
-main.talk .hold:focus{background:var(--raised)!important;border-color:var(--focus)!important;color:#E9E8E3!important}
-main.talk .hold:focus .hs{color:#A9AAB2}
-main.talk[data-phase=opening] .hold{border-style:dashed}
-main.talk[data-phase=opening] .hold svg{color:#9A9CA4}
-main.talk[data-phase=listening] .hold{background:var(--focus)!important;border-color:var(--focus)!important;color:var(--on-focus)!important;box-shadow:0 0 0 calc(.5rem + var(--lvl,0) * 2.5rem) rgba(242,182,58,.3)}
-main.talk[data-phase=listening] .hold svg{color:var(--on-focus)}main.talk[data-phase=listening] .hold .hs{color:#3A2E0E}
+/* WHAT IS PLAYING, the left column: the sleeve at the column's width, the
+   song under it. One link, the way to Now Playing; its focus is the house's
+   amber block, as on every tile. */
+.tnow{flex:none;width:15rem;min-height:0;display:flex;flex-direction:column}
+.tnc{box-sizing:border-box;display:flex;flex-direction:column;margin:-.5rem;padding:.375rem;border-radius:1rem;border:.125rem solid transparent;color:var(--ink);text-decoration:none}
+.tnart{flex:none;width:15rem;height:15rem;border-radius:.75rem;background:var(--sleeve);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.tnart img{width:100%;height:100%;object-fit:cover;display:block}.tnart svg{width:4.5rem;height:4.5rem;color:var(--q-ink)}
+.tk{font-size:.6875rem;font-weight:700;letter-spacing:.11rem;text-transform:uppercase;color:var(--ink-2)}
+.tnc .tk{margin-top:.75rem}
+.tnw{display:flex;flex-direction:column;gap:.1875rem;min-width:0;margin-top:.375rem}
+.tnw b{font-size:1.375rem;font-weight:800;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tnw span{font-size:1rem;line-height:1.25;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnw span.tnd{font-size:.875rem;color:var(--q-ink)}
+.tright{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:.875rem}
+/* THE CIRCLE'S ROW: the button is the circle and its words, one target for
+   the remote; the line's caption (the countdown, a fault) ends the row. */
+.trow{flex:none;display:flex;align-items:center;gap:1.5rem;padding:.375rem 0 0 .5rem}
+.hold{flex:none;display:flex;align-items:center;gap:1.125rem;margin:0;padding:0;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.hold .orb{flex:none;box-sizing:border-box;width:4.5rem;height:4.5rem;border-radius:50%;border:.25rem solid var(--rule);background:var(--raised);display:flex;align-items:center;justify-content:center;transition:background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.hold .orb svg{width:1.875rem;height:1.875rem;color:var(--focus)}
+.hold .hw{display:flex;flex-direction:column;gap:.1875rem}
+.hold .hk{font-size:1.375rem;font-weight:800;line-height:1.2}.hold .hs{font-size:.875rem;color:var(--ink-2);line-height:1.3}
+/* THE BUTTON SAYS THE PHASE (MC-48): the remote's focus is the circle's amber
+   edge, never its fill, so the fill can say what the line does. */
+main.talk .hold:focus{background:transparent!important;border-color:transparent!important;color:#E9E8E3!important;--ink:#E9E8E3;--ink-2:#A9AAB2;--q-ink:#AFC2E0}
+main.talk .hold:focus .orb{border-color:var(--focus)}
+main.talk[data-phase=opening] .hold .orb{border-style:dashed}
+main.talk[data-phase=opening] .hold .orb svg{color:#9A9CA4}
+main.talk[data-phase=listening] .hold .orb{background:var(--focus);border-color:var(--focus);box-shadow:0 0 0 calc(.3125rem + var(--lvl,0) * 1.5rem) rgba(242,182,58,.3)}
+main.talk[data-phase=listening] .hold .orb svg{color:var(--on-focus)}
 /* HANDS-FREE (the trial, 2026-12-02; the owner: "should the talk circle have
    a different color depending on the status?"). Amber on the screen whenever
    the microphone is open: WAITING (standby) is the dark circle with an amber
    edge, breathing slowly, and the ring still shows what the microphone hears;
    listening is the full amber, as held. The last ten quiet seconds the edge
    fades (data-leaving) and the caption counts down. */
-@keyframes hfwait{0%,100%{box-shadow:0 0 0 calc(.25rem + var(--lvl,0) * 2.5rem) rgba(242,182,58,.16)}50%{box-shadow:0 0 0 calc(1rem + var(--lvl,0) * 2.5rem) rgba(242,182,58,.3)}}
-main.talk[data-phase=waiting] .hold{background:var(--raised)!important;border-color:var(--focus)!important;color:#E9E8E3!important;animation:hfwait 2.8s ease-in-out infinite}
-main.talk[data-phase=waiting] .hold svg{color:var(--focus)}main.talk[data-phase=waiting] .hold .hs{color:#A9AAB2}
-main.talk[data-leaving] .hold{animation:none;border-color:rgba(242,182,58,.4)!important;box-shadow:none}
+@keyframes hfwait{0%,100%{box-shadow:0 0 0 calc(.1875rem + var(--lvl,0) * 1.5rem) rgba(242,182,58,.16)}50%{box-shadow:0 0 0 calc(.625rem + var(--lvl,0) * 1.5rem) rgba(242,182,58,.3)}}
+main.talk[data-phase=waiting] .hold .orb{background:var(--raised);border-color:var(--focus);animation:hfwait 2.8s ease-in-out infinite}
+main.talk[data-leaving] .hold .orb{animation:none;border-color:rgba(242,182,58,.4);box-shadow:none}
 main.talk[data-leaving] .tstate{color:var(--focus)}
-main.talk[data-hf="1"][data-mic="1"][data-phase=thinking] .hold,main.talk[data-hf="1"][data-mic="1"][data-phase=speaking] .hold{border-color:var(--focus)!important}
 .pill.guard[aria-pressed=true]{border-color:var(--focus);color:var(--focus)}
-main.talk[data-phase=thinking] .hold,main.talk[data-phase=speaking] .hold{background:#3B5378!important;color:#EDF1F7!important}
-main.talk[data-phase=thinking] .hold svg,main.talk[data-phase=speaking] .hold svg,main.talk[data-phase=thinking] .hold .hs,main.talk[data-phase=speaking] .hold .hs{color:#AFC2E0}
-.tstate{margin:0;min-height:1.3em;font-size:.9375rem;font-weight:600;line-height:1.3;text-align:center;color:var(--ink-2)}
-.tnow{width:100%;display:flex;flex-direction:column;gap:.4375rem;padding-bottom:.25rem}
-.tk{font-size:.6875rem;font-weight:700;letter-spacing:.11rem;text-transform:uppercase;color:var(--ink-2)}
-.tnc{box-sizing:border-box;display:flex;align-items:center;gap:.75rem;padding:.5rem;border-radius:.75rem;border:.125rem solid transparent;background:var(--raised);color:var(--ink);text-decoration:none}
-.tnart{flex:none;width:3.75rem;height:3.75rem;border-radius:.4375rem;background:var(--sleeve);display:flex;align-items:center;justify-content:center;overflow:hidden}
-.tnart img{width:100%;height:100%;object-fit:cover;display:block}.tnart svg{width:1.75rem;height:1.75rem;color:var(--q-ink)}
-.tnw{display:flex;flex-direction:column;gap:.1875rem;min-width:0}
-.tnw b{font-size:.9375rem;font-weight:700;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.tnw span{font-size:.8125rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tnw span.tnd{font-size:.75rem;color:var(--q-ink)}
-.tright{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;border-left:.125rem solid var(--rule);padding-left:2.25rem}
-.thist{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:.875rem;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22%);mask-image:linear-gradient(to bottom,transparent 0,#000 22%)}
+main.talk[data-phase=thinking] .hold .orb,main.talk[data-phase=speaking] .hold .orb{background:#3B5378}
+main.talk[data-phase=thinking] .hold .orb svg,main.talk[data-phase=speaking] .hold .orb svg{color:#AFC2E0}
+main.talk[data-hf="1"][data-mic="1"][data-phase=thinking] .hold .orb,main.talk[data-hf="1"][data-mic="1"][data-phase=speaking] .hold .orb{border-color:var(--focus)}
+.tstate{margin:0 0 0 auto;max-width:17rem;min-height:1.3em;font-size:.9375rem;font-weight:600;line-height:1.3;text-align:right;color:var(--ink-2)}
+.thist{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:.75rem;padding-left:.5rem;overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 22%);mask-image:linear-gradient(to bottom,transparent 0,#000 22%)}
 .thist:empty{display:none}
 .turn{flex:none;display:flex;flex-direction:column;gap:.1875rem;align-items:flex-start;opacity:.62}
 .turn .tw{font-size:.6875rem;font-weight:700;letter-spacing:.11rem;text-transform:uppercase;color:var(--q-ink)}
-.turn p{margin:0;max-width:92%;font-family:Newsreader,Georgia,serif;font-size:1.1875rem;line-height:1.36;overflow-wrap:anywhere}
+.turn p{margin:0;max-width:94%;font-family:Newsreader,Georgia,serif;font-size:1.1875rem;line-height:1.36;overflow-wrap:anywhere}
 .turn.you{align-items:flex-end}.turn.you .tw{color:var(--ink-2)}
 .turn.you p{max-width:80%;padding:.4375rem .8125rem;border-radius:.875rem .875rem .25rem .875rem;background:var(--mark);font-family:inherit;font-size:1.0625rem;font-weight:600;line-height:1.3}
 .turn:nth-last-child(-n+2){opacity:1}
@@ -1039,10 +1053,10 @@ main.talk[data-phase=thinking] .hold svg,main.talk[data-phase=speaking] .hold sv
 /* Kept from the visit before (talk:hist): quieter, and never the large size. */
 .turn.old,.turn.old:nth-last-child(-n+2){opacity:.45}
 .turn.old:nth-last-child(-n+2) p{font-size:1.1875rem}.turn.you.old:nth-last-child(-n+2) p{font-size:1.0625rem}
-.ttry{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:.75rem}
+.ttry{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:.625rem;padding-left:.5rem}
 .thist:not(:empty)+.ttry{display:none}
 .ttry p{margin:0;font-family:Newsreader,Georgia,serif;font-size:1.625rem;line-height:1.3;color:var(--ink-2)}
-.tfoot{display:flex;align-items:center;flex-wrap:nowrap;white-space:nowrap;gap:1.25rem;border-top:.125rem solid var(--rule);padding-top:.625rem;font-size:.875rem;color:var(--ink-2)}
+.tfoot{display:flex;align-items:center;flex-wrap:nowrap;white-space:nowrap;gap:1rem;border-top:.125rem solid var(--rule);padding-top:.625rem;font-size:.875rem;color:var(--ink-2)}
 .tfoot p{margin:0}.tfoot .meter{color:var(--ink)}.tfoot .gap{flex:1}.tfoot b{color:var(--ink);font-weight:600}`;
 const TALK_I_NOTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle></svg>`;
 export function renderTvTalk({ base, room = null, devices = [], used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5,
@@ -1063,16 +1077,12 @@ export function renderTvTalk({ base, room = null, devices = [], used = 0, usedSe
     // microphone is closed while the desk speaks (and it cannot be talked over).
     (handsFree ? `<button class="pill guard" id="hfguard" type="button" aria-pressed="false" hidden>Echo guard: off</button>` : "") +
     `<button class="pill hangup" id="hangup" type="button" hidden>Hang up</button></header>
-  <div class="tbody">
-    <div class="tleft">
-      <button class="hold" id="hold" type="button" aria-pressed="false" data-home>${mic}<span class="hk">Hold OK</span><span class="hs">and speak</span></button>
-      <p class="tstate" id="tstate" aria-live="polite">Hold the button and speak.</p>
-      <span class="gap"></span>
-      ${room ? `<section class="tnow" id="tnow" data-slug="${esc(room.slug)}" hidden aria-label="What's playing"><span class="tk" id="tnk">Now playing · ${esc(here)}</span>
-        <a class="tnc" id="tngo" data-f="now" href="${esc(base)}/tv${esc(q)}" aria-label="Go to Now playing"><div class="tnart" id="tnart">${TALK_I_NOTE}</div><div class="tnw"><b id="tnt"></b><span id="tna"></span><span class="tnd" id="tnd"></span></div></a></section>` : ""}
-    </div>
+  <div class="tbody">${room ? `
+    <section class="tnow" id="tnow" data-slug="${esc(room.slug)}" hidden aria-label="What's playing">
+      <a class="tnc" id="tngo" data-f="now" href="${esc(base)}/tv${esc(q)}" aria-label="Go to Now playing"><div class="tnart" id="tnart">${TALK_I_NOTE}</div><span class="tk" id="tnk">Now playing · ${esc(here)}</span><div class="tnw"><b id="tnt"></b><span id="tna"></span><span class="tnd" id="tnd"></span></div></a></section>` : ""}
     <div class="tright">
-      <div class="thist" id="thistory" aria-live="polite" aria-label="The conversation"></div><div class="ttry"><span class="tk">Things to say</span><p>“What’s playing?”</p><p>“Soul, some Stax, for an hour.”</p><p>“Tell me about this song.”</p><p>“Back to the music.”</p></div>
+      <div class="trow"><button class="hold" id="hold" type="button" aria-pressed="false" data-home><span class="orb">${mic}</span><span class="hw"><span class="hk">Hold OK</span><span class="hs">and speak</span></span></button><p class="tstate" id="tstate" aria-live="polite">Hold the button and speak.</p></div>
+      <div class="thist" id="thistory" aria-live="polite" aria-label="The conversation"></div><div class="ttry"><span class="tk">Things to say</span><p>“Tell me about this song.”</p><p>“What’s playing?”</p><p>“Soul, some Stax, for an hour.”</p><p>“Back to the music.”</p></div>
       <dl class="exchange lastex" id="exchange" hidden><dt>You</dt><dd id="you"></dd><dt>Desk</dt><dd id="desk"></dd></dl>
     </div>
   </div>

@@ -159,7 +159,8 @@ test("the Talk tab: the box says on or dry run, the last three heard with what w
   try {
     const e = house();
     let html = await (await page(e, `/buttons/${KEY}/talk`)).text();
-    assert.match(html, /<section class="block crate"[\s\S]*Maple crate <span class="crstate dry">Dry run<\/span>[\s\S]*Nothing heard yet\.[\s\S]*href="\/buttons\/abcdefabcdefabcdefabcdef\/say">What to say<\/a>/);
+    // A small card since the thread (2026-12-03): the way to What to say in its top row.
+    assert.match(html, /<section class="block crate"[\s\S]*Maple crate <span class="crstate dry">Dry run<\/span><\/h2><a class="crsay" href="\/buttons\/abcdefabcdefabcdefabcdef\/say">What to say ›<\/a>[\s\S]*Nothing heard yet\. On the Echos, in one breath: “Alexa, ask maple crate for Hank”\./);
     assert.match(html, /<a href="\/buttons\/abcdefabcdefabcdefabcdef\/say">What to say<\/a>, with examples for both\./);
     for (const ask of [{ dj: "hank" }, { intent: "PresetIntent", number: 4, room: "Pro Plus" },
       { dj: "deep-dive", words: "frank Sinatra and Cupid" }, { intent: "NowIntent" }]) assert.equal((await said(e, ask)).status, 200);

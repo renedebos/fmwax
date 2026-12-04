@@ -645,11 +645,14 @@ test("the Shelf searches titles and DJs without a script, and an archive set wea
   assert.ok(!renderLibrary(rows.slice(0, 5), { self, room: "/buttons/k" }).includes('class="shfind"'), "no search on a short shelf");
 });
 
-test("Talk hides an empty last exchange; the DJs tab's play is a thumb's size; links out wear ↗", async () => {
+test("Talk shows things to say until the first word; the DJs tab's play is a thumb's size; links out wear ↗", async () => {
   const P = await import("../programs.js");
   const talk = P.renderTalk({ base: "/buttons/k", devices: ["Pro Plus"], defaultDevice: "Pro Plus" });
-  assert.match(talk, /<section class="block lastex" aria-labelledby="exh">/);
-  assert.match(talk, /\.talk \.lastex:not\(\.said\)\{display:none\}/);
+  // The thread (2026-12-03): the conversation is the page, and the examples
+  // stand in for it only while it is empty (the CSS's sibling rule).
+  assert.match(talk, /<div class="thist" id="thistory" data-follow="1" aria-live="polite" aria-label="The conversation"><\/div><section class="ttry" aria-labelledby="tryh">/);
+  assert.match(talk, /\.talk \.thist:not\(:empty\)\+\.ttry\{display:none\}/);
+  assert.ok(!talk.includes("The last exchange"), "no last-exchange block: the thread holds it");
   assert.match(talk, /if \(piece\) \{ var lx = el\.closest && el\.closest\("\.lastex"\); if \(lx\) lx\.classList\.add\("said"\); \}/,
     "shown from the first words, and not hidden again by a press");
   const src = (await import("node:fs")).readFileSync(new URL("../programs.js", import.meta.url), "utf8");

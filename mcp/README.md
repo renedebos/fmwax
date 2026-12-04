@@ -387,7 +387,8 @@ Other decisions worth knowing:
   `tasks/done/mc14-tab-bar.md`.
 - **Talk, the fifth tab** (MC-15, 2026-09-12; by the minute since MC-16 the
   same day). **`/buttons/<key>/talk`** is one hold-to-talk control, a hang-up
-  button while a line is open, the last exchange as two lines, the speaker
+  button while a line is open, the conversation as a thread (since 2026-12-03;
+  kept on the phone for two hours, never by the house), the speaker
   chooser and the day's minutes — drawn in the bar, and answering at all,
   only where `OPENAI_API_KEY` is set (tab absent and page 404 otherwise).
   The page holds no credential. Its script posts an SDP offer to

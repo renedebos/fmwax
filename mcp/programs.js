@@ -9176,7 +9176,8 @@ const SPEAKERS_LIVE = `<script>
 </script>`;
 
 // THE TALK PAGE (MC-15, 2026-09-12): the fifth tab. One hold-to-talk control,
-// the last exchange as two lines, the speaker chooser, and the day's minutes.
+// the conversation (the last exchange as two lines until the thread of
+// 2026-12-03), the speaker chooser, and the day's minutes.
 // The page holds no credential: its script posts an SDP offer to the Worker's
 // keyed session door and gets back an answer and a per-session capability;
 // the model's voice arrives over WebRTC, which the room CSP does not govern;
@@ -9184,64 +9185,83 @@ const SPEAKERS_LIVE = `<script>
 // capability. The script tag is bare so roomPage's nonce lands on it, as it
 // lands on SUBMIT_GUARD. The design is tasks/done/mc15-live-voice.md.
 const TALK_CSS = `
-/* THE TALK PAGE IN THE DJ PAGE'S CLOTHES (the owner, 2026-09-12: "a bit
-   more like the dj page style"): the deep block with a ghost glyph, the
-   name and the summary, the one big control, the facts line; blocks with
-   labels under it. The hold button is the DJ page's play disc, grown. */
-.talk .djhead{align-items:stretch}
-.talk .ghost{font-size:17rem;right:-.02em;top:-.28em}
-.talk .holdrow{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:.9rem;
-  padding:.4rem 0 .2rem}
-.talk .hold{width:9.5rem;height:9.5rem;border-radius:50%;border:0;
-  background:var(--q-on-deep);color:var(--q-deep);font-family:"Archivo","Helvetica Neue",Arial,sans-serif;
-  font-weight:700;font-size:var(--fs-16);letter-spacing:.01em;line-height:1.2;touch-action:none;
-  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;
-  display:flex;align-items:center;justify-content:center;text-align:center;padding:1rem;
-  box-sizing:border-box;box-shadow:0 8px 24px rgba(0,0,0,.18);
-  transition:transform .08s ease,background .12s ease,color .12s ease}
-.talk .hold.down{background:#fff;color:var(--q-deep);transform:scale(1.06)}
-.talk .hold:focus-visible{outline:2px solid #fff;outline-offset:4px}
-.talk .tstate{position:relative;z-index:1;text-align:center;min-height:1.4em;max-width:30rem;margin:0;
-  font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;
-  letter-spacing:0;text-transform:none;color:inherit;opacity:.95;border:0;padding:0}
-.talk .hangup{margin:0}
-.talk .exchange{width:100%;margin:0;display:grid;grid-template-columns:auto 1fr;
-  gap:.55rem .9rem;font-family:"Newsreader",Georgia,serif;font-size:var(--fs-16);line-height:1.45}
-.talk .exchange dt{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:var(--fs-12);
-  letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);padding-top:.2rem}
-.talk .exchange dd{margin:0;min-height:1.45em;color:var(--ink);overflow-wrap:anywhere}
-.talk .exchange dd:empty::before{content:"—";color:var(--ink-3)}
-/* Nothing said yet, nothing shown (the UI review, 2026-09-26: "YOU —",
-   "DESK —" on a first visit read as unfinished). The script adds .said at
-   the first words; a press that clears the lines keeps it. */
-.talk .lastex:not(.said){display:none}
-/* THE SPEAKER AS ONE LINE UNDER THE BUTTON (the owner, 2026-09-23: the
-   Speaker section repeated the app's one speaker choice). The line says
-   where music goes, in words; the choice itself is the bar's panel now, and
-   the picker stays hidden in the page for the script to read. */
-.talk .tspk{position:relative;z-index:1;display:block;text-align:center;padding:.7rem .4rem;max-width:30rem;
-  margin:-.8rem auto 0;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:400;
-  letter-spacing:0;text-transform:none;line-height:1.4;opacity:.85}
-.talk .tspk svg{display:inline;vertical-align:-2px;margin-left:.25rem}
+/* THE TALK PAGE AS A THREAD (the owner, 2026-12-03, from the canvas "The Talk
+   Page, Redrawn", direction A: "build A for the phone"). The conversation is
+   the page: what was said, newest last, the person's words as bubbles on the
+   right and the desk's on the left, kept as the TV's screen keeps it (the
+   script's #thistory). The one control sits in a deep bar fixed above the
+   now bar, under the thumb: the state, where music goes, the meter and Hang
+   up on its left, the hold disc on its right. Before the first word the page
+   shows things to say; the Alexa skill's box is a small card under them and
+   steps aside while a line is open. */
+/* Room under the page for the bars and the dock: the dock at rest, and the
+   taller one (this line's meter, Hang up) while a line is open. */
+.page.tabbed.talk{gap:1rem;padding-bottom:calc(64px + 56px + env(safe-area-inset-bottom) + 12px + 9rem)}
+.page.tabbed.talk:not([data-phase=rest]){padding-bottom:calc(64px + 56px + env(safe-area-inset-bottom) + 12px + 11.5rem)}
+.talk .tvsound{margin:0;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2)}
+.talk .thist{display:flex;flex-direction:column;gap:.6rem;padding-top:.25rem}
+.talk .thist:empty{display:none}
+.talk .turn{display:flex;flex-direction:column;align-items:flex-start}
+.talk .turn .tw{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.talk .turn p{margin:0;max-width:88%;font-size:var(--fs-16);font-weight:600;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.talk .turn.desk{margin-bottom:.6rem}
+.talk .turn.you{align-items:flex-end}
+.talk .turn.you p{max-width:80%;padding:.6rem .9rem;border-radius:18px 18px 4px 18px;background:var(--q-tint);font-weight:400;line-height:1.35}
+/* Kept from the visit before (talk:hist): quieter. */
+.talk .turn.old{opacity:.55}
+.talk .ttry{display:flex;flex-direction:column;gap:.6rem;padding-top:.25rem}
+.talk .thist:not(:empty)+.ttry{display:none}
+.talk .ttry h2{margin:0;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-12);font-weight:700;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.talk .ttry p{margin:0;font-size:var(--fs-20);font-weight:600;line-height:1.3;color:var(--ink)}
+/* THE DOCK: fixed above the now bar, so the thumb finds the button where it
+   rests and the conversation scrolls behind it. Under the header's help
+   card (30) and the bar's sheet (60). */
+.talk .tdock{position:fixed;left:12px;right:12px;bottom:calc(64px + 56px + env(safe-area-inset-bottom) + 12px);z-index:20;
+  box-sizing:border-box;max-width:calc(46rem - 24px);margin:0 auto;min-height:8.25rem;padding:.9rem .9rem .9rem 1.1rem;
+  border-radius:22px;background:var(--blockfill);color:var(--blockink);display:flex;align-items:center;gap:.9rem;
+  box-shadow:0 8px 24px rgba(0,0,0,.14);font-family:"Archivo","Helvetica Neue",Arial,sans-serif}
+.talk .tdock .dwords{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:.25rem}
+.talk .tstate{margin:0;font-size:var(--fs-16);font-weight:700;line-height:1.25;color:inherit;border:0;padding:0}
+.talk .tspk{margin:0;font-size:var(--fs-14);font-weight:400;line-height:1.35;opacity:.9}
 .talk .tspk b{font-weight:600}
-.talk .tspk select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:var(--fs-16);cursor:pointer;
-  -webkit-appearance:none;appearance:none;border:0;margin:0}
-.talk .tspk:focus-within{outline:2px solid currentColor;outline-offset:2px;border-radius:8px}
-/* MAPLE CRATE'S BOX (the owner, 2026-11-08: "on + last heard"): whether the
-   house's Alexa skill is on, the last things it heard and what it said, and
-   the way to What to say. */
-.talk .crate{display:flex;flex-direction:column;gap:.6rem;font-family:"Archivo","Helvetica Neue",Arial,sans-serif}
-.talk .crate .blabel{display:flex;align-items:center;gap:.5rem;margin:0}
+.talk .tdock .vfacts{margin:0;font-size:var(--fs-12);line-height:1.35;opacity:.9}
+.talk .tdock .vfacts.meter{font-weight:600;opacity:1}
+.talk .hangup{margin:.35rem 0 0;min-height:44px}
+.talk .hold{flex:none;width:6.5rem;height:6.5rem;border-radius:50%;border:0;padding:0;
+  background:var(--q-on-deep);color:var(--q-deep);font-family:"Archivo","Helvetica Neue",Arial,sans-serif;
+  font-weight:700;font-size:var(--fs-14);letter-spacing:.01em;line-height:1.2;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;
+  box-sizing:border-box;box-shadow:0 6px 18px rgba(0,0,0,.2);
+  transition:transform .08s ease,background .12s ease,box-shadow .12s ease}
+.talk .hold svg{width:28px;height:28px;display:block;pointer-events:none}
+.talk .hold.down{background:#fff;transform:scale(1.05)}
+/* AMBER WHILE THE MICROPHONE IS OPEN, as on the TV: only once the line has
+   said it listens (the script's data-phase), never on the press alone. */
+.talk[data-phase=listening] .hold{background:#fff;box-shadow:0 0 0 4px #FFB400}
+.talk .hold:focus-visible{outline:2px solid #fff;outline-offset:4px}
+/* MAPLE CRATE'S BOX (the owner, 2026-11-08: "on + last heard"), a small card
+   since the thread: whether the house's Alexa skill is on, the last things
+   it heard and what it said, and the way to What to say. Away while a line
+   is open, so the conversation has the page. */
+.talk .crate{display:flex;flex-direction:column;gap:.35rem;margin:.5rem 0 0;padding:.9rem;border:1px solid var(--rule);border-radius:14px;
+  background:var(--raised);font-family:"Archivo","Helvetica Neue",Arial,sans-serif}
+.talk:not([data-phase=rest]) .crate{display:none}
+.talk .crate .crtop{display:flex;align-items:center;gap:.5rem}
+.talk .crate .blabel{flex:1;display:flex;align-items:center;gap:.5rem;margin:0;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;
+  font-size:var(--fs-16);font-weight:700;letter-spacing:0;border:0;padding:0}
 .talk .crstate{font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-12);font-weight:700;letter-spacing:.06em;
   text-transform:uppercase;padding:.15rem .5rem;border-radius:999px;background:var(--q-deep);color:var(--q-on-deep)}
 .talk .crstate.dry{background:transparent;color:var(--ink-3);border:1.5px solid var(--rule)}
+.talk .crate .crsay{flex:none;padding:.75rem 0;font-size:var(--fs-14);font-weight:600;color:var(--q-ink);text-decoration:none}
 .talk .crhow,.talk .crnone{margin:0;font-size:var(--fs-14);line-height:1.45;color:var(--ink-2)}
-.talk .crheard{list-style:none;margin:0;padding:0;display:block}
-.talk .crheard li{display:grid;grid-template-columns:3.4rem minmax(0,1fr);gap:.6rem;padding:.55rem 0;border-top:1px solid var(--rule-soft)}
+.talk .crheard{list-style:none;margin:.25rem 0 0;padding:0;display:block}
+.talk .crheard li{display:grid;grid-template-columns:3.4rem minmax(0,1fr);gap:.6rem;padding:.5rem 0;border-top:1px solid var(--rule-soft)}
+.talk .crheard li:last-child{padding-bottom:0}
 .talk .crheard time{font-size:var(--fs-12);font-weight:600;color:var(--ink-3);font-variant-numeric:tabular-nums;padding-top:.15rem}
 .talk .crheard q{display:block;font-size:var(--fs-16);font-weight:600;line-height:1.3;color:var(--ink);overflow-wrap:anywhere;quotes:"“" "”"}
-.talk .crheard .crsaid{display:block;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2);margin-top:.15rem}
-.talk .crate .chip{align-self:flex-start;border:1.5px solid var(--ink);color:var(--ink);background:transparent}
+.talk .crheard .crsaid{display:block;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2);margin-top:.1rem}
 .talk .how p{font-size:var(--fs-16);line-height:1.45;margin:0 0 .6rem;color:var(--ink-2)}
 .talk .how p:last-child{margin-bottom:0}
 .talk audio{display:none}
@@ -9271,14 +9291,13 @@ function crateBox(base, crate) {
   const inv = esc(crate.invocation ?? "maple crate");
   return `
   <section class="block crate" aria-labelledby="crh">
-    <h2 class="blabel" id="crh">${inv.charAt(0).toUpperCase() + inv.slice(1)} <span class="crstate${crate.acts ? "" : " dry"}">${crate.acts ? "On" : "Dry run"}</span></h2>
-    <p class="crhow">On the Echos, in one breath: “Alexa, ask ${inv} for Hank”.</p>${heard.length ? `
+    <div class="crtop"><h2 class="blabel" id="crh">${inv.charAt(0).toUpperCase() + inv.slice(1)} <span class="crstate${crate.acts ? "" : " dry"}">${crate.acts ? "On" : "Dry run"}</span></h2><a class="crsay" href="${esc(base)}/say">What to say ›</a></div>${heard.length ? `
+    <p class="crhow">The Echos last heard:</p>
     <ol class="crheard" aria-label="Last heard">${heard.map((h) => `
       <li><time datetime="${esc(new Date(h.at).toISOString())}">${esc(crateWhen(h.at, crate.tz, crate.now))}</time><span><q>${esc(h.heard)}</q>${
         h.said ? `<span class="crsaid">${esc(h.said)}</span>` : ""}</span></li>`).join("")}
     </ol>` : `
-    <p class="crnone">Nothing heard yet.</p>`}
-    <a class="chip" href="${esc(base)}/say">What to say</a>
+    <p class="crnone">Nothing heard yet. On the Echos, in one breath: “Alexa, ask ${inv} for Hank”.</p>`}
   </section>`;
 }
 export function renderTalk({ base, devices = [], defaultDevice = "", used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5, loaded = true, owed = 0, talk = true, hmark = null, asks = null, crate = null, presses = false }) {
@@ -9286,12 +9305,14 @@ export function renderTalk({ base, devices = [], defaultDevice = "", used = 0, u
   const chooser = devices.map((d) =>
     `<option${d === defaultDevice ? " selected" : ""}>${esc(d)}</option>`).join("");
   const usedMin = Number(used) || 0;
+  // A speaker other than the one music goes to, for the example of a move.
+  const other = devices.find((d) => d !== defaultDevice && !/^everywhere$/i.test(d)) ?? "";
   // THE METER (the owner, 2026-09-12: "a running meter so the user can see
   // the cost"): the day's minutes and what they cost at OpenAI's rate, and
   // while a line is open, this line's own clock and cents, ticking.
   const dollars = (sec) => `$${(Math.max(0, Number(sec) || 0) / 60 * (Number(rateCents) || 5) / 100).toFixed(2)}`;
   return `${head("Talk", "Talk to the house's music desk.", ROOM_CSS + TALK_CSS, WALL_FONTS + appMeta(base))}
-<main class="page djpage talk tabbed" data-base="${esc(base)}" data-idle="${Number(idleMs) || 30000}" data-beat="${Number(beatMs) || 30000}" data-rate="${Number(rateCents) || 5}">
+<main class="page djpage talk tabbed" data-phase="rest" data-base="${esc(base)}" data-idle="${Number(idleMs) || 30000}" data-beat="${Number(beatMs) || 30000}" data-rate="${Number(rateCents) || 5}">
   ${pageHead("Talk", `
     <p><b>Hold the button and speak.</b> Let go and it answers out loud. Ask a DJ for a set, change what is playing, turn it down, find something new — in whatever language you speak.</p>
     ${asks ? `<p><b>A set you ask a DJ for</b> is made by the house after the call: you can hang up as soon as Talk says it's on its way. Hang up while it is still asking and the line stays open until the ask is in. It goes on ${
@@ -9303,34 +9324,29 @@ export function renderTalk({ base, devices = [], defaultDevice = "", used = 0, u
     ${presses ? `<p><b>A preset, as the remote presses it.</b> “Press 12 on the Pro Plus” or “Put on Radio Paradise” presses that WiiM's button, with whatever is saved on it, its EQ too. With the home helper off, a DJ's preset starts through Spotify without them, and anything else is “press it on the remote”.</p>
     <p><b>What the WiiMs play.</b> With the home helper on, Talk hears ${esc(hmark?.unseen?.and ?? "the radio and other services")} on a WiiM, can pause them and play them again, and names the EQ each WiiM plays through. It never changes an EQ.</p>
     ` : ""}<p><b>Move the music</b>: “Move it to the Ultra” carries on the same song there. Spotify only.</p>
-    <p><b>The line under the button</b> says where music goes unless you name another speaker. Change it from the bar at the bottom: its sliders button opens the speakers. Every speaker in the house is equal.</p>
-    <p><b>The line is on the clock while it is open</b>, talking or not, at ${Number(rateCents) || 5} cents a minute; the house has ${cap} minutes a day. The meter in the card counts this line and the day. <b>Hang up</b> when you are done, or the line hangs up by itself ${idleSec} seconds after it has finished answering — never while it is still working.</p>${crate ? `
-    <p><b>${esc(crate.invocation ?? "maple crate")}</b>, the house's Alexa skill, takes sentences of its own on the Echos. The box under the button shows the last things it heard, and what it said back.</p>` : ""}
+    <p><b>The line beside the button</b> says where music goes unless you name another speaker. Change it from the bar at the bottom: its sliders button opens the speakers. Every speaker in the house is equal.</p>
+    <p><b>The line is on the clock while it is open</b>, talking or not, at ${Number(rateCents) || 5} cents a minute; the house has ${cap} minutes a day. The meter beside the button counts this line and the day. <b>Hang up</b> when you are done, or the line hangs up by itself ${idleSec} seconds after it has finished answering — never while it is still working.</p>
+    <p><b>The conversation stays on this page</b> for two hours, in this app only: the house keeps nothing of what was said.</p>${crate ? `
+    <p><b>${esc(crate.invocation ?? "maple crate")}</b>, the house's Alexa skill, takes sentences of its own on the Echos, in one breath: “Alexa, ask ${esc(crate.invocation ?? "maple crate")} for Hank”. Its box on this page shows the last things it heard, and what it said back.</p>` : ""}
     <p><a href="${esc(base)}/say">What to say</a>, with examples${crate ? " for both" : ""}.</p>`, helperMark(hmark))}
-  <section class="djhead talkcard" aria-label="Talk">
-    <div class="djtop">
+  <p class="tvsound" hidden>On this TV the music goes quiet while you talk, and comes back when you hang up.</p>
+  <div class="thist" id="thistory" data-follow="1" aria-live="polite" aria-label="The conversation"></div><section class="ttry" aria-labelledby="tryh">
+    <h2 id="tryh">Things to say</h2>
+    <p>“What’s playing?”</p>
+    <p>“Soul, some Stax, for an hour.”</p>
+    <p>${other ? `“Move it to the ${esc(other)}.”` : "“Tell me about this song.”"}</p>
+  </section>${crateBox(base, crate)}
+  <section class="tdock" aria-label="Talk">
+    <div class="dwords">
+      <p class="tstate" id="tstate" aria-live="polite">Hold the button and speak.</p>
+      <p class="tspk"><span id="tspk">${spkWords(defaultDevice)}</span><select class="devsel" id="talkdev" name="device" data-pick hidden aria-label="Speaker to play on">${chooser}</select></p>
+      <p class="vfacts meter" id="meter" hidden></p>
+      <p class="vfacts" id="minutes">${usedMin} of ${cap} minutes today · about ${dollars(usedSec)}</p>
       <button class="chip light hangup" id="hangup" type="button" hidden>Hang up</button>
     </div>
-    <span class="ghost" aria-hidden="true">“</span>
-    <div class="djwords">
-      <p class="vsum">Hold the button, say what you want, let go. The desk answers out loud and does the rest.</p>
-      <p class="vsum tvsound" hidden>On this TV the music goes quiet while you talk, and comes back when you hang up.</p>
-    </div>
-    <div class="holdrow">
-      <button class="hold" id="hold" type="button" aria-pressed="false">Hold to talk</button>
-      <p class="tstate" id="tstate" aria-live="polite">Hold the button and speak.</p>
-      <p class="tspk"><span id="tspk">${spkWords(defaultDevice)}</span> unless you say otherwise<select class="devsel" id="talkdev" name="device" data-pick hidden aria-label="Speaker to play on">${chooser}</select></p>
-    </div>
-    <p class="vfacts" id="minutes">${usedMin} of ${cap} minutes today · about ${dollars(usedSec)}</p>
-    <p class="vfacts meter" id="meter" hidden></p>
+    <button class="hold" id="hold" type="button" aria-pressed="false" aria-label="Hold to talk">${TAB_ICONS.talk}<span>Hold</span></button>
   </section>
-  <section class="block lastex" aria-labelledby="exh">
-    <h2 class="blabel" id="exh">The last exchange</h2>
-    <dl class="exchange" id="exchange" aria-live="polite">
-      <dt>You</dt><dd id="you"></dd>
-      <dt>Desk</dt><dd id="desk"></dd>
-    </dl>
-  </section>${crateBox(base, crate)}
+  <dl class="exchange" id="exchange" hidden><dt>You</dt><dd id="you"></dd><dt>Desk</dt><dd id="desk"></dd></dl>
 
   <audio id="voice" autoplay playsinline></audio>
   ${tabBar({ base, active: "talk", owed, talk, loaded })}
@@ -9364,7 +9380,7 @@ export function talkScript() {
   // screen whenever the microphone is open. The talkhf lines in the console
   // are the trial's measurements (timings, never what was said).
   var RATE2 = Number(main.getAttribute("data-rate2")) || 2;
-  var IDLE_HF = Number(main.getAttribute("data-idle2")) || IDLE_MS, hfLines = [];
+  var IDLE_HF = Number(main.getAttribute("data-idle2")) || IDLE_MS, hfLines = [], hfSeen = {};
   var hfAsk = main.getAttribute("data-handsfree") === "1", hf = false, awake = false;
   var standbyMs = 0, standbySince = 0, lastOut = 0, deskLoud = 0, outCtx = null, heardLog = false, spokeLog = false;
   var guardBtn = document.getElementById("hfguard"), guard = false, hfHeld = false, wakes = 0, micShown = null;
@@ -9791,6 +9807,13 @@ export function talkScript() {
   // the person's words still arrive, so a turn goes on if its speaker's last
   // piece is under three seconds old, whoever spoke between.
   var hist = document.getElementById("thistory"), turns = { you: null, desk: null }, turnAt = { you: 0, desk: 0 };
+  // THE PHONE FOLLOWS THE NEWEST WORDS (the thread, 2026-12-03): its history
+  // is the page itself (data-follow), scrolling behind the bar that holds the
+  // button. A new turn brings the end of the page into view; words that go
+  // on arriving keep it there unless the person has scrolled up to read.
+  var FOLLOW = !!(hist && hist.getAttribute && hist.getAttribute("data-follow") === "1");
+  function atEnd() { try { var de = document.documentElement; return window.innerHeight + window.scrollY >= de.scrollHeight - 120; } catch (e) { return false; } }
+  function toEnd() { try { window.scrollTo(0, document.documentElement.scrollHeight); } catch (e) {} }
   function turnEl(who, old) {
     var d = document.createElement("div"); d.className = "turn " + who + (old ? " old" : "");
     var w = document.createElement("span"); w.className = "tw"; w.textContent = who === "you" ? "You" : "Desk";
@@ -9802,9 +9825,11 @@ export function talkScript() {
   function turnOf(who, piece) {
     if (!hist || !hist.appendChild || !document.createElement) return;
     var now = Date.now();
-    if (!turns[who] || now - turnAt[who] > 3000) turns[who] = turnEl(who, false);
+    var fresh = !turns[who] || now - turnAt[who] > 3000, near = FOLLOW && (fresh || atEnd());
+    if (fresh) turns[who] = turnEl(who, false);
     turnAt[who] = now;
     turns[who].textContent += piece;
+    if (near) toEnd();
   }
   // KEPT FOR THE NEXT VISIT (the owner, 2026-12-02: Talk on the TV is a visit
   // now, and a screen that leaves by itself would take the answer with it).
@@ -9834,6 +9859,7 @@ export function talkScript() {
       if (!r || (r[0] !== "you" && r[0] !== "desk") || !r[1]) return;
       turnEl(r[0], true).textContent = String(r[1]).slice(0, 700);
     });
+    if (FOLLOW) toEnd();
   })();
   // A VISIT, THEN BACK (the owner, 2026-12-02: "the talk page shows up and
   // once we hang up (go back to music) that the talk page or main page
@@ -9905,6 +9931,13 @@ export function talkScript() {
   function onEvent(m) {
     var ev; try { ev = JSON.parse(m.data); } catch (e) { return; }
     var t = String(ev.type || "");
+    /* The trial's timings name each kind of event the line sends once: its
+       type, never what it carries (2026-12-03, the skip that was promised
+       and never asked of the house). */
+    if (hf && !/transcript\\.delta$|^session\\.(usage|started$)/.test(t)) {
+      var kind = t === "response.event" && ev.event ? "backend " + String(ev.event.type || "?") : t;
+      if (!hfSeen[kind]) { hfSeen[kind] = 1; hflog("event " + kind.slice(0, 60)); }
+    }
     if (/^(session\.(input|output)_transcript|response)/.test(t)) lastHeard = Date.now();
     if (t === "session.started") {
       live = true; startedAt = Date.now(); clearTimeout(startTimer); lastHeard = Date.now(); leaving = false;
@@ -9977,12 +10010,18 @@ export function talkScript() {
     if (t === "response.event" && ev.event && typeof ev.event === "object") {
       var inner = ev.event, dId = ev.delegation_id || "delegation";
       var it = String(inner.type || "");
-      if (it === "response.created" || it === "response.in_progress") { inflight.continuation = false; working("response", dId); return; }
+      if (it === "response.created" || it === "response.in_progress") {
+        /* The trial's timings say what the backend was asked and did (the
+           owner, 2026-12-03: "skip the song please", the desk said it would,
+           and nothing was skipped: the timings could not tell why). */
+        if (hf && it === "response.created") hflog("backend asked");
+        inflight.continuation = false; working("response", dId); return; }
       if (it === "response.output_item.done" && inner.item && inner.item.type === "function_call") {
         working("response", dId);
         toolCall(inner.item, dId); return;
       }
       if (it === "response.completed" || it === "response.done" || it === "response.failed" || it === "response.incomplete" || it === "response.cancelled") {
+        if (hf) hflog("backend " + it.replace("response.", ""));
         rested("response", dId);
         flush(dId);
         return;
@@ -10010,6 +10049,7 @@ export function talkScript() {
     say("Working…");
     var callId = item.call_id || ("call_" + (++seq));
     working("tool", callId);
+    if (hf) hflog("tool " + String(item.name || "?").slice(0, 40) + " asked");
     var box = pendingOutputs[dId] || (pendingOutputs[dId] = { outputs: {}, waiting: 0 });
     box.waiting += 1;
     var output;
@@ -10020,12 +10060,15 @@ export function talkScript() {
         body: JSON.stringify({ name: item.name, arguments: item.arguments }) });
       var out = null; try { out = await res.json(); } catch (e) {}
       if (res.status === 401) { ended((out && out.error) || "This session is over."); return; }
+      if (hf) { var where = out && (out.started || out.acted) || "";
+        hflog("tool " + String(item.name || "?").slice(0, 40) + (out && out.error ? " refused" : " answered " + res.status) +
+          (where ? (out.started ? ", started " : ", acted ") + (tvRoom && String(where).toLowerCase() === tvRoom.toLowerCase() ? "in this room" : "elsewhere") : ", no room told")); }
       if (out && (out.started || out.acted)) heardHere(out.started || out.acted, false, !out.started);
       /* A start by voice stamps its speaker (2026-10-10): the line follows. */
       document.dispatchEvent(new CustomEvent("house:pick"));
       output = out && out.output != null ? out.output
         : JSON.stringify({ error: (out && out.error) || ("The desk answered " + res.status + ".") });
-    } catch (e) { output = JSON.stringify({ error: "The desk could not be reached." }); }
+    } catch (e) { if (hf) hflog("tool: the house not reached"); output = JSON.stringify({ error: "The desk could not be reached." }); }
     if (item.name === "ask_dj") {
       try { var told = JSON.parse(output); if (told && told.status === "sent" && told.said) askLine = String(told.said).replace(/\\s*You can hang up\\.\\s*$/, "");
         /* A set filed with a DJ comes in minutes: hands-free goes back to the
@@ -10168,7 +10211,7 @@ export function talkScript() {
         headers: { "content-type": "application/json", "x-talk-session": cap },
         body: hfLines.length ? JSON.stringify({ hf: hfLines }) : "{}" })
         .then(function (r) { return r.json(); }).then(showMinutes).catch(function () {});
-      hfLines = [];
+      hfLines = []; hfSeen = {};
     } catch (e) {}
   }
   hangup.addEventListener("click", function () {

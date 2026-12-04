@@ -1255,6 +1255,16 @@ test("Talk on the TV carries every element Talk's script reads, the TV's room, a
   assert.ok(html.includes('<a class="tnc" id="tngo" data-f="now" href="/b/k/tv?room=pro-plus" aria-label="Go to Now playing">'), "the box goes to Now Playing");
   assert.ok(html.includes('sessionStorage.setItem("tv:view", "dis")'));
   assert.ok(!html.includes("The music goes quiet while Talk is open") && !html.includes("Say what you want, let go."), "the help paragraphs are gone");
+  // The sleeve beside it (the owner, 2026-12-03, the canvas's TV direction B):
+  // what is playing is the left column, first in the body; the circle is a
+  // row above the conversation, its words beside it, the caption at the end.
+  assert.ok(html.includes('<div class="tbody">\n    <section class="tnow" id="tnow"'), "what is playing leads the body");
+  assert.ok(html.includes('<div class="tnart" id="tnart">') && html.includes('</div><span class="tk" id="tnk">Now playing · Pro Plus</span><div class="tnw"><b id="tnt"></b>'), "the sleeve, then the room and the song, in the one link");
+  assert.ok(html.includes('<div class="trow"><button class="hold" id="hold" type="button" aria-pressed="false" data-home><span class="orb">'));
+  assert.ok(html.includes('<span class="hw"><span class="hk">Hold OK</span><span class="hs">and speak</span></span></button><p class="tstate" id="tstate" aria-live="polite">'));
+  assert.ok(html.includes("main.talk .hold:focus .orb{border-color:var(--focus)}"), "the remote's focus is the circle's edge");
+  assert.ok(html.includes("main.talk[data-phase=listening] .hold .orb{background:var(--focus)"), "the circle says the phase");
+  assert.ok(!html.includes('class="tleft"'));
   assert.ok(!renderTvTalk({ base: "/b/k", devices: ["Pro Plus"] }).includes('id="tnow"'), "no room, no now playing");
   assert.match(html, /<option selected>Pro Plus<\/option><option>Ultra<\/option>/, "the TV page's room");
   assert.ok(html.includes('href="/b/k/tv?room=pro-plus">'), "Home goes back to the TV page's room");

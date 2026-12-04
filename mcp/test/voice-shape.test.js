@@ -128,6 +128,10 @@ test("the prompts say the rules the code enforces, and name the house's speakers
   assert.match(VOICE_PROMPT, /Never guess a title/);
   assert.match(VOICE_PROMPT, /asks for music\s+by artist, style, era or mood/, "the room test: rare funk never reached a search");
   assert.match(VOICE_PROMPT, /# Backchannel policy/); assert.match(VOICE_PROMPT, /# Interruption policy/);
+  // A promise is not a delegation (2026-12-03: skips said and never done).
+  assert.match(VOICE_PROMPT, /only a delegation\s+reaches the speakers/);
+  assert.match(VOICE_PROMPT, /Delegate to the backend first, in the\s+same turn, before you say a word about the request/);
+  assert.match(VOICE_PROMPT, /A backchannel is not an\s+answer/);
   assert.match(VOICE_PROMPT, /Delegate to the backend when:/); assert.match(VOICE_PROMPT, /Do not delegate when:/);
   assert.match(VOICE_PROMPT, /Never say\s+you cannot find something/);
   assert.match(VOICE_PROMPT, /Every speaker in the house is equal/);
