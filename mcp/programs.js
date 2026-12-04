@@ -9464,6 +9464,14 @@ export function talkScript() {
       if (atOnce && hf) backNow(0);
     }
   }
+  /* The house is told which room a hands-free TV screen is in, so a skip
+     there is answered at once, without the wait for the new song's name
+     that nobody would hear said (2026-12-03). Only where heardHere would
+     hang up: the TV app, hands-free, a room known. */
+  function hereHeaders(h) {
+    try { if (hf && tvRoom && window.fmwaxTV && window.fmwaxTV.sound && window.fmwaxTV.sound()) h["x-talk-here"] = encodeURIComponent(tvRoom); } catch (e) {}
+    return h;
+  }
   // A SKIP OR A PAUSE IS ITS OWN ANSWER (the owner, 2026-12-02, after trying
   // it: "if we skip a song ... it should move to music right there and then
   // rather than waiting"). Hands-free, once the house says the skip, the
@@ -10056,7 +10064,7 @@ export function talkScript() {
     try {
       var res = await fetch(base + "/talk/tool", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-talk-session": cap || "" },
+        headers: hereHeaders({ "content-type": "application/json", "x-talk-session": cap || "" }),
         body: JSON.stringify({ name: item.name, arguments: item.arguments }) });
       var out = null; try { out = await res.json(); } catch (e) {}
       if (res.status === 401) { ended((out && out.error) || "This session is over."); return; }

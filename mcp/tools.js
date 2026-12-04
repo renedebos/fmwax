@@ -3735,7 +3735,30 @@ export async function callTool(env, name, args, budget) {
       }
       const route = routes[args.action];
       if (!route) throw new Error(`unknown action: ${args.action}`);
-      await spotify(env, route[0], route[1], { params });
+      // NO READ-BACK WHERE NOBODY HEARS IT (the owner, 2026-12-03: "build
+      // it"): hands-free Talk in the TV's own room hangs up the moment the
+      // house says the skip or the pause was done, so the 0.8 s wait and the
+      // look at the new song were a second of silence for words the desk
+      // never says. Only the Talk door sets __quickHere, the TV's room.
+      //   that room named: the command, and the answer.
+      //   no room named ("skip this song", the usual): one look at the player
+      //     WHILE the command goes, only for where it plays (a skip does not
+      //     change the speaker); in the TV's room, the answer.
+      //   playing elsewhere, or a warning about the speaker: as always, since
+      //     the desk then says the song aloud.
+      const here = typeof env.__quickHere === "string" ? env.__quickHere.trim().toLowerCase() : "";
+      if (here && !deviceWarning) {
+        if (deviceId) {
+          await spotify(env, route[0], route[1], { params });
+          return { ok: true, done: args.action };
+        }
+        const look = playerState(env).catch(() => null);
+        await spotify(env, route[0], route[1], { params });
+        const on = (await look)?.device?.name;
+        if (on && String(on).toLowerCase() === here) return { ok: true, done: args.action, device: on };
+      } else {
+        await spotify(env, route[0], route[1], { params });
+      }
       await new Promise((r) => setTimeout(r, 800));
       return {
         ok: true,

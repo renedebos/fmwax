@@ -2711,7 +2711,20 @@ export async function handleRequest(request, env, ctx) {
       try {
         // Marked as Talk on its own copy of env (MC-18), as the voice role is
         // at /mcp: a guest's record says "talk" whatever the arguments claim.
-        let out = await callTool({ ...env, __via: "talk" }, call.name, call.args, budget);
+        // HANDS-FREE IN THE TV'S OWN ROOM (2026-12-03): the page says which
+        // room it is in (x-talk-here, only from the TV app's hands-free
+        // screen, and only a speaker of the house counts). A skip, one song
+        // back, a pause or a play-again there is answered as soon as Spotify
+        // takes it, with no 0.8 s wait and no read of the new song: the line
+        // hangs up on this answer and the desk says nothing after it. A skip
+        // named for another room keeps the read, and the desk names the song
+        // as before (tools.js playback_control, __quickHere).
+        let hereRoom = "";
+        try { hereRoom = decodeURIComponent(String(request.headers.get("x-talk-here") ?? "")).trim().slice(0, 60); } catch { hereRoom = ""; }
+        const here = hereRoom ? canonicalDevice({ device: hereRoom }, devices) : null;
+        const quick = !!here && call.name === "playback_control" && ["next", "previous", "pause", "resume"].includes(call.args?.action)
+          && (canon ? canon === here : !String(call.args?.device ?? "").trim());
+        let out = await callTool({ ...env, __via: "talk", ...(quick ? { __quickHere: here } : {}) }, call.name, call.args, budget);
         console.log(`talk:tool cap=${cap.slice(0, 8)} ${call.name} ok (${logArgs(call.args)})`);
         // What Spotify can't see (MC-39 deploy 2): each WiiM as the helper
         // hears it, its EQ and its Tidal or radio, beside Spotify's answer.

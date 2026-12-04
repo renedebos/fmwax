@@ -500,6 +500,10 @@ test("the Talk page: the bar with Talk on, one script under the nonce, the wall'
     // The hands-free timings say what the backend was asked and did (2026-12-03:
     // a skip promised and not done, and the timings could not tell why).
     assert.ok(html.includes('if (hf && it === "response.created") hflog("backend asked");') && html.includes('" asked");') && html.includes('", no room told"'));
+    // And the house is told the TV's room with a tool call, only hands-free in
+    // the TV app, so a skip there is answered without the wait (2026-12-03).
+    assert.ok(html.includes('if (hf && tvRoom && window.fmwaxTV && window.fmwaxTV.sound && window.fmwaxTV.sound()) h["x-talk-here"] = encodeURIComponent(tvRoom);'));
+    assert.ok(html.includes('headers: hereHeaders({ "content-type": "application/json", "x-talk-session": cap || "" }),'));
     // No Speaker section since 2026-09-23: one line under the button says it.
     assert.ok(!html.includes('id="devh"'), "no Speaker heading");
     assert.match(html, /The line is on the clock while it is open<\/b>, talking or not, at 5 cents a minute; the house has 60 minutes a day\. The meter beside the button counts this line and the day\. <b>Hang up<\/b> when you are done, or the line hangs up by itself 30 seconds after it has finished answering — never while it is still working\./);
@@ -726,5 +730,70 @@ test("a skip tells the page where it acted, named or not; a speaker that is not 
     assert.equal((await skip({ action: "pause", device: "pro plus" })).acted, "Pro Plus", "named, in the house's spelling");
     on = "Somebody's Phone";
     assert.equal((await skip({ action: "next" })).acted, undefined);
+  } finally { globalThis.fetch = inner; f.restore(); }
+});
+
+// NO LOOK AT THE NEW SONG WHERE NOBODY HEARS IT NAMED (the owner, 2026-12-03:
+// "build it"). Hands-free on the TV hangs up on the house's answer, so a skip
+// named for the TV's own room is answered as soon as Spotify takes it: no
+// 0.8 s wait, no read of the player. Any other room, or none named, as before.
+test("hands-free in the TV's own room: a skip there is answered without the wait or the look", async () => {
+  const f = installFetch({ contents: [track("t1")], openai: okOpenAI() });
+  const inner = globalThis.fetch;
+  let looks = 0, skips = 0;
+  globalThis.fetch = async (u, init = {}) => {
+    const url = new URL(String(u));
+    if (url.hostname === "api.spotify.com" && url.pathname === "/v1/me/player" && (init.method ?? "GET") === "GET") {
+      looks += 1;
+      return Response.json({ is_playing: true, progress_ms: 1000, device: { name: "Pro Plus", id: "d1", volume_percent: 50 },
+        item: { name: "Security", uri: "spotify:track:t1", duration_ms: 157000, artists: [{ name: "Otis Redding" }], album: { name: "Pain in My Heart" } } });
+    }
+    if (url.hostname === "api.spotify.com" && /\/me\/player\/(next|previous|pause|play)$/.test(url.pathname)) skips += 1;
+    return inner(u, init);
+  };
+  try {
+    const e = env();
+    const { cap } = await openSession(e);
+    const ask = (args, here) => {
+      const r = toolReq(cap, { name: "playback_control", arguments: JSON.stringify(args) });
+      const h = new Headers(r.headers); if (here != null) h.set("x-talk-here", encodeURIComponent(here));
+      return worker.fetch(new Request(r, { headers: h }), e).then((x) => x.json());
+    };
+    let t0 = Date.now(), n0 = looks, s0 = skips;
+    let out = await ask({ action: "next", volume: 0, device: "Pro Plus" }, "pro plus");
+    assert.equal(out.acted, "Pro Plus");
+    assert.deepEqual(JSON.parse(out.output), { ok: true, done: "next" });
+    assert.equal(skips, s0 + 1, "Spotify was told to skip");
+    assert.equal(looks, n0, "and not asked what plays now");
+    assert.ok(Date.now() - t0 < 600, "no 0.8 s wait");
+    // No speaker named ("skip this song", the usual): one look while the
+    // command goes, only for where it plays; in the TV's room, the answer.
+    t0 = Date.now(); n0 = looks; s0 = skips;
+    out = await ask({ action: "next", volume: 0, device: "" }, "Pro Plus");
+    assert.equal(out.acted, "Pro Plus");
+    assert.deepEqual(JSON.parse(out.output), { ok: true, done: "next", device: "Pro Plus" });
+    assert.equal(skips, s0 + 1); assert.equal(looks, n0 + 1, "one look, for the room");
+    assert.ok(Date.now() - t0 < 600, "no 0.8 s wait");
+    // Playing in another room than the TV's: the wait and the song, as before
+    // (the desk says it aloud, the line stays).
+    n0 = looks;
+    out = await ask({ action: "next" }, "Everywhere");
+    assert.equal(out.acted, "Pro Plus"); assert.equal(JSON.parse(out.output).track, "Security");
+    assert.equal(looks, n0 + 2, "the look for the room, then the read of the new song");
+    // A skip named for another room than the TV's: as before.
+    n0 = looks;
+    out = await ask({ action: "next", device: "Pro Plus" }, "Everywhere");
+    assert.equal(out.acted, "Pro Plus"); assert.equal(JSON.parse(out.output).track, "Security"); assert.equal(looks, n0 + 1);
+    // A room that is not the house's is no room.
+    n0 = looks;
+    out = await ask({ action: "next" }, "Somebody's Phone");
+    assert.equal(JSON.parse(out.output).track, "Security"); assert.equal(looks, n0 + 1);
+    // No header (the phone, hold-to-talk): as before.
+    n0 = looks;
+    out = await ask({ action: "pause", device: "Pro Plus" }, null);
+    assert.ok(looks > n0 && JSON.parse(out.output).done === undefined);
+    // The volume is not a skip.
+    out = await ask({ action: "volume", volume: 30, device: "Pro Plus" }, "Pro Plus");
+    assert.equal(JSON.parse(out.output).volume, 30);
   } finally { globalThis.fetch = inner; f.restore(); }
 });
