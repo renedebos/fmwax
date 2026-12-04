@@ -9,7 +9,8 @@
 import { advance, decideSubmit, prunable, decideClaim, destinationHolder, waitingOn,
   voiceDecide, voiceDue, voiceTotals, voiceEndFor, voiceSweepDecide,
   helperPutDoc, playerPutDoc, playerForgetDoc, keptPlayerOut, weekRepeats, weekList, REST_MS,
-  alexaOnceAnswer, ALEXA_SEEN_KEEP_MS, alexaHeardRow, ALEXA_HEARD_KEEP } from "../station.js";
+  alexaOnceAnswer, ALEXA_SEEN_KEEP_MS, alexaHeardRow, ALEXA_HEARD_KEEP,
+  playRow, playHad, playsCsv, playsYearSpan, PLAYS_ADD_MAX } from "../station.js";
 import { APP_CSS } from "../programs.js";
 import { endlessPeekOf } from "../endless.js";
 
@@ -414,6 +415,8 @@ export function makeStation() {
   // The house's week (week.js): its rows, as the real object's table holds them.
   const week = [];
   let weekSeq = 0;
+  // The songs played (plays.js): the list's rows, as the real table holds them.
+  const plays = [];
   // The Talk ledger (MC-15), on the same pure reducer the real object runs.
   const sessions = new Map(); // cap -> row
   const hourKey = (now) => new Date(now).toISOString().slice(0, 13);
@@ -607,6 +610,34 @@ export function makeStation() {
       return { ok: true, rows: out };
     }
     if (op === "played-list") return { ok: true, ...weekList(week, { now, ...(Number(args.max) > 0 ? { max: Number(args.max) } : {}) }) };
+    // The songs played (plays.js), on the same pure rules the real object runs.
+    if (op === "plays-add") {
+      let added = 0;
+      for (const raw of (Array.isArray(args.rows) ? args.rows : []).slice(0, PLAYS_ADD_MAX)) {
+        const r = playRow(raw);
+        if (!r || playHad(plays.filter((h) => h.uri === r.uri), r)) continue;
+        const by = r.playlist ? week.filter((w) => w.uri === r.uri && w.playlist === r.playlist && w.dj).sort((a, b) => b.at - a.at)[0] : null;
+        const { within: _w, ...row } = r;
+        plays.push({ ...row, seq: plays.length + 1, dj: by?.dj ?? r.dj, btn: r.btn ?? by?.btn ?? null });
+        added += 1;
+      }
+      return { ok: true, added };
+    }
+    if (op === "plays-stats") {
+      return { ok: true, count: plays.length, first: plays.reduce((m, p) => (m == null || p.at < m ? p.at : m), null),
+        last: plays.reduce((m, p) => (m == null || p.at > m ? p.at : m), null) };
+    }
+    const newest = () => [...plays].sort((a, b) => b.at - a.at || b.seq - a.seq);
+    if (op === "plays-list") {
+      const before = Number(args.before) > 0 ? Number(args.before) : Infinity;
+      return { ok: true, rows: newest().filter((p) => p.at < before).slice(0, Math.min(Math.max(Math.round(Number(args.limit)) || 50, 1), 500)) };
+    }
+    // A string is handed on as the file it is (the fetch below).
+    if (op === "plays-csv") {
+      const year = /^20\d\d$/.test(String(args.year ?? "")) ? Number(args.year) : 0;
+      const span = year ? playsYearSpan(year) : { from: 0, to: Infinity };
+      return playsCsv(newest().filter((p) => p.at >= span.from && p.at < span.to), typeof args.tz === "string" ? args.tz : "UTC", year);
+    }
     if (op === "sent-back") { if (args.key) sentBack.set(args.key, now); return { ok: true }; }
     if (op === "sent-used") {
       const at = sentBack.get(args.key);
@@ -689,13 +720,14 @@ export function makeStation() {
       ? { ok: true, row: result.row, note: result.note } : result;
   };
   return {
-    rows, calls, kvops, hits, sessions, endless, week,
+    rows, calls, kvops, hits, sessions, endless, week, plays,
     idFromName(name) { return name; },
     get() {
       return {
         fetch: async (_url, init) => {
           const { op, args = {} } = JSON.parse(init.body);
           const body = await respond(op, args);
+          if (typeof body === "string") return new Response(body, { headers: { "content-type": "text/csv; charset=utf-8" } });
           return new Response(JSON.stringify(body),
             { headers: { "content-type": "application/json" } });
         },

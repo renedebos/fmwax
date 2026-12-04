@@ -11,7 +11,7 @@ import { STARTER_DJS, starterUris } from "./starters.js";
 import {
   talkMinutes, TALK_MINUTES_CHOICES, TALK_MINUTES_NEW, BEAT_MS, IDLE_CLOSE_MS, VOICE_CENTS_PER_MINUTE, VOICE_MODEL, backendModel,
   handsFree, STANDBY_CENTS_PER_MINUTE, STANDBY_IDLE_S, STANDBY_VAD, HANDSFREE_QUIET_MS, TV_MIC_GAIN,
-  houseDay, originCheck, contentTypeCheck, capFrom, CAP_RE, mintCap, parseToolCall,
+  houseDay, houseTz, originCheck, contentTypeCheck, capFrom, CAP_RE, mintCap, parseToolCall,
   speakerRule, canonicalDevice, voicePrompt, backendPrompt,
 } from "./voice.js";
 import { iconBytes } from "./icons.js";
@@ -97,6 +97,7 @@ import { ARCHIVE } from "./archive-identity.js";
 import { ALEXA_BODY_MAX, alexaBox, alexaDoor, alexaHeard, alexaPlayNow } from "./alexa.js";
 import { playNowMode } from "./playnow.js";
 import { fallenToLossy, liftFallen } from "./lossless.js";
+import { logPlays, playsFile, playsStats, tidalHeard } from "./plays.js";
 // The Requests playlist's first songs (the setup page's maker, below): Green
 // Onions (Booker T. & the M.G.'s), Lovely Day (Bill Withers) and Roxette
 // (Dr. Feelgood), by their Spotify ids, checked 2026-11-09.
@@ -290,9 +291,21 @@ export async function handleRequest(request, env, ctx) {
       // marks go in with the reading, the look and the press come after the
       // helper has its answer.
       const now = Date.now();
-      let fallen = { marks: null, look: [] };
-      try { fallen = fallenToLossy((await station(env, "helper-get", {}, { unbudgeted: true }))?.doc ?? null, speakers, now); } catch { /* no watch this time */ }
+      let fallen = { marks: null, look: [] }, before = null;
+      try {
+        before = (await station(env, "helper-get", {}, { unbudgeted: true }))?.doc ?? null;
+        fallen = fallenToLossy(before, speakers, now);
+      } catch { /* no watch this time */ }
       await station(env, "helper-put", { doc: { at: now, speakers, ...(fallen.marks ? { marks: fallen.marks } : {}) } });
+      // THE SONGS PLAYED (plays.js): a Tidal song on a WiiM, once it is 30
+      // seconds in. Spotify's come from Spotify's own history (the watch).
+      try {
+        const heard = tidalHeard(before, speakers, now);
+        if (heard.length) {
+          const kept = logPlays(env, heard).catch(() => null);
+          if (ctx?.waitUntil) ctx.waitUntil(kept); else await kept;
+        }
+      } catch { /* a lost line is a lost line */ }
       if (fallen.look.length) {
         const lifts = Promise.all(fallen.look.map((one) => liftFallen(env, one, now))).catch(() => {});
         if (ctx?.waitUntil) ctx.waitUntil(lifts); else await lifts;
@@ -2329,7 +2342,24 @@ export async function handleRequest(request, env, ctx) {
       if (!key || !sameSecret(usePage[1], key)) return notFound();
       if (request.method !== "GET") return roomRefuse(405, "The use page only answers GET.");
       return roomPage(renderUse({ base: `/buttons/${key}`, calls: await spotifyCalls(env),
-        kv: await kvOps(env), ...(await tabState(env)) }));
+        kv: await kvOps(env), plays: await playsStats(env), ...(await tabState(env)) }));
+    }
+    // THE SONGS PLAYED, AS A FILE (plays.js, 2026-12-03): the house's own
+    // list for a spreadsheet, the newest first, in the house's own time; a
+    // year alone, by the house's clock, with ?year=2026. Made by the ledger a
+    // page at a time and handed on unread, so it is whole at any length.
+    const playsCsvPage = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/plays\.csv$/);
+    if (playsCsvPage) {
+      const key = env.PROGRAM_LIBRARY_KEY;
+      if (!key || !sameSecret(playsCsvPage[1], key)) return notFound();
+      if (request.method !== "GET") return roomRefuse(405, "The list only answers GET.");
+      const year = /^20\d\d$/.test(url.searchParams.get("year") ?? "") ? Number(url.searchParams.get("year")) : 0;
+      try {
+        return new Response(await playsFile(env, { tz: houseTz(env), year }), { headers: {
+          "content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
+          "content-disposition": `attachment; filename="songs-played${year ? `-${year}` : ""}.csv"`,
+          "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } });
+      } catch { return roomRefuse(503, "The list could not be read just now."); }
     }
 
     // THE HOUSE RULES (2026-09-26): docs/house-rules.md, in the app. From the

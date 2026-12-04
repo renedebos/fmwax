@@ -608,6 +608,30 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS played_week_uri ON played_week (uri);
   CREATE INDEX IF NOT EXISTS played_week_at ON played_week (at);
+  -- THE SONGS PLAYED (plays.js, the owner, 2026-12-03: "a master list of all
+  -- the songs played that goes back quite a bit"): one row a play, kept for
+  -- good, never pruned. What PLAYED, not what a DJ wrote: Spotify's own
+  -- history (via 'history'), a Tidal song the home helper heard on a WiiM
+  -- ('helper'). at: when it played, as the source says. A play once: the
+  -- same song at the same moment is the same play (plays_once).
+  CREATE TABLE IF NOT EXISTS plays (
+    seq      INTEGER PRIMARY KEY AUTOINCREMENT,
+    at       INTEGER NOT NULL,
+    uri      TEXT NOT NULL,
+    artists  TEXT,
+    title    TEXT,
+    album    TEXT,
+    len      INTEGER,
+    catalog  TEXT,
+    context  TEXT,
+    playlist TEXT,
+    dj       TEXT,
+    btn      INTEGER,
+    speaker  TEXT,
+    via      TEXT
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS plays_once ON plays (uri, at);
+  CREATE INDEX IF NOT EXISTS plays_at ON plays (at);
   -- MAPLE CRATE'S REQUESTS, ONCE EACH (MC-38, Codex's review, 2026-11-08):
   -- the id of every Alexa request the door let through, and the mark of the
   -- call that brought it (by_call), so a copy sent again inside Amazon's
@@ -690,6 +714,64 @@ export function weekList(rows, { now = Date.now(), max = WEEK_LIST_MAX } = {}) {
   }
   return { songs, more };
 }
+
+// THE SONGS PLAYED (plays.js), decided here over plain rows so the object and
+// the node suite's fake run the same rules. A row as the ledger keeps it, or
+// null: a song's address and a moment are the least a play is.
+export const PLAYS_ADD_MAX = 100;
+export function playRow(r) {
+  const clip = (v, n) => (v == null ? null : String(v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n) || null);
+  const uri = clip(r?.uri, 80), at = Math.round(Number(r?.at));
+  if (!uri || !/^(spotify|tidal):track:[A-Za-z0-9]{1,40}$/.test(uri) || !(at > 0)) return null;
+  const len = Math.round(Number(r.len)), within = Math.round(Number(r.within));
+  return { at, uri, artists: clip(r.artists, 300), title: clip(r.title, 300), album: clip(r.album, 300),
+    len: len > 0 && len <= 6 * 3600000 ? len : null, catalog: clip(r.catalog, 20), context: clip(r.context, 120),
+    playlist: clip(r.playlist, 80), dj: clip(r.dj, 60), btn: Number.isInteger(r.btn) ? r.btn : null,
+    speaker: clip(r.speaker, 60), via: clip(r.via, 20),
+    // A play the helper heard has no moment of its own that a second reading
+    // would repeat: the same song on the same speaker within this long is it.
+    within: within > 0 ? Math.min(within, 12 * 3600000) : 0 };
+}
+// Whether the list already holds this play: `have` are its rows for the song.
+export function playHad(have, row) {
+  return (have ?? []).some((h) => h.at === row.at
+    || (row.within > 0 && (h.speaker ?? null) === (row.speaker ?? null) && h.at >= row.at - row.within && h.at <= row.at + row.within));
+}
+// The list as a spreadsheet reads it, the newest first. A cell that would
+// read as a formula (=, +, -, @) is led by an apostrophe.
+// The whole list, however long: the object writes it a page at a time
+// (PLAYS_CSV_PAGE), so no length is too much for one file. `year`: only the
+// plays of that year by the house's own clock.
+export const PLAYS_CSV_HEAD = ["played", "artists", "title", "album", "length", "catalog", "dj", "preset", "speaker", "playlist", "uri"];
+export const PLAYS_CSV_PAGE = 2000;
+// A moment as the file writes it, "2026-12-03 21:41", in the house's time.
+export function playsWhen(tz = "UTC") {
+  const make = (timeZone) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  let fmt = null;
+  try { fmt = make(tz); } catch { fmt = make("UTC"); }
+  return (at) => { const p = Object.fromEntries(fmt.formatToParts(new Date(at)).map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`; };
+}
+export function playsCsvLines(rows, when, year = 0) {
+  const cell = (v) => {
+    let s = v == null ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const mins = (ms) => (ms > 0 ? `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}` : "");
+  let out = "";
+  for (const r of rows ?? []) {
+    const at = when(r.at);
+    if (year && at.slice(0, 4) !== String(year)) continue;
+    out += [at, r.artists, r.title, r.album, mins(r.len), r.catalog, r.dj, r.btn, r.speaker, r.playlist, r.uri].map(cell).join(",") + "\r\n";
+  }
+  return out;
+}
+export function playsCsv(rows, tz = "UTC", year = 0) {
+  return PLAYS_CSV_HEAD.join(",") + "\r\n" + playsCsvLines(rows, playsWhen(tz), year);
+}
+// A year's widest span on any clock: the file itself keeps only the plays
+// the house's own clock puts in that year.
+export const playsYearSpan = (year) => ({ from: Date.UTC(year, 0, 1) - 864e5, to: Date.UTC(year + 1, 0, 1) + 864e5 });
 
 // ---------------------------------------------------------------------------
 // THE TALK LEDGER (MC-15 stage B, 2026-09-12): the pure half, shared by the
@@ -1458,6 +1540,73 @@ export class StationLedger {
         now - REST_MS).toArray();
       const max = Number(args.max) > 0 ? Math.min(Number(args.max), 2000) : undefined;
       return Response.json({ ok: true, ...weekList(got, { now, ...(max ? { max } : {}) }) });
+    }
+    // THE SONGS PLAYED (plays.js): plays to add, each once. A play from one of
+    // the house's own playlists takes the DJ who wrote that song there, when
+    // the week still holds the write; else the DJ the caller named.
+    if (op === "plays-add") {
+      let added = 0;
+      for (const raw of (Array.isArray(args.rows) ? args.rows : []).slice(0, PLAYS_ADD_MAX)) {
+        const r = playRow(raw);
+        if (!r) continue;
+        const have = this.sql.exec("SELECT at, speaker FROM plays WHERE uri = ? AND at >= ? AND at <= ?",
+          r.uri, r.at - r.within, r.at + r.within).toArray();
+        if (playHad(have, r)) continue;
+        const by = r.playlist ? this.sql.exec(
+          "SELECT dj, btn FROM played_week WHERE uri = ? AND playlist = ? AND dj IS NOT NULL ORDER BY at DESC LIMIT 1",
+          r.uri, r.playlist).toArray()[0] : null;
+        this.sql.exec(
+          `INSERT OR IGNORE INTO plays (at, uri, artists, title, album, len, catalog, context, playlist, dj, btn, speaker, via)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          r.at, r.uri, r.artists, r.title, r.album, r.len, r.catalog, r.context, r.playlist,
+          by?.dj ?? r.dj, r.btn ?? by?.btn ?? null, r.speaker, r.via);
+        added += 1;
+      }
+      return Response.json({ ok: true, added });
+    }
+    // How long the list is, and from when to when.
+    if (op === "plays-stats") {
+      const s = this.sql.exec("SELECT COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM plays").toArray()[0];
+      return Response.json({ ok: true, count: Number(s?.n) || 0, first: s?.first ?? null, last: s?.last ?? null });
+    }
+    // The newest plays, or the ones before `before` (a moment).
+    if (op === "plays-list") {
+      const limit = Math.min(Math.max(Math.round(Number(args.limit)) || 50, 1), 500);
+      const before = Number(args.before) > 0 ? Number(args.before) : Number.MAX_SAFE_INTEGER;
+      const rows = this.sql.exec(
+        `SELECT at, uri, artists, title, album, len, catalog, context, playlist, dj, btn, speaker, via
+           FROM plays WHERE at < ? ORDER BY at DESC, seq DESC LIMIT ?`, before, limit).toArray();
+      return Response.json({ ok: true, rows });
+    }
+    // The whole list as a spreadsheet's file, made here: the object has the
+    // seconds of CPU a long list needs, the Worker hands it on unread. Written
+    // a page at a time from where the last page ended, so the file is the
+    // whole list whatever its length (Codex's review, 2026-12-03: a cap of
+    // rows would have left the oldest plays out without a word).
+    if (op === "plays-csv") {
+      const year = /^20\d\d$/.test(String(args.year ?? "")) ? Number(args.year) : 0;
+      const span = year ? playsYearSpan(year) : { from: 0, to: Number.MAX_SAFE_INTEGER };
+      const when = playsWhen(typeof args.tz === "string" ? args.tz.slice(0, 60) : "UTC");
+      const sql = this.sql, enc = new TextEncoder();
+      let at = span.to, seq = 0;
+      const stream = new ReadableStream({
+        start(c) { c.enqueue(enc.encode(PLAYS_CSV_HEAD.join(",") + "\r\n")); },
+        pull(c) {
+          // Until a page has something to write, or the list ends.
+          for (;;) {
+            const rows = sql.exec(
+              `SELECT seq, at, uri, artists, title, album, len, catalog, playlist, dj, btn, speaker
+                 FROM plays WHERE at >= ? AND (at < ? OR (at = ? AND seq < ?))
+                 ORDER BY at DESC, seq DESC LIMIT ?`, span.from, at, at, seq, PLAYS_CSV_PAGE).toArray();
+            if (rows.length) { at = rows.at(-1).at; seq = rows.at(-1).seq; }
+            const text = playsCsvLines(rows, when, year);
+            if (text) c.enqueue(enc.encode(text));
+            if (rows.length < PLAYS_CSV_PAGE) { c.close(); return; }
+            if (text) return;
+          }
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "text/csv; charset=utf-8" } });
     }
     if (op === "sent-back") {
       const key = String(args.key ?? "").slice(0, 120);

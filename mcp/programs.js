@@ -6132,7 +6132,16 @@ function kvBlock(kv) {
 // The meter, on its own page since MC-12: what the site spent at Spotify and
 // Cloudflare. It was the bottom two thirds of the Speakers page, and a
 // tester looking for whether preset 12 is saved had to scroll past it.
-export function renderUse({ base, calls = null, kv = null, loaded = true, owed = 0, talk = false }) {
+// THE SONGS PLAYED (plays.js, 2026-12-03): how long the house's own list is,
+// and the list itself as a file for a spreadsheet. On this page until it has
+// a page of its own: it is what the house keeps, beside what it spends.
+function playsBlock(base, plays) {
+  if (!plays) return `<p class="ufact">The list could not be read just now.</p>`;
+  if (!plays.count) return `<p class="ufact">Nothing yet. The first songs arrive within the hour, once music has played.</p>`;
+  return `<p class="ufact"><b>${fmtN(plays.count)}</b> play${plays.count === 1 ? "" : "s"} since <time datetime="${esc(new Date(plays.first).toISOString())}">${esc(new Date(plays.first).toISOString().slice(0, 10))}</time>, the newest <time datetime="${esc(new Date(plays.last).toISOString())}">${esc(new Date(plays.last).toISOString().slice(0, 10))}</time></p>
+    <p class="ufact"><a href="${esc(base)}/plays.csv">Download the list</a> (a .csv file, for a spreadsheet)</p>`;
+}
+export function renderUse({ base, calls = null, kv = null, plays = undefined, loaded = true, owed = 0, talk = false }) {
   return `${head("Use", "What this site spent at Spotify and Cloudflare.", ROOM_CSS + USE_CSS, WALL_FONTS + appMeta(base))}
 <main class="page spk use tabbed">
   <header class="masthead wallhead">
@@ -6151,7 +6160,14 @@ export function renderUse({ base, calls = null, kv = null, loaded = true, owed =
     ${kvBlock(kv)}
     <p class="unote">The free tier allows a thousand writes, a thousand deletes and a thousand
       lists a day, and a hundred thousand reads. Each is counted by what asked for it.</p>
-  </section>
+  </section>${plays === undefined ? "" : `
+  <section class="ucard" aria-labelledby="uplays">
+    <h2 id="uplays">Songs played<span class="usub">the house's own list, kept for good</span></h2>
+    ${playsBlock(base, plays)}
+    <p class="unote">Every song Spotify says the account played for 30 seconds or more, on any
+      speaker or phone, and every Tidal song the home helper hears on a WiiM. The radio is not
+      on it. Kept in this house's own storage, and nowhere else.</p>
+  </section>`}
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips"><a class="chip" href="${esc(base)}/wiim">${icon("back", 16)}Speakers</a></div>
   </footer>

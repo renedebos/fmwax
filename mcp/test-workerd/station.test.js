@@ -716,6 +716,73 @@ describe("the rule check's tables against the real binding", () => {
     expect(got.repeats).toEqual([]);
     expect((await call("played-list", { now: T0 + 31 * day })).songs).toEqual(["Chic — Good Times"]);
   });
+
+  // THE SONGS PLAYED (plays.js, 2026-12-03): the SQL behind the node suite's
+  // pure rules — a play kept once, the DJ taken from the week's write, a
+  // helper's play held by its window, nothing ever pruned, and the file.
+  test("the songs played: each once, the DJ from the week, never pruned, and the list as a file", async () => {
+    const stub = env.STATION.get(env.STATION.idFromName(crypto.randomUUID()));
+    const post = (op, args = {}) => stub.fetch("https://station/", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ op, args }) });
+    const call = async (op, args) => (await post(op, args)).json();
+    const min = 60 * 1000, day = 24 * 60 * min;
+    expect(await call("plays-stats", {})).toEqual({ ok: true, count: 0, first: null, last: null });
+    await call("played-log", { rows: [["spotify:track:a", "Prince — Kiss"]], dj: "soul", btn: 1, catalog: "spotify", playlist: "p1", now: T0 });
+    const rows = [
+      { at: T0 + min, uri: "spotify:track:a", artists: "Prince", title: "Kiss", album: "Parade", len: 226000, catalog: "spotify",
+        context: "spotify:playlist:p1", playlist: "p1", dj: "vibe", btn: 4, via: "history" },
+      { at: T0 + 2 * min, uri: "spotify:track:b", artists: "Chic", title: "=Good, \"Times\"", catalog: "spotify", playlist: "p1", dj: "vibe", btn: 4, via: "history" },
+      { at: T0 + 3 * min, uri: "tidal:track:9", artists: "Sade", title: "Smooth Operator", len: 258000, catalog: "tidal", speaker: "Pro Plus", via: "helper", within: 10 * min },
+      { at: 0, uri: "spotify:track:c" }, { at: T0, uri: "not a song" }];
+    expect(await call("plays-add", { rows })).toEqual({ ok: true, added: 3 });
+    expect(await call("plays-add", { rows })).toEqual({ ok: true, added: 0 });
+    // The helper's play read again, a moment off: the same play; on another speaker, another.
+    expect((await call("plays-add", { rows: [{ ...rows[2], at: T0 + 5 * min }] })).added).toBe(0);
+    expect((await call("plays-add", { rows: [{ ...rows[2], at: T0 + 5 * min, speaker: "Ultra" }] })).added).toBe(1);
+    expect((await call("plays-add", { rows: [{ ...rows[2], at: T0 + 20 * min }] })).added).toBe(1);
+    const list = (await call("plays-list", { limit: 10 })).rows;
+    expect(list.map((r) => [r.uri, r.at])).toEqual([["tidal:track:9", T0 + 20 * min], ["tidal:track:9", T0 + 5 * min],
+      ["tidal:track:9", T0 + 3 * min], ["spotify:track:b", T0 + 2 * min], ["spotify:track:a", T0 + min]]);
+    const kiss = list.at(-1);
+    expect([kiss.dj, kiss.btn, kiss.album, kiss.len, kiss.context]).toEqual(["soul", 4, "Parade", 226000, "spotify:playlist:p1"]);
+    expect([list.at(-2).dj, list.at(-2).btn]).toEqual(["vibe", 4]);
+    expect((await call("plays-list", { limit: 10, before: T0 + 3 * min })).rows.length).toBe(2);
+    // A year of the week's writes later, the list is whole.
+    await call("played-log", { rows: [["spotify:track:z", "Someone — Later"]], playlist: "p9", now: T0 + 400 * day });
+    expect(await call("plays-stats", { now: T0 + 400 * day })).toEqual({ ok: true, count: 5, first: T0 + min, last: T0 + 20 * min });
+    const res = await post("plays-csv", { tz: "UTC" });
+    expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    const lines = (await res.text()).trim().split("\r\n");
+    expect(lines.length).toBe(6);
+    expect(lines[0]).toBe("played,artists,title,album,length,catalog,dj,preset,speaker,playlist,uri");
+    expect(lines[4]).toBe('2023-11-14 22:15,Chic,"\'=Good, ""Times""",,,spotify,vibe,4,,p1,spotify:track:b');
+    expect(lines[5]).toBe("2023-11-14 22:14,Prince,Kiss,Parade,3:46,spotify,soul,4,,p1,spotify:track:a");
+    // A year alone, by the clock asked for: 22:14 UTC on 14 November is the 15th in Tokyo; another year is empty.
+    expect((await (await post("plays-csv", { tz: "Asia/Tokyo", year: 2023 })).text()).trim().split("\r\n")[5].slice(0, 16)).toBe("2023-11-15 07:14");
+    expect((await (await post("plays-csv", { tz: "UTC", year: 2024 })).text()).trim().split("\r\n")).toEqual([lines[0]]);
+  });
+
+  // The file is the whole list, a page at a time: more plays than two pages
+  // hold, plays sharing one moment across a page's edge, each once, in order.
+  test("the songs played: a long list is written whole, page after page", async () => {
+    const stub = env.STATION.get(env.STATION.idFromName(crypto.randomUUID()));
+    const post = (op, args = {}) => stub.fetch("https://station/", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ op, args }) });
+    const N = 4321;
+    for (let i = 0; i < N; i += 100) {
+      const rows = Array.from({ length: Math.min(100, N - i) }, (_, k) => ({ at: T0 + Math.floor((i + k) / 3) * 1000,
+        uri: `spotify:track:n${i + k}`, title: `Song ${i + k}`, catalog: "spotify", via: "history" }));
+      expect((await (await post("plays-add", { rows })).json()).added).toBe(rows.length);
+    }
+    const lines = (await (await post("plays-csv", { tz: "UTC" })).text()).trim().split("\r\n");
+    expect(lines.length).toBe(N + 1);
+    const got = lines.slice(1).map((l) => Number(l.split(",")[2].slice(5)));
+    expect(new Set(got).size).toBe(N);
+    expect(got[0]).toBe(N - 1);
+    expect(got.at(-1)).toBeLessThan(3);
+    const year = (await (await post("plays-csv", { tz: "UTC", year: 2023 })).text()).trim().split("\r\n");
+    expect(year.length).toBe(N + 1);
+  });
 });
 
 // MAPLE CRATE (alexa.js alexaOnce, 2026-11-08): an Alexa request's id is

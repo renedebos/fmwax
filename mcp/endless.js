@@ -18,6 +18,7 @@ import { pageWaits } from "./settings.js";
 import { rollCallSlice } from "./rollcall.js";
 import { tunedSpacing, tuningWords } from "./tuning.js";
 import { logHeard } from "./week.js";
+import { logPlays, playsDue, spotifyPlayRows } from "./plays.js";
 import { leaveOutSame } from "./setcheck.js";
 
 
@@ -1079,15 +1080,27 @@ export async function endlessAssign(env, { dj, button }) {
 // each with the playlist it came from, so the watch reads it: at most once
 // every half hour, and at the end of a session. One Spotify call each time.
 // Null when it cannot be read (the quota, a failure): nothing is cut then.
-export async function recentPlays(env) {
+// EVERY play of the 50, a playlist's or not, with the song's own words: what
+// the list of songs played keeps (plays.js). The watch's own use of it is
+// the plays that came from a playlist (recentPlays).
+export async function recentPlaysAll(env) {
   try {
     if (await throttledUntil(env)) return null;
     const res = await spotify(env, "GET", "/me/player/recently-played", { params: { limit: 50 } });
     return (Array.isArray(res?.items) ? res.items : []).map((it) => ({
       uri: String(it?.track?.uri ?? ""), at: Date.parse(it?.played_at ?? "") || 0,
       pid: String(it?.context?.uri ?? "").match(/^spotify:playlist:([A-Za-z0-9]{22})$/)?.[1] ?? null,
-    })).filter((x) => /^spotify:track:/.test(x.uri) && x.at && x.pid);
+      context: /^spotify:[a-z]+:[A-Za-z0-9]{1,60}$/.test(String(it?.context?.uri ?? "")) ? String(it.context.uri) : null,
+      title: it?.track?.name ? String(it.track.name) : null,
+      artists: (it?.track?.artists ?? []).map((a) => a?.name).filter(Boolean).join(", ") || null,
+      album: it?.track?.album?.name ? String(it.track.album.name) : null,
+      len: Number(it?.track?.duration_ms) || null,
+    })).filter((x) => /^spotify:track:/.test(x.uri) && x.at);
   } catch { return null; }
+}
+export async function recentPlays(env) {
+  const all = await recentPlaysAll(env);
+  return all ? all.filter((x) => x.pid) : null;
 }
 // The furthest place in `tracks` ([uri, ms, label]) that a play from this
 // playlist since `since` reached, or -1.
@@ -1193,9 +1206,14 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
   endlessDay(env, state, now);
   // Spotify's history, read once in this look when it is needed (null: not
   // readable).
-  let plays;
+  // `all` is every play of it, for the list of songs played (plays.js).
+  let plays, all = null;
   const history = async () => {
-    if (plays === undefined) { plays = await recentPlays(env); if (plays) state.histAt = now; }
+    if (plays === undefined) {
+      all = await recentPlaysAll(env);
+      plays = all ? all.filter((x) => x.pid) : null;
+      if (plays) state.histAt = now;
+    }
     return plays;
   };
   // Jobs nobody answered. A top-up is let go by its session's look below;
@@ -1450,6 +1468,13 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
       afterHeard(cfg, state, p, key, tracks.slice(far + 1), now, out, bells, say);
     }
   }
+  // THE SONGS PLAYED (plays.js, 2026-12-03): Spotify keeps only the last 50
+  // plays, so while music plays, a DJ's or anyone's, the history is read at
+  // least once an hour, and once more after it stops; any reading this look
+  // made for its own reasons counts. One Spotify call, at most, a look.
+  if (playsDue(state, playing, now)) await history();
+  if (all) { state.playsAt = now; state.playsOwed = playing; }
+  else if (playing) state.playsOwed = true;
   let saved = false;
   try { saved = await endlessSave(env, state); } catch { saved = false; }
   if (!saved) {
@@ -1462,6 +1487,11 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
   }
   await endlessRing(env, bells, say);
   await logHeard(env, heard);
+  // After the week has the songs just heard, so a play finds its DJ there.
+  if (all?.length) {
+    const lists = Object.fromEntries(endlessPresets(env, cfg, state).filter((p) => p.playlist).map((p) => [p.playlist, { dj: p.dj ?? null, btn: p.button }]));
+    await logPlays(env, spotifyPlayRows(env, all, lists));
+  }
   await endlessRename(env, out.renames, say);
   await endlessTrim(env, cfg, out.trims, say);
   for (const x of pauses) {
