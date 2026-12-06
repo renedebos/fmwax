@@ -13,6 +13,7 @@ import { advance, decideSubmit, prunable, decideClaim, destinationHolder, waitin
   playRow, playHad, playsCsv, playsYearSpan, PLAYS_ADD_MAX } from "../station.js";
 import { APP_CSS } from "../programs.js";
 import { endlessPeekOf } from "../endless.js";
+import { arrivalsOp } from "../arrivals.js";
 
 export function makeKV(initial = {}) {
   const store = new Map(Object.entries(initial));
@@ -410,6 +411,8 @@ export function makeStation() {
   const hits = [];
   const endless = { doc: null, log: [] }; // the endless DJ's watch (MC-22)
   const seen = new Map(), sentBack = new Map();
+  const arrivalsKept = new Map();
+  const arrivalsStore = { get: async (k) => structuredClone(arrivalsKept.get(k)), put: async (k, v) => { arrivalsKept.set(k, structuredClone(v)); } };
   const alexaSeen = new Map(); // maple crate's request ids -> { at, by_call }
   const alexaHeardRows = []; // what maple crate heard, oldest first
   // The house's week (week.js): its rows, as the real object's table holds them.
@@ -567,10 +570,19 @@ export function makeStation() {
       const n = Math.min(ALEXA_HEARD_KEEP, Math.max(1, Number(args.limit) || 3));
       return { ok: true, rows: alexaHeardRows.slice(-n).reverse() };
     }
+    // The arrivals list (arrivals.js): the object's own ops, on a store like its storage.
+    if (op === "arrivals-slice" || op === "arrivals-refresh") {
+      // The real object lets the upkeep run on after its answer; here it is
+      // waited for, so a test sees what it did.
+      const later = [];
+      const got = await arrivalsOp(arrivalsStore, (u, init) => globalThis.fetch(u, init), op, args, now, { after: (work) => later.push(work), pauseMs: 0 });
+      await Promise.all(later);
+      return got;
+    }
     // The rule check's two tables (setcheck.js), as the real object keeps them.
     if (op === "seen-put") {
-      for (const [uri, lead, title, album, ms] of (args.rows ?? []).slice(0, 300)) {
-        if (uri) seen.set(uri, { uri, lead, title, album, ms: Number(ms) || 0 });
+      for (const [uri, lead, title, album, ms, released] of (args.rows ?? []).slice(0, 300)) {
+        if (uri) seen.set(uri, { uri, lead, title, album, ms: Number(ms) || 0, ...(released ? { released } : {}) });
       }
       const played = {};
       if (args.played) {

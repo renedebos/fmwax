@@ -5,6 +5,7 @@
 import { BLOCK_WORDS, waitWords, serviceLink, PICK_FIRM_S } from "./programs.js";
 import { station } from "./station.js";
 import { findNews } from "./readfind.js";
+import { askSet } from "./setwords.js";
 import {
   atWords, endlessNamed, findDj, guestFor, guestHolders, houseClockWords, ownPresetKeys, playingFromWords, speakerPresetFor, unseenWords,
 } from "./house.js";
@@ -382,8 +383,10 @@ export async function lanOnGuest(env, lan, holders) {
   const fold = (t) => String(t ?? "").toLowerCase().replace(/\s*[-(\[].*$/, "").replace(/[^a-z0-9]+/g, "");
   const titles = new Set((rec?.sections ?? []).flatMap((sec) => sec?.tracks ?? []).map((t) => fold(t?.title)).filter((t) => t.length >= 3));
   const hit = reads.find(([, r]) => titles.has(fold(r.track)));
-  const who = findDj(env, holders?.tidal?.on?.dj)?.name ?? null;
-  return hit ? { btn: g.btn, speaker: hit[0], state: hit[1].state, track: String(hit[1].track).slice(0, 120), ...(who ? { name: who } : {}),
+  const whoDj = findDj(env, holders?.tidal?.on?.dj);
+  const who = whoDj?.name ?? null;
+  // The DJ's key too, for the TV's colours (tv.js tvHue, 2026-12-05).
+  return hit ? { btn: g.btn, speaker: hit[0], state: hit[1].state, track: String(hit[1].track).slice(0, 120), ...(who ? { name: who, dj: whoDj.key } : {}),
     ...(hit[1].artists ? { artists: String(hit[1].artists).slice(0, 120) } : {}) } : null;
 }
 // A WiiM STOPPED OR PAUSED ON SPOTIFY, NAMED (the owner, 2026-09-29, 12:01:
@@ -449,8 +452,16 @@ export async function playingWho(env, p, preset, band = null, holders = null) {
       try { cur = await programsKV(env).get(`current:${pl}`); } catch { cur = null; }
       program = await prog(cur);
     }
+    // No page: the set's own title and line, when the DJ named it
+    // (setwords.js, 2026-12-05) — read from the `ask:` of that request only.
+    let set = null;
+    if (!program && pl && /^request /.test(String(on?.ref ?? ""))) {
+      let ask = null;
+      try { ask = await programsKV(env).get(`ask:${pl}`, { type: "json" }); } catch { ask = null; }
+      set = ask && on.ref === `request ${ask.requestId}` ? askSet(ask) : null;
+    }
     return on?.dj || program ? { dj: named(on?.dj) ? on.dj : null, name: named(on?.dj), kind: "request", btn: band.btn,
-      ...(program ? { program } : {}) } : null;
+      ...(program ? { program } : {}), ...(set ? { set } : {}) } : null;
   }
   if (band?.key && named(band.key)) return { dj: band.key, name: named(band.key), kind: "preset", btn: band.btn };
   const shelf = p ? await shelfQueueFor(env, p) : null;

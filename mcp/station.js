@@ -1,5 +1,6 @@
 import { timed } from "./timing.js";
 import { endlessPeekOf } from "./endless.js";
+import { arrivalsOp } from "./arrivals.js";
 
 // The station ledger: who may touch a request, and what is true of it.
 //
@@ -1084,6 +1085,9 @@ const ADDED_COLUMNS = [
   ["quota_hits", "calls_24h", "INTEGER"],
   // The Talk ledger's second shape (MC-15, Codex MC15FIX-3T8): the table
   // shipped to no house before these existed, but the rule holds anyway.
+  // The album's release date as search_tracks showed it (2026-12-05, New
+  // Arrivals): the one rule of that DJ a machine can count (setcheck.js).
+  ["seen_tracks", "released", "TEXT"],
   ["voice_sessions", "session_id", "TEXT"],
   ["voice_sessions", "closed_by", "TEXT"],
   ["voice_sessions", "close_tries", "INTEGER NOT NULL DEFAULT 0"],
@@ -1459,12 +1463,13 @@ export class StationLedger {
     if (op === "seen-put") {
       const rows = Array.isArray(args.rows) ? args.rows.slice(0, 300) : [];
       for (const r of rows) {
-        const [uri, lead, title, album, ms] = Array.isArray(r) ? r : [];
+        const [uri, lead, title, album, ms, released] = Array.isArray(r) ? r : [];
         if (typeof uri !== "string" || !uri) continue;
         this.sql.exec(
-          `INSERT OR REPLACE INTO seen_tracks (uri, lead, title, album, ms, at) VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO seen_tracks (uri, lead, title, album, ms, at, released) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           uri.slice(0, 80), String(lead ?? "").slice(0, 120), String(title ?? "").slice(0, 200),
-          String(album ?? "").slice(0, 200), Number(ms) || 0, now);
+          String(album ?? "").slice(0, 200), Number(ms) || 0, now,
+          /^\d{4}(-\d{2}){0,2}$/.test(String(released ?? "")) ? String(released) : null);
       }
       this.sql.exec("DELETE FROM seen_tracks WHERE at < ?", now - SEEN_KEEP_MS);
       // AND WHICH OF THEM ARE RESTING (2026-12-02): a search's songs the
@@ -1483,9 +1488,9 @@ export class StationLedger {
       const uris = (Array.isArray(args.uris) ? args.uris : []).filter((u) => typeof u === "string").slice(0, 120);
       const tracks = {};
       for (const uri of uris) {
-        const row = this.sql.exec("SELECT lead, title, album, ms FROM seen_tracks WHERE uri = ? AND at >= ?",
+        const row = this.sql.exec("SELECT lead, title, album, ms, released FROM seen_tracks WHERE uri = ? AND at >= ?",
           uri, now - SEEN_KEEP_MS).toArray()[0];
-        if (row) tracks[uri] = { uri, lead: row.lead, title: row.title, album: row.album, ms: row.ms };
+        if (row) tracks[uri] = { uri, lead: row.lead, title: row.title, album: row.album, ms: row.ms, ...(row.released ? { released: row.released } : {}) };
       }
       const key = String(args.key ?? "").slice(0, 120);
       // A chat write's send-back counts for minutes, not the week a request's
@@ -1607,6 +1612,16 @@ export class StationLedger {
         },
       });
       return new Response(stream, { headers: { "content-type": "text/csv; charset=utf-8" } });
+    }
+    // THE ARRIVALS LIST (arrivals.js): Wikipedia's albums of the year, read,
+    // kept and sliced here, where there is the CPU to read 690 KB of wikitext;
+    // a Worker's request has 10 ms. The read is this object's own fetch.
+    if (op === "arrivals-slice" || op === "arrivals-refresh") {
+      try {
+        return Response.json(await arrivalsOp(this.state.storage, (u, init) => fetch(u, init), op, args, now,
+          { after: (work) => { try { this.state.waitUntil(work); } catch { /* it runs on its own fetches */ } } }));
+      }
+      catch (e) { return Response.json({ ok: false, code: "arrivals-failed", detail: String(e?.message ?? e).slice(0, 200) }); }
     }
     if (op === "sent-back") {
       const key = String(args.key ?? "").slice(0, 120);

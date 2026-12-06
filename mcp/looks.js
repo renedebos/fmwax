@@ -15,7 +15,7 @@
 // The rules are the route's own, unchanged: KV and the ledger first, Spotify
 // only when the helper says something changed or a cap ran out (MC-29).
 import { sameSecret } from "./claim.js";
-import { guestAsks, guestHolders, newestOn } from "./house.js";
+import { findDj, guestAsks, guestHolders, newestOn } from "./house.js";
 import { helperGot, helperViewOf, housePlayer, nowAnswer, pauseNoteBeside, roomPlaying } from "./now.js";
 import { parseRoomDevices, parseSpeakers, readReadings, speakerSlug } from "./room.js";
 import { PLAYER_DEADLINE_MS, throttledUntil, withBudget } from "./services.js";
@@ -67,7 +67,7 @@ export async function answerLook(request, env, url, m) {
     if (!name) return say(400, { error: "That is not one of this house's rooms." });
     const wiim = (answer.speakers ?? []).some((sp) => sp.name === name);
     return say(200, tvAnswer(answer, { name, slug: speakerSlug(name), wiim, other: !wiim },
-      { readAt, readSig: tvReadSig(recs), canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null }));
+      { readAt, readSig: tvReadSig(recs), canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hueOf: (k) => findDj(env, k)?.colour ?? null }));
   }
   return say(200, { ...extra, ...answer });
 }

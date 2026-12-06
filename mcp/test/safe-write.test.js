@@ -990,6 +990,36 @@ test("a fulfilment lands: claim, write, re-ask, commit — and no playback", asy
   } finally { f.restore(); }
 });
 
+// A SET'S OWN NAME (setwords.js; the owner, 2026-12-05: "there is no way for
+// user to see what the program is about?"): kept with the words, cleaned.
+test("a fulfilment keeps the set's title and its line beside the words, as one clean line each", async () => {
+  const e = fulfilEnv();
+  const id = seedRequest(e);
+  const f = installFetch({ contents: [track("old1")] });
+  try {
+    const out = await callTool(e, "fulfill_request",
+      { request_id: id, uris: uris("n1", "n2"), title: "  Rain on the\nWindow  ",
+        about: `Bossa nova for a wet morning. ${"And more. ".repeat(40)}` },
+      { remaining: 40 });
+    assert.equal(out.status, "ready");
+    const ask = await e.PROGRAMS.get(`ask:${HP}`, { type: "json" });
+    assert.equal(ask.requestId, id);
+    assert.match(ask.text, /slow Sunday breakfast/, "the person's words stay");
+    assert.equal(ask.title, "Rain on the Window");
+    assert.ok(ask.about.startsWith("Bossa nova for a wet morning."));
+    assert.ok(ask.about.length <= 160 && ask.about.endsWith("…"), "cut at a word, with an ellipsis");
+  } finally { f.restore(); }
+  // Without them, the record is as it was: no empty fields.
+  const e2 = fulfilEnv();
+  const id2 = seedRequest(e2);
+  const f2 = installFetch({ contents: [track("old1")] });
+  try {
+    await callTool(e2, "fulfill_request", { request_id: id2, uris: uris("n1"), title: "   " }, { remaining: 40 });
+    const ask = await e2.PROGRAMS.get(`ask:${HP}`, { type: "json" });
+    assert.ok(!("title" in ask) && !("about" in ask));
+  } finally { f2.restore(); }
+});
+
 test("a fulfilment with URIs from another catalog is refused before the ledger is touched", async () => {
   const e = fulfilEnv();
   const id = seedRequest(e);

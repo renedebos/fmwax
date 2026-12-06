@@ -6,6 +6,7 @@ import { TEMPLATE_VERSION, makeSlug, clock, waitWords } from "./programs.js";
 import { DJ_ASKS, HOUSE_RULES } from "./djs.js";
 import { tunedSpacing, tuningWords } from "./tuning.js";
 import { rollCallSlice, rollCallsOf } from "./rollcall.js";
+import { arrivalsFor } from "./arrivals.js";
 import { talkMinutes, houseDay, houseTz } from "./voice.js";
 import { catalogOfUri } from "./catalog.js";
 import { playlistIdFrom } from "./spotify.js";
@@ -52,6 +53,7 @@ import {
 } from "./toollist.js";
 import { activateProgram, askLine, refireWaiting, reviseProgram, settleRecord } from "./writes.js";
 import { ASK_START_CALLS, asksToStart, startAsked } from "./asks.js";
+import { setWords } from "./setwords.js";
 import { fromRecord, sendBackWords, setBreaks } from "./setcheck.js";
 import { logWeek, repeatsField, weekBreak, weekField, restMarks, REST_NOTE } from "./week.js";
 import { LASTFM_NOTE, lastfmFor } from "./lastfm.js";
@@ -216,6 +218,13 @@ export async function callTool(env, name, args, budget) {
         // The wrong ask, and whose it is instead — the registry's clearest
         // routing hint, and it was only ever printed on the page.
         ...(DJ_ASKS[key]?.not_for ? { not_for: DJ_ASKS[key].not_for } : {}),
+        // New Arrivals' slice of the albums that came out (arrivals.js): with
+        // the ask's words, or a spread when there are none.
+        ...(await (async () => {
+          const ask = String(args.ask ?? "").trim();
+          const arrivals = await arrivalsFor(env, key, { words: ask.slice(0, 500), seed: ask || `get_dj:${new Date().toISOString().slice(0, 13)}` });
+          return arrivals ? { arrivals } : {};
+        })()),
         // A roll call (2026-10-12): with the listener's words as `ask`, the
         // acts from it that fit; without, only that there is one, because an
         // endless job or a request already carries its own slice. Genre's
@@ -409,6 +418,10 @@ export async function callTool(env, name, args, budget) {
             const who = findDj(env, r.dj);
             const roll = who && rollCallSlice(who.key, { words: rec?.mood ?? "", seed: r.id, brief: who.brief });
             return roll ? { roll_call: roll } : {};
+          })() : {}),
+          ...((r.state === "pending" || r.state === "claimed") ? await (async () => {
+            const arrivals = await arrivalsFor(env, findDj(env, r.dj)?.key, { words: rec?.mood ?? "", seed: r.id });
+            return arrivals ? { arrivals } : {};
           })() : {}),
           // An ask about an artist the house has looked up carries their
           // folder; one it has not may need looking up first (2026-10-18).
@@ -1378,6 +1391,10 @@ export async function callTool(env, name, args, budget) {
       // 4. RE-write the ask — the safe write cleared it mid-flight, and this
       // is the line that makes the listener's words the recorded reason.
       const askText = askLine(record, requestId);
+      // The set's own name and a line about it, kept with the words they
+      // answer (setwords.js, 2026-12-05): a set nobody keeps has no page, and
+      // "surprise me" says nothing about what the DJ chose.
+      const itsName = setWords(args);
       // Retried once, then carried as a warning — the same treatment the
       // current: pointer gets in replacePlaylistSafely, and for the same
       // reason: the set on the button is verified correct, and alarming the
@@ -1387,7 +1404,7 @@ export async function callTool(env, name, args, budget) {
       for (let attempt = 0; attempt < 2 && !askPointed; attempt++) {
         try {
           await programsKV(env).put(`ask:${pid}`, JSON.stringify({
-            requestId, text: askText, at: new Date().toISOString() }));
+            requestId, text: askText, ...itsName, at: new Date().toISOString() }));
           askPointed = true;
         } catch { /* retried once, then reported */ }
       }
@@ -2060,7 +2077,7 @@ export async function callTool(env, name, args, budget) {
       const look = async (query) => {
         const got = await cat.search(query, limit);
         for (const t of got) {
-          if (t?.uri) seen.push([t.uri, t.artists?.[0]?.name ?? "", t.name ?? "", t.album?.name ?? "", Number(t.duration_ms) || 0]);
+          if (t?.uri) seen.push([t.uri, t.artists?.[0]?.name ?? "", t.name ?? "", t.album?.name ?? "", Number(t.duration_ms) || 0, t.album?.release_date ?? ""]);
         }
         return got.map(describeTrack);
       };

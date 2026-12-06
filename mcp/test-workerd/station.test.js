@@ -1,5 +1,5 @@
 import { describe, test, expect } from "vitest";
-import { env, runDurableObjectAlarm } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 
 // The node suite (mcp/test/station.test.js) owns the transition matrix; this
 // suite exists to prove the parts a pure function cannot: the real binding
@@ -673,6 +673,44 @@ describe("the rule check's tables against the real binding", () => {
     got = await call("seen-get", { uris: ["spotify:track:a"], key: "job:1", now: T0 + 3 * day });
     expect(got.tracks).toEqual({});
     expect(got.sent_back).toBe(true);
+  });
+
+  // New Arrivals' check (setcheck.js, 2026-12-05): the album's date rides
+  // with what search showed, in a column added to a table that was there.
+  test("seen-put keeps an album's release date, and a row without one has none", async () => {
+    const call = ledger();
+    await call("seen-put", { rows: [["spotify:track:n", "Blondshell", "Stone Fruit", "Violins", 215000, "2026-09-25"], ["spotify:track:o", "Chic", "Good Times", "Risqué", 1]], now: T0 });
+    const got = await call("seen-get", { uris: ["spotify:track:n", "spotify:track:o"], key: "job:2", now: T0 + 1 });
+    expect(got.tracks["spotify:track:n"].released).toBe("2026-09-25");
+    expect(got.tracks["spotify:track:o"].released).toBeUndefined();
+  });
+
+  // THE ARRIVALS LIST (arrivals.js, 2026-12-05): a year's rows are one value
+  // in the object's storage, about 250 KB, the acts' styles another, and the
+  // slice is cut here. No year is missing or stale and no act is without its
+  // styles in this test, so nothing is read from Wikipedia, by the slice or
+  // by the upkeep it sets going behind its answer.
+  test("the arrivals list is kept in the object's storage and sliced there", async () => {
+    const stub = env.STATION.get(env.STATION.idFromName(crypto.randomUUID()));
+    const NOW = Date.parse("2026-12-06T05:00:00Z");
+    const rows = Array.from({ length: 2200 }, (_, i) => [`2026-${String(1 + (i % 11)).padStart(2, "0")}-10`, `Act ${i}`,
+      `An Album With a Title of Some Length ${i}`, i % 6 ? "" : "Jazz", "A Label, Another Label", `Act ${i} (band)`]);
+    const g = Object.fromEntries(rows.filter((r) => !r[3]).map((r, i) => [r[5], i % 5 ? "indie rock, dream pop" : "delta blues, country blues"]));
+    await runInDurableObject(stub, async (_, state) => {
+      await state.storage.put("arrivals:styles", { g, miss: {} });
+      await state.storage.put("arrivals:2026", { at: NOW, rows });
+      await state.storage.put("arrivals:2025", { at: NOW, rows: [["2025-12-20", "Z", "Old", "", ""]] });
+    });
+    const call = async (op, args) => (await stub.fetch("https://station/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, args }) })).json();
+    const got = await call("arrivals-slice", { now: NOW, seed: "job-1", words: "only jazz", recent: "season", avoid: ["Act 0 — A Song"] });
+    expect(got.ok).toBe(true);
+    expect(got.slice.albums.length).toBe(36);
+    expect(got.slice.albums.filter((l) => l.endsWith("· Jazz")).length).toBe(30);
+    expect(got.slice.note).toMatch(/in the last three months, read today/);
+    // An album with no genre written takes its act's styles, kept beside the list.
+    const blues = await call("arrivals-slice", { now: NOW, seed: "job-2", words: "some blues" });
+    expect(blues.slice.albums.filter((l) => l.endsWith("· delta blues, country blues")).length).toBe(30);
+    expect(await call("arrivals-refresh", { now: NOW + 1000 })).toEqual({ ok: true, did: null });
   });
 
   test("a chat write's send-back lapses after its window, is used up by the write, and counts for the day", async () => {

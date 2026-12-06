@@ -145,6 +145,27 @@ test("a request set kept as a page is found through the preset's pointer", async
   assert.equal((await playingWho(e, null, null, band, holders("talk"))).program, undefined);
 });
 
+// A set with no page (setwords.js, 2026-12-05): its own title and line, from
+// the `ask:` of the request on the holder, and only that request's.
+test("a request set with no page brings its own title and line, when its DJ named it", async () => {
+  const { playingWho } = await import("../now.js");
+  const e = makeEnv();
+  const band = { guest: true, catalog: "spotify", btn: 1 };
+  const holders = (ref) => ({ spotify: { guest: { playlist: "REQ" }, on: { dj: "the-librarian", ref } } });
+  assert.equal((await playingWho(e, null, null, band, holders("request r7"))).set, undefined, "nothing named: nothing said");
+  await e.PROGRAMS.put("ask:REQ", JSON.stringify({ requestId: "r7", text: "surprise me", title: "The Lost Art of the B-Side",
+    about: "Songs that hid on the flip." }));
+  assert.deepEqual((await playingWho(e, null, null, band, holders("request r7"))).set,
+    { title: "The Lost Art of the B-Side", about: "Songs that hid on the flip." });
+  assert.equal((await playingWho(e, null, null, band, holders("request r8"))).set, undefined, "another request's words");
+  // A page kept from it wins: the page is what the set is.
+  await e.PROGRAMS.put("program:cramps-1q5j4r", JSON.stringify(RECORD));
+  await e.PROGRAMS.put("current:REQ", "cramps-1q5j4r");
+  const kept = await playingWho(e, null, null, band, holders("request r7"));
+  assert.equal(kept.program.slug, "cramps-1q5j4r");
+  assert.equal(kept.set, undefined);
+});
+
 // A house with no curator (the first two levels, a forum user on ChatGPT):
 // the link follows the app that fetched the house's tools at its door.
 test("with no curator, the link asks the app that talks to the house", async () => {

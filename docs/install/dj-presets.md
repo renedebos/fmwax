@@ -8,7 +8,7 @@ A DJ on a preset button of their own. Add one once the steps in [Start here](../
 - **New songs when you ask.** Ask that DJ for a set in Claude or ChatGPT, for example *"Hank, an hour for tonight"*. It lands on their own preset, in place of the songs there. Your Requests preset stays as it was.
 - **It plays its songs and stops.** Nothing adds songs by itself at this level. That is [Endless DJs](endless.md), Level 3.
 
-Seven DJs can have a preset of their own: Dr. Funkenstein, Hank, Vibe, Americana, Soul, Pub Rock and Sessions. Deep Dive and Genre need telling what to play each time, and the Librarian and Gatefold write programs: ask those four for a set and it goes on Requests.
+Seven DJs can have a preset of their own: Dr. Funkenstein, Hank, Vibe, Americana, Soul, Pub Rock and Sessions. Deep Dive and Genre need telling what to play each time, the Librarian and Gatefold write programs, and New Arrivals has no fixed hour to come with, since what is new keeps changing: ask those five for a set and it goes on Requests.
 
 ## Set it up
 

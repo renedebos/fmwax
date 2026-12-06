@@ -10,7 +10,7 @@
 // key on the setup page's Talk step, which tests it before keeping it.
 export const LEVELS = [
   { key: "core", n: 1, name: "Ask a DJ", title: "Level 1 · Ask a DJ",
-    gets: "Ask any of the eleven DJs for a set, in Claude or ChatGPT. It plays on your WiiM and stays on one preset button, Requests. Your house's own app on your phone.",
+    gets: "Ask any of the twelve DJs for a set, in Claude or ChatGPT. It plays on your WiiM and stays on one preset button, Requests. Your house's own app on your phone.",
     short: "Ask for a set in Claude or ChatGPT. It plays on your WiiM and stays on one preset.",
     needs: "Spotify Premium. Free Cloudflare and GitHub accounts. Claude or ChatGPT (a free ChatGPT account worked in our test).",
     needsShort: "About an hour", time: "about an hour",

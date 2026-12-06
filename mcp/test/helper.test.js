@@ -589,7 +589,7 @@ test("/playing names the Tidal request's band when the helper hears one of its s
     const ask = async () => JSON.parse(await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/playing?fresh=1`), e)).text());
     await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "Tidal", track: "The Train And The River - Remastered", artists: "Jimmy Giuffre 3" }] });
     const o = await ask();
-    assert.deepEqual(o.lanBand, { btn: 2, speaker: "Pro Plus", state: "play", track: "The Train And The River - Remastered", name: "Dr. Funkenstein", artists: "Jimmy Giuffre 3" });
+    assert.deepEqual(o.lanBand, { btn: 2, speaker: "Pro Plus", state: "play", track: "The Train And The River - Remastered", name: "Dr. Funkenstein", dj: "dr-funkenstein", artists: "Jimmy Giuffre 3" });
     await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "Tidal", track: "Something Else" }] });
     assert.equal((await ask()).lanBand, undefined, "a song not in the set claims nothing");
     const loaded = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();

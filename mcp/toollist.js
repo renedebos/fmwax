@@ -399,6 +399,12 @@ export const TOOLS = [
       "the page waits: call this as soon as the set is chosen, then research " +
       "and write the page for keep_request_set. The listener is waiting for " +
       "the music, not for the article.\n\n" +
+      // A SET'S OWN NAME (setwords.js; the owner, 2026-12-05: "there is no
+      // way for user to see what the program is about?").
+      "NAME THE SET. Send a `title` and a sentence `about` it, in the DJ's " +
+      "voice: a set nobody keeps has no page, and these are what the TV and " +
+      "the phone show for it. They matter most when the DJ chose the subject " +
+      "(\"surprise me\"), where the listener's words say nothing about it.\n\n" +
       // EVERY DJ LOOKS THE ARTIST UP (2026-10-18).
       "AN ASK ABOUT AN ARTIST. A request with `artist_folders` comes with what " +
       "the house already looked up about them: choose from those records and " +
@@ -441,6 +447,20 @@ export const TOOLS = [
             "Total runtime of the set in milliseconds, summed from the " +
             "durations search_tracks returned. Shown to the listener; omit " +
             "if unsure rather than guessing.",
+        },
+        title: {
+          type: "string",
+          description:
+            "The set's name, as the DJ would print it on the preset: a few " +
+            "words, at most 80 characters, no quotes. E.g. \"Rain on the " +
+            "Window: Bossa After Dark\".",
+        },
+        about: {
+          type: "string",
+          description:
+            "What the set is, in one plain sentence: the subject or thread " +
+            "the DJ chose, not a list of the songs. Under 120 characters " +
+            "reads whole on the TV; at most 160.",
         },
         discography: DISCOGRAPHY,
       },
@@ -595,6 +615,8 @@ export const TOOLS = [
       "ONE ARTIST, ENDLESS is Deep Dive with the artist in `words`: \"Michael Jackson, endless\". A GENRE " +
       "no DJ owns is Genre with the genre in `words`: \"80s new wave, endless\". LIVE VERSIONS, a band in " +
       "a small room (sessions, unplugged, Tiny Desk) are Sessions, with a series or years in `words` if said. " +
+      "WHAT IS NEW (\"new music\", \"what came out lately\", \"this year's records\") is New Arrivals, with a style " +
+      "or how new in `words` if said (\"only jazz\", \"this month\"). " +
       // The owner, 2026-11-19: "the Ubiquity label" went to Soul.
       "A SOUL OR FUNK LABEL OF THE 1990s ON (Daptone, Colemine, Ubiquity, Big Crown, Now-Again, Timmion) is Hank's, " +
       "never Soul's: Soul is 1959 to 1979 only (Stax, Motown, Hi, Chess). " +
@@ -2631,7 +2653,7 @@ export const VOICE_BRIEFS = {
     "plays their own preset; anyone else becomes the guest DJ on 3 and starts at once from their newest program, " +
     "or makes an opening in about four minutes. Deep Dive takes the artist in `words` (one artist, endless), " +
     "Genre the genre (a genre no DJ owns). Optional `words` for any other guest: Vibe a mood, Soul the South, " +
-    "the North or a label, Sessions a series. " +
+    "the North or a label, Sessions a series, New Arrivals a style or how new. " +
     "Say the one line in `said`.",
   search_archive: `The house's own live tapes: ${ARCHIVE.who}, ${ARCHIVE.years}, on no music service. ` +
     "Filter by `song`, `artist`, `venue`, `year` ('1999' or '1999-2001'), " +

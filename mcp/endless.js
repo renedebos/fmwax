@@ -16,6 +16,7 @@ import {
 import { emitRequestEvent } from "./writes.js";
 import { pageWaits } from "./settings.js";
 import { rollCallSlice } from "./rollcall.js";
+import { ARRIVALS_DJ, arrivalsFor, arrivalsWatch } from "./arrivals.js";
 import { tunedSpacing, tuningWords } from "./tuning.js";
 import { logHeard } from "./week.js";
 import { logPlays, playsDue, spotifyPlayRows } from "./plays.js";
@@ -635,6 +636,8 @@ export async function endlessJobs(env, { folders = researchFolders(env), heard =
     // words, or for a top-up or a fresh set a spread of acts not played lately.
     const who = findDj(env, j.dj);
     const roll = rollCallSlice(who?.key ?? j.dj, { words: j.words ?? "", recent: avoid, seed: j.id, brief: who?.brief });
+    // New Arrivals' slice of the albums that came out (arrivals.js).
+    const arrivals = await arrivalsFor(env, who?.key ?? j.dj, { words: j.words ?? "", avoid, seed: j.id, now });
     const batches = kind === "topup" ? tunedSpacing(env, who)?.batchActs : null;
     const lastActs = batches ? lastBatchActs(state.sessions?.[String(j.btn)], batches) : [];
     // The guest DJ's words, looked up once, then read back (2026-10-18):
@@ -661,6 +664,7 @@ export async function endlessJobs(env, { folders = researchFolders(env), heard =
       ...(j.words ? { steer: j.words } : {}), ...(j.when ? { when: j.when } : {}), ...(last ? { ends_with: last } : {}),
       ...(lastActs.length ? { acts_last_batches: lastActs } : {}),
       how: endlessHow({ ...j, kind }, who?.name), avoid, ...(roll ? { roll_call: roll } : {}),
+      ...(arrivals ? { arrivals } : {}),
       // The DJ's tuning as it stands when the job is read (MC-32), the same
       // words get_dj gives, so the job and the brief cannot disagree.
       ...(() => { const t = tuningWords(env, who?.key ?? j.dj); return t ? { tuning: t } : {}; })(),
@@ -1510,6 +1514,20 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
     } catch (e) {
       say(x.btn, "stop-failed", String(e?.message ?? e).slice(0, 200));
     }
+  }
+  // THE ARRIVALS LIST (arrivals.js, the owner, 2026-12-05): read again only
+  // while New Arrivals plays, when the house's copy is over a week old, one
+  // year a look. After everything the music needs, and never in its way.
+  const arriving = endlessPresets(env, cfg, state).find((p) => p.dj === ARRIVALS_DJ && state.sessions?.[String(p.button)]);
+  if (arriving) {
+    try {
+      const got = await arrivalsWatch(env, now);
+      if (got?.styles !== undefined) {
+        say(arriving.button, got.failed ? "arrivals-failed" : "arrivals", `the styles of ${got.styles} acts read from their pages (${got.found} named)` +
+          `${got.left ? `, ${got.left} to go` : ""}${got.failed ? "; Wikipedia stopped answering, tried again in an hour" : ""}`);
+      } else if (got?.ok) say(arriving.button, "arrivals", `the list of ${got.year}'s albums read again: ${got.albums} albums`);
+      else if (got) say(arriving.button, "arrivals-failed", `the list of ${got.year}'s albums could not be read again (${got.why}); the copy kept stands`);
+    } catch { /* the next look tries again */ }
   }
   await endlessLog(env, events);
   return { outcome: playing ? "playing" : "quiet", events: events.length };

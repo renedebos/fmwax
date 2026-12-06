@@ -1894,8 +1894,10 @@ html.sheetlock,html.sheetlock body{overflow:hidden}
 .nbpanel .nbmain{width:60px;height:60px;background:var(--q-deep);color:var(--q-on-deep)}
 .nbpanel .nbmain .nbplay{display:none}
 .nbpanel .nbmain.again .nbplay{display:block}.nbpanel .nbmain.again .nbpause{display:none}
-.nbpanel .nbdj{display:flex;align-items:center;gap:8px;padding:13px 18px;border-bottom:1px solid var(--rule-soft);color:var(--ink);text-decoration:none}
-.nbpanel .nbdj[hidden],.nbpanel .nbsteer[hidden],.nbpanel .nbwhy[hidden],.nbpanel .nbnote[hidden],.nbpanel .nbrow[hidden],.nbpanel .nbout[hidden],.nbpanel .nbs2[hidden]{display:none}
+.nbpanel .nbdj{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:13px 18px;border-bottom:1px solid var(--rule-soft);color:var(--ink);text-decoration:none}
+/* What a set with no page is about, in its DJ's words, under the row (2026-12-05). */
+.nbpanel .nbset{flex:1 0 100%;margin-top:-3px;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2)}
+.nbpanel .nbset[hidden],.nbpanel .nbdj[hidden],.nbpanel .nbsteer[hidden],.nbpanel .nbwhy[hidden],.nbpanel .nbnote[hidden],.nbpanel .nbrow[hidden],.nbpanel .nbout[hidden],.nbpanel .nbs2[hidden]{display:none}
 /* THE BIG SLEEVE (the owner, 2026-10-13, design A of docs/design/now-sleeve):
    while Spotify plays on the speaker, the sleeve across the top as WiiM Home
    draws it, the song in two lines under it, a progress line and bigger
@@ -2639,6 +2641,7 @@ li.bandreq a:hover{color:var(--ink)}
 .djpage .online .cardtag{font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-weight:600;
   color:var(--ink-3);letter-spacing:0;text-transform:none;font-size:var(--fs-14)}
 .djpage .holds .askline{font-size:var(--fs-16);line-height:1.45;margin:0;color:var(--ink-2)}
+.djpage .holds .setline b{font-weight:700;color:var(--ink)}
 .djpage .asktag.inline{display:inline;margin-left:.3rem}
 /* The chip row keeps its shape when the tracklist opens: the Programme chip
    floats, the Tracklist chip's fold is a block whose summary sits beside the
@@ -3802,8 +3805,8 @@ export function renderRoom({ base, notesHref, defaultDevice, devices = null, pla
         : `each play one DJ, endless, on their own
         preset. Their rows say what a press would play: the songs kept from last time, a fresh set, or, while one plays,
         how long it goes on. A tuned DJ says so.`}</p>` : ""}
-      <p><b>The round button</b> plays it on the speaker picked on the bar. A Tidal row plays through the home helper
-        on the Chromebook; with the helper off, press its number on the remote.</p>
+      <p><b>The round button</b> plays it on the speaker picked on the bar.${upper.some((t) => t.catalog === "tidal") ? ` A Tidal row plays through the home helper
+        on the Chromebook; with the helper off, press its number on the remote.` : ""}</p>
       <p><b>Playing from the Shelf</b>: a program played from the Shelf goes on no preset. While it plays, a row
         under the presets says whose it is and where; tap it for the program.</p>
       <p>All twelve presets are on the <b>Speakers</b> tab, and every DJ on the <b>DJs</b> tab.</p>
@@ -3817,7 +3820,7 @@ export function renderRoom({ base, notesHref, defaultDevice, devices = null, pla
       remote, but it does not press the remote for you.${upper.some((t) => t.catalog === "tidal") ? ` A <b>Tidal</b> row has no Play,
       because nothing here can start Tidal: press its number on the remote, or open it in the Tidal app.` : ""}</p>
       <p><b>The highlighted row</b> is what Spotify says is playing. If the
-      speaker is playing something else — ${hasArchive ? "the family archive, " : ""}a Tidal preset, the
+      speaker is playing something else — ${hasArchive ? "the family archive, " : ""}${upper.some((t) => t.catalog === "tidal") ? "a Tidal preset, " : ""}the
       radio, or whatever is plugged in — this page cannot see it, so no row
       lights up.</p>
       <p><b>Tap a row</b> to open that DJ's page — what is on the preset, the
@@ -3973,7 +3976,7 @@ const nbSheet = (base) => `<div class="nbsheet" id="nbsheet" hidden><div class="
   `<a class="nbout nblist" href="#" rel="noopener noreferrer" aria-label="Open the playlist in Spotify" hidden>${NB_SPOTIFY}</a>` +
   `<a class="nbout nbtidal" href="#" rel="noopener noreferrer" aria-label="Open the playlist in Tidal" hidden>${NB_TIDAL}</a></span></div>` +
   `<div class="nbpick" id="nbpick" hidden><p class="nblbl">Play on</p><div class="nbchips" role="group" aria-label="Speaker"></div></div>` +
-  `<a class="nbdj" href="#" hidden><span class="nbwho"></span><span class="nbfrom"></span><span class="nbgo" aria-hidden="true">${icon("chevron", 18)}</span></a>` +
+  `<a class="nbdj" href="#" hidden><span class="nbwho"></span><span class="nbfrom"></span><span class="nbgo" aria-hidden="true">${icon("chevron", 18)}</span><span class="nbset" hidden></span></a>` +
   `<div class="nbsteer" hidden><button type="button" data-steer="more">More like this</button><button type="button" data-steer="change">Change it up</button>` +
   // TUNE (MC-32 2b): the DJ's dials, opened in this panel from here.
   `<button type="button" class="nbtune" data-tune>${TV_SLIDERS}Tune</button>` +
@@ -4615,10 +4618,13 @@ ${SHEET_JS}(function () {
     dj.hidden = !who; s2.hidden = !!who;
     if (who) {
       var kind = who.kind, from = who.program ? "“" + who.program.title + "”"
+        : who.set && who.set.title ? "“" + who.set.title + "”"
         : kind === "guest" ? "guest DJ on " + who.btn : kind === "house" ? "house DJ on " + who.btn
         : kind === "request" ? "request on " + who.btn : kind === "preset" ? "preset " + who.btn : "";
       dj.querySelector(".nbwho").textContent = who.name || "Program";
       dj.querySelector(".nbfrom").textContent = from ? "· " + from : "";
+      var nset = !who.program && who.set && who.set.about ? String(who.set.about) : "", nsl = dj.querySelector(".nbset");
+      nsl.textContent = nset; nsl.hidden = !nset;
       dj.setAttribute("href", who.program ? base + "/programs/" + encodeURIComponent(who.program.slug) + (who.dj ? "?from=" + encodeURIComponent(who.dj) : "")
         : who.dj ? base + "/" + encodeURIComponent(who.dj) : base);
       if (!who.dj && !who.program) dj.hidden = true;
@@ -6141,7 +6147,10 @@ function playsBlock(base, plays) {
   return `<p class="ufact"><b>${fmtN(plays.count)}</b> play${plays.count === 1 ? "" : "s"} since <time datetime="${esc(new Date(plays.first).toISOString())}">${esc(new Date(plays.first).toISOString().slice(0, 10))}</time>, the newest <time datetime="${esc(new Date(plays.last).toISOString())}">${esc(new Date(plays.last).toISOString().slice(0, 10))}</time></p>
     <p class="ufact"><a href="${esc(base)}/plays.csv">Download the list</a> (a .csv file, for a spreadsheet)</p>`;
 }
-export function renderUse({ base, calls = null, kv = null, plays = undefined, loaded = true, owed = 0, talk = false }) {
+// `tidal`: the house has a preset on Tidal (house.js unseenWords), so its
+// words name Tidal; a house with Spotify alone never reads of it (the
+// owner, 2026-12-05: "tidy up the lines you mentioned").
+export function renderUse({ base, calls = null, kv = null, plays = undefined, loaded = true, owed = 0, talk = false, tidal = false }) {
   return `${head("Use", "What this site spent at Spotify and Cloudflare.", ROOM_CSS + USE_CSS, WALL_FONTS + appMeta(base))}
 <main class="page spk use tabbed">
   <header class="masthead wallhead">
@@ -6165,7 +6174,7 @@ export function renderUse({ base, calls = null, kv = null, plays = undefined, lo
     <h2 id="uplays">Songs played<span class="usub">the house's own list, kept for good</span></h2>
     ${playsBlock(base, plays)}
     <p class="unote">Every song Spotify says the account played for 30 seconds or more, on any
-      speaker or phone, and every Tidal song the home helper hears on a WiiM. The radio is not
+      speaker or phone${tidal ? ", and every Tidal song the home helper hears on a WiiM" : ""}. The radio is not
       on it. Kept in this house's own storage, and nowhere else.</p>
   </section>`}
   <footer class="roomfoot" id="roomfoot">
@@ -8309,7 +8318,7 @@ document.querySelectorAll("button[data-copy]").forEach(function (b) {
 });
 </script>`;
 export function renderReadings({ base, origin, speakers = [], readings = {}, guests = {}, control = {},
-  loaded = true, owed = 0, talk = false }) {
+  loaded = true, owed = 0, talk = false, tidal = false }) {
   const read = speakers.filter((sp) => readings[sp.slug]?.presets);
   const shown = (p) => `<b>${esc(p.name)}</b><span class="rsrc">${
     esc([p.source, savedWords(p.saved)].filter(Boolean).join(" · "))}</span>`;
@@ -8356,7 +8365,7 @@ export function renderReadings({ base, origin, speakers = [], readings = {}, gue
     <h1>What the speakers hold</h1>
   </header>
   <p class="note">Each speaker's own list of presets, as the <b>Read WiiM Presets</b> shortcut on a phone at
-    home last read it. A name is what a preset was saved as: for Spotify and Tidal the speaker keeps no
+    home last read it. A name is what a preset was saved as: for Spotify${tidal ? " and Tidal" : ""} the speaker keeps no
     playlist, so this cannot say what one plays now.</p>
   <p class="asof">${speakers.length ? asof : "This house names no speakers, so there is nothing to read."}</p>${rows.length ? `
   <ol class="rlist">${rows.join("")}
@@ -8500,13 +8509,16 @@ const SPK_NOW_CSS = `
 .spknow .kname.none{font-style:italic;font-weight:400;color:var(--ink-3)}
 .spknow .ksrc{font-size:var(--fs-12);color:var(--ink-3)}
 /* A Requests or guest DJ key's small line (2026-11-18): one line, "…" at
-   rest. Too long for the key, it slides along and back once when the page
-   opens, and keeps sliding on the key that is playing. Still for anyone who
-   asked for less motion. */
+   rest. Too long for the key (.run, measured), it slides along and back on
+   the key that is playing, and on a key under the pointer or the keyboard;
+   every other key keeps its "…" (the owner, 2026-12-05: "too busy when there
+   are long titles that scroll for multiple presets"; they all slid once as
+   the page opened). Still for anyone who asked for less motion. */
 .spknow .ksub{display:block;align-self:stretch;min-width:0;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.spknow .ksub.run{text-overflow:clip}
-.spknow .ksub.run>span{display:inline-block;animation:kslide var(--dur,6s) ease-in-out 2 alternate}
-.spknow .key.lit .ksub.run>span{animation-iteration-count:infinite}
+.spknow .key.lit .ksub.run,.spknow .key:focus-visible .ksub.run{text-overflow:clip}
+.spknow .key.lit .ksub.run>span,.spknow .key:focus-visible .ksub.run>span{display:inline-block;animation:kslide var(--dur,6s) ease-in-out infinite alternate}
+@media (hover:hover){.spknow .key:hover .ksub.run{text-overflow:clip}
+  .spknow .key:hover .ksub.run>span{display:inline-block;animation:kslide var(--dur,6s) ease-in-out infinite alternate}}
 @keyframes kslide{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--shift,0))}}
 @media (prefers-reduced-motion:reduce){.spknow .ksub.run>span{animation:none}}
 .spknow .holds.own .khead{margin:0 0 .6rem}
@@ -9006,8 +9018,9 @@ const SPEAKERS_LIVE = `<script>
     if (!now || (cur && cur.getAttribute("data-slug") === now)) return;
     pick(now, false);
   });
-  /* A KEY'S SMALL LINE TOO LONG FOR IT (2026-11-18) slides along and back
-     once, then rests with its "…"; the playing key's keeps sliding (CSS). */
+  /* A KEY'S SMALL LINE TOO LONG FOR IT (2026-11-18) is measured here and
+     marked .run; CSS slides it only on the playing key and on a key under
+     the pointer or the keyboard (2026-12-05). Every other rests with its "…". */
   function kslide(el) {
     if (!el || el.offsetParent === null) return;
     el.classList.remove("run");
@@ -9019,10 +9032,6 @@ const SPEAKERS_LIVE = `<script>
     }
   }
   function kslides() { Array.prototype.forEach.call(main.querySelectorAll("section.holds:not([hidden]) .ksub"), kslide); }
-  main.addEventListener("animationend", function (e) {
-    var s = e.target && e.target.parentNode;
-    if (s && s.classList && s.classList.contains("ksub")) s.classList.remove("run");
-  });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(kslides); else kslides();
   var names = {}; try { names = JSON.parse(main.getAttribute("data-names") || "{}"); } catch (e) {}
   var shown = Number(main.getAttribute("data-read-at")) || 0;
@@ -11406,6 +11415,9 @@ export function renderDjRoom({
     premise?.label === "The ask" && !(request && !merged && !readyQuiet && request.asked)
       ? `
     <p class="askline"><span class="cardtag">The ask · </span>“${esc(premise.text)}” <span class="asktag inline">${esc(premise.tag)}</span></p>` : ""}${
+    premise?.set?.title ? `
+    <p class="askline setline"><span class="cardtag">The set · </span><b>${esc(premise.set.title)}</b>${
+      premise.set.about ? ` — ${esc(premise.set.about)}` : ""}</p>` : ""}${
     guestPlay}${
     list
       ? `${problem?.kind === "throttled" ? `

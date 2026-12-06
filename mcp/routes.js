@@ -22,6 +22,7 @@ import { setupChecklist, zoneValid } from "./checklist.js";
 import { checkHouse, makeBackup, restoreBackup } from "./backup.js";
 import { READ_ENVELOPE, READ_ACTION, CONTROL_PORT, CONTROL_PATH } from "./keymap.js";
 import { askByVoice, asksToStart, fileAsk, logArgs, startExtra } from "./asks.js";
+import { askSet } from "./setwords.js";
 import {
   station, stationStub, fingerprintUris, putRequestRecord,
   getRequestRecord,
@@ -1696,10 +1697,12 @@ export async function handleRequest(request, env, ctx) {
         // there belongs to the set on the guest now.
         const asked = !rec && t.ask?.text && (on?.ref === `request ${t.ask.requestId}` ||
           (on?.ref === "talk" && !t.ask.requestId)) ? String(t.ask.text) : null;
+        // The set's own title over those words, when its DJ named it (setwords.js).
+        const setNamed = asked ? askSet(t.ask) : null;
         t.holder = {
           djKey: dj && !dj.archiveOnly ? dj.key : null, djName: dj?.name ?? null,
           talk: !dj && on?.ref === "talk", known: !!on,
-          title: rec?.title ?? null, asked,
+          title: rec?.title ?? setNamed?.title ?? null, asked,
           loaded: loadedWords(houseClockWords(env, on?.at)),
           open: t.catalog !== "spotify" ? (serviceLink("playlist", t.pid)?.href ?? null) : null,
         };
@@ -2221,6 +2224,7 @@ export async function handleRequest(request, env, ctx) {
               canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hours24: String(env.HOUSE_CLOCK ?? "").trim() === "24", version, talk: talkOn(env) && inTvApp(request.headers.get("user-agent")),
               shelf: sp ? { code: sp, on: room?.name ?? "" } : null, tune: tn, voice,
               base, rooms, room, now: barNow, lan: barNow.lan ?? null, endlessKeys, ownKeys: ownRows, reqDj,
+              hueOf: (k) => findDj(env, k)?.colour ?? null,
               keyLines: { ...(await requestLinesP), ...laneLine },
               playable: playableKeys(env, boxes, recs), ...readingsShown(env, recs),
               fills: roster.filter((r) => r.guest && r.live).map((r) => r.btn),
@@ -2299,7 +2303,7 @@ export async function handleRequest(request, env, ctx) {
         return roomPage(renderReadings({
           base, origin: site, speakers: boxes, readings, guests,
           control: { port: CONTROL_PORT, path: CONTROL_PATH, action: READ_ACTION },
-          ...(await tabState(env)),
+          ...(await tabState(env)), tidal: unseenWords(env).tidal,
         }));
       }
       if (what === "ask.xml") {
@@ -2342,7 +2346,7 @@ export async function handleRequest(request, env, ctx) {
       if (!key || !sameSecret(usePage[1], key)) return notFound();
       if (request.method !== "GET") return roomRefuse(405, "The use page only answers GET.");
       return roomPage(renderUse({ base: `/buttons/${key}`, calls: await spotifyCalls(env),
-        kv: await kvOps(env), plays: await playsStats(env), ...(await tabState(env)) }));
+        kv: await kvOps(env), plays: await playsStats(env), ...(await tabState(env)), tidal: unseenWords(env).tidal }));
     }
     // THE SONGS PLAYED, AS A FILE (plays.js, 2026-12-03): the house's own
     // list for a spreadsheet, the newest first, in the house's own time; a
@@ -3808,9 +3812,12 @@ export async function handleRequest(request, env, ctx) {
               tag: "from the program record", readHref: href };
           }
         } else if (askRec?.text) {
+          // No page: the set's own title and line ride along when its DJ
+          // named it (setwords.js, 2026-12-05).
+          const set = askSet(askRec);
           premise = { label: "The ask", text: String(askRec.text),
             tag: askedTag(env, askRec.at),
-            readHref: null, requestId: askRec.requestId ?? null };
+            readHref: null, requestId: askRec.requestId ?? null, ...(set ? { set } : {}) };
         }
       } catch { /* absent beats wrong */ }
 

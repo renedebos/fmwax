@@ -17,6 +17,13 @@ const fold = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/[̀
 export const titleBase = (t) => fold(t).replace(/[([][^)\]]*[)\]]/g, " ").replace(/\s+-\s+.*$/, "")
   .replace(/[^a-z0-9]+/g, "");
 const HOUR_MS = 60 * 60 * 1000;
+// "2026", "2026-03" or "2026-03-14" as the last moment it could mean, or null.
+function lastDayOf(released) {
+  const m = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(String(released ?? ""));
+  if (!m) return null;
+  const y = Number(m[1]), mo = m[2] ? Number(m[2]) : 12;
+  return m[3] ? Date.UTC(y, mo - 1, Number(m[3]), 23, 59, 59) : Date.UTC(y, mo, 0, 23, 59, 59);
+}
 // An act under any billing: "David Bowie & The Spiders From Mars" is Bowie.
 const actOf = (name) => fold(name).split(/,| & /)[0].trim();
 
@@ -24,7 +31,8 @@ const actOf = (name) => fold(name).split(/,| & /)[0].trim();
 // null for one the ledger never saw. `before`: the song already last on the
 // list, for a top-up. `lastActs`: the acts on the batch before, for a top-up.
 // `spacing`: the DJ's countable rules (djs.js). The breaks, in words, at most six.
-export function setBreaks(tracks, spacing = null, { before = null, lastActs = [] } = {}) {
+// `now`: for a DJ of new records, whose rule is a date (`newWithinDays`).
+export function setBreaks(tracks, spacing = null, { before = null, lastActs = [], now = Date.now() } = {}) {
   const out = [];
   const list = tracks.map((t) => (t ? { ...t, base: titleBase(t.title), who: fold(t.lead), disc: fold(t.album) } : null));
   const known = list.filter(Boolean);
@@ -124,6 +132,23 @@ export function setBreaks(tracks, spacing = null, { before = null, lastActs = []
           }
         }
       }
+    }
+  }
+  // OLDER THAN THE DJ'S WINDOW (New Arrivals, 2026-12-05): the album's date
+  // as search_tracks showed it. A date known only to the year or the month
+  // counts as its last day, and a week's grace covers a record that came out
+  // a few days before the window opened; a song with no date is not counted.
+  if (spacing?.newWithinDays) {
+    const floor = now - (Number(spacing.newWithinDays) + 7) * 24 * HOUR_MS;
+    const old = [];
+    list.forEach((t, i) => {
+      const at = lastDayOf(t?.released);
+      if (at !== null && at < floor) old.push(`${i + 1} ("${t.title}", ${t.released})`);
+    });
+    if (old.length) {
+      const span = spacing.newWithinDays >= 300 ? "twelve months" : spacing.newWithinDays >= 80 ? "three months" : `${spacing.newWithinDays} days`;
+      out.unshift(`${old.length === 1 ? "song" : "songs"} ${old.slice(0, 6).join(", ")}${old.length > 6 ? " and more" : ""} ` +
+        `${old.length === 1 ? "is" : "are"} from ${old.length === 1 ? "an album" : "albums"} older than ${span}`);
     }
   }
   // Two from one album in a row (Deep Dive): true of a one-artist set too.

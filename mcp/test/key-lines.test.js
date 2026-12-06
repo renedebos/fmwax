@@ -50,3 +50,17 @@ test("the grid draws the lines, only over a key saved on the same service", () =
   assert.match(html, /<span class="kname">Something<\/span>/, "a key saved to another service keeps its own name");
   assert.doesNotMatch(html, /<span class="kname">Gatefold/);
 });
+
+// A SET'S OWN NAME (setwords.js; the owner, 2026-12-05: a "surprise me" set
+// from the Librarian, not kept, and nothing said what it was about).
+test("a Requests key with no page: the set's own title over the words, when its DJ named it", async () => {
+  const e = makeEnv();
+  e.BUTTONS = JSON.stringify(TWO_REQUESTS);
+  await e.PROGRAMS.put(`on:${SP}`, JSON.stringify({ dj: "the-librarian", ref: "request r7", at: new Date().toISOString() }));
+  await e.PROGRAMS.put(`ask:${SP}`, JSON.stringify({ requestId: "r7", text: "surprise me: a subject of your own choice",
+    title: "The Lost Art of the B-Side", about: "Songs that hid on the flip and outlived their A-sides." }));
+  assert.equal((await requestKeyLines(e))[1].sub, "The Lost Art of the B-Side");
+  // Another request's record names nothing here.
+  await e.PROGRAMS.put(`on:${SP}`, JSON.stringify({ dj: "the-librarian", ref: "request r8", at: new Date().toISOString() }));
+  assert.equal((await requestKeyLines(e))[1].sub, "Spotify");
+});

@@ -84,7 +84,7 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
   const who = room?.name ?? "";
   const v = tvNarrow(o, who, !!room?.other) || {};
   const w = barWords(v, o?.unseen);
-  const band = { tone: w.tone === "live" ? "live" : "off", title: w.one, line2: w.two, line3: "", art: "", pos: null, quality: "", ctl: null, skip: "",
+  const band = { tone: w.tone === "live" ? "live" : "off", title: w.one, line2: w.two, line3: "", about: "", art: "", pos: null, quality: "", ctl: null, skip: "",
     artist: "", album: "", move: "", tune: null, song: null };
   const st = String(v.state ?? "");
   if (st === "playing") {
@@ -92,9 +92,11 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     band.line2 = [v.artists, v.album].filter(Boolean).join(" · ");
     band.artist = String(v.artists || ""); band.album = String(v.album || "");
     // The program's title, unless the bar's own words already say it (a set
-    // played from the Shelf: seen twice on the Bravia, 2026-11-15).
-    const pt = v.who?.program?.title ? String(v.who.program.title) : "";
+    // played from the Shelf: seen twice on the Bravia, 2026-11-15); a set
+    // with no page, its own title and line when the DJ named it (2026-12-05).
+    const pt = v.who?.program?.title ? String(v.who.program.title) : v.who?.set?.title ? String(v.who.set.title) : "";
     band.line3 = `${w.two}${pt && !String(w.two).includes(pt) ? ` · “${pt}”` : ""}`;
+    if (!v.who?.program && v.who?.set?.about) band.about = String(v.who.set.about);
     band.art = String(v.sleeve || v.art || "");
     if (v.pos && Number(v.pos.of) > 0) band.pos = { ms: Number(v.pos.ms) || 0, of: Number(v.pos.of), age: Math.max(0, now - (Number(v.pos.at) || now)) };
     band.quality = qualityWords(qualityFor(v, o));
@@ -246,10 +248,65 @@ export function tvSong({ uri, title = "", rec = null, session = null, dj = null 
   return out;
 }
 
+// THE DJ'S COLOUR, ONLY WHERE IT PLAYS (design F″ of "The TV Home, in
+// Colour"; the owner, 2026-12-05: "i like the layout of the main page but
+// wonder if we can add some color", then, of design D's whole screen turning
+// the DJ's colour, "a bit jarring to see the changing colors", then "build F″
+// and deploy"). While a DJ's set plays in the room the screen shows, three
+// things take that DJ's colour: the key that plays (their field and ink),
+// the buttons and the progress line (a brighter tone of the field), and the
+// band (a deep shade of it, every DJ at the same low lightness, so Hank's
+// gold is no louder than the Librarian's green). The ground and the other
+// keys stay the house's grey. Nothing playing, or nobody's, it is all grey.
+// The remote's amber is never touched.
+const HEX6 = /^#[0-9a-f]{6}$/i;
+const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const hexOf = (c) => `#${c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("")}`;
+// `a` moved `k` of the way to `b`.
+const mixHex = (a, b, k) => { const x = rgbOf(a), y = rgbOf(b); return hexOf(x.map((v, i) => v + (y[i] - v) * k)); };
+// The field's hue at lightness `l`, its saturation held between `lo` and `hi`.
+function toneOf(field, l, lo, hi) {
+  const [r, g, b] = rgbOf(field).map((v) => v / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, l0 = (max + min) / 2;
+  let h = 0;
+  if (d) h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const s0 = d ? d / (1 - Math.abs(2 * l0 - 1)) : 0;
+  const s = Math.max(lo, Math.min(hi, s0));
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h % 2 + 2) % 2 - 1)), m = l - c / 2;
+  const [p, q, w] = h < 0 ? [c, 0, x] : h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+  return hexOf([p + m, q + m, w + m].map((v) => v * 255));
+}
+// A DJ's colours as the screen wears them, or null for none: the key that
+// plays in `field` and `ink`; the buttons and the progress line `bright`, a
+// tone that reads on the dark grey; the band `band`, its sleeve `sleeve` and
+// its buttons' rims `edge`.
+export function tvHue(colour) {
+  const f = String(colour?.field ?? ""), ink = String(colour?.ink ?? "");
+  if (!HEX6.test(f) || !HEX6.test(ink)) return null;
+  const bright = toneOf(f, 0.64, 0.4, 0.7), band = toneOf(f, 0.2, 0, 0.6);
+  return { field: f.toUpperCase(), ink: ink.toUpperCase(), bright: bright.toUpperCase(),
+    band: band.toUpperCase(), sleeve: toneOf(f, 0.12, 0, 0.6).toUpperCase(), edge: mixHex(bright, band, 0.4).toUpperCase() };
+}
+// Whose set plays in this room: Spotify here, or the Tidal requests preset
+// the home helper read here.
+function playingDj(o, room) {
+  const v = tvNarrow(o, room?.name ?? "", !!room?.other) || {};
+  if (v.state === "playing") return v.who?.dj ?? null;
+  const b = o?.lanBand;
+  if (v.state === "lan" && v.lanState === "play" && b?.state === "play" && norm(b.speaker) === norm(room?.name)) return b.dj ?? null;
+  return null;
+}
+// The palette as the page sets it: custom properties on <main>.
+export const hueStyle = (hue) => (hue ? Object.entries(hue).map(([k, v]) => `--h-${k}:${v}`).join(";") : "");
+
 // One look, as the page's script takes it (GET …/tv/now?room=<slug>).
-export function tvAnswer(o, room, { readAt = 0, readSig = null, now = Date.now(), canTune = false, tz = null } = {}) {
+// `hueOf` names a DJ's colours by their key (findDj's); without it, no colour.
+export function tvAnswer(o, room, { readAt = 0, readSig = null, now = Date.now(), canTune = false, tz = null, hueOf = null } = {}) {
   const lit = litKey(o);
+  const dj = hueOf ? playingDj(o, room) : null;
+  const hue = dj ? tvHue(hueOf(dj)) : null;
   return { band: tvBand(o, room, now, { canTune }), ...(o?.news ? { news: o.news } : {}), clock: tvClock(tz, now), build: TV_BUILD, lit: lit && norm(lit.speaker) === norm(room.name) ? lit.btn : null,
+    hue,
     rooms: tvRoomsOn(o), sig: tvSig(readSig ?? readAt, o?.lan?.hands),
     // A LOOK THAT COSTS SPOTIFY NOTHING: Spotify playing on a WiiM while the
     // home helper reads the speakers (the house keeps its answer until the
@@ -509,12 +566,13 @@ div.tile{cursor:default}
 .tbody{display:flex;flex-direction:column;gap:.1875rem;min-width:0}
 .tname{font-size:1.0625rem;font-weight:700;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .tsub{font-size:.875rem;line-height:1.25;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* A key's small line too long for it (2026-11-18): slides along and back
-   once when shown, then rests with its "…"; keeps sliding on the key that
-   is playing and on the one the remote is on. */
-.tsub.run{text-overflow:clip}
-.tsub.run>span{display:inline-block;animation:tvslide var(--dur,6s) ease-in-out 2 alternate}
-.tile.lit .tsub.run>span,.tile:focus .tsub.run>span{animation-iteration-count:infinite}
+/* A key's small line too long for it (2026-11-18; .run, measured): slides
+   along and back on the key that is playing and on the one the remote is
+   on; every other rests with its "…" (the owner, 2026-12-05: "too busy
+   when there are long titles that scroll for multiple presets"; they all
+   slid once as the screen opened). */
+.tile.lit .tsub.run,.tile:focus .tsub.run{text-overflow:clip}
+.tile.lit .tsub.run>span,.tile:focus .tsub.run>span{display:inline-block;animation:tvslide var(--dur,6s) ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce){.tsub.run>span{animation:none}}
 .tile.busy{border-color:var(--focus)}.tile.busy .tsub{color:var(--focus)}.tile.busy:focus .tsub{color:var(--on-focus)}
 .gnote{grid-column:1 / -1;align-self:center;margin:0;font-size:1.1875rem;line-height:1.4;color:var(--ink-2);max-width:44rem}
@@ -535,6 +593,25 @@ main.tv[data-tone=off] .b1{font-size:1.5rem}
 .bline{flex:1;height:.3125rem;border-radius:999px;background:var(--rule);position:relative;overflow:hidden}
 .bline i,.dline i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:999px;background:var(--q-ink)}
 .btext p.bsay{margin-top:.25rem;font-size:1rem;line-height:1.3;color:var(--focus);white-space:normal}
+/* THE DJ'S COLOUR, ONLY WHERE IT PLAYS (design F″, 2026-12-05; tvHue has the
+   palette): the home only, and there only the key that plays, the buttons
+   and the progress line, and the band. The ground and the other keys stay
+   the house's grey, and nothing fades from one DJ to the next. The remote's
+   amber is never coloured over: its rule is !important, and a focused key
+   that plays gets the focus's own inks back. */
+main.tv.hued .vctl{--q-ink:var(--h-bright)}
+main.tv.hued .vctl .tile.lit{background:var(--h-field);border-color:var(--h-field);color:var(--h-ink);--ink:var(--h-ink);--ink-2:var(--h-ink);--ink-3:var(--h-ink)}
+main.tv.hued .vctl .tile.lit .tplay{background:var(--h-ink);color:var(--h-field)}
+main.tv.hued .vctl .tile.lit:focus{--ink:#131417;--ink-2:#131417;--ink-3:#3A2E0E}
+/* A DJ whose field is near the remote's amber (Hank's gold, Gatefold's
+   sand) would make the key that plays look like the key the remote is on:
+   on a lit screen the remote's key wears a light ring outside its amber. */
+main.tv.hued .vctl a:focus,main.tv.hued .vctl button:focus{box-shadow:0 0 0 .1875rem var(--ground),0 0 0 .375rem #F3F1EA}
+main.tv.hued .vctl .sleeve:focus{box-shadow:0 0 0 .3125rem var(--focus),0 0 0 .5rem #F3F1EA}
+main.tv.hued .vctl .band{background:var(--h-band);border-color:var(--h-band);color:#F3F1EA;--ink:#F3F1EA;--ink-2:rgba(243,241,234,.75);--ink-3:rgba(243,241,234,.62);--rule:var(--h-edge)}
+main.tv.hued .vctl .sleeve{background:var(--h-sleeve);color:var(--h-bright)}
+main.tv.hued .vctl .bline{background:rgba(243,241,234,.2)}
+main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
 .bctl,.dctl{display:flex;align-items:center;gap:.75rem;flex:0 0 auto}
 .bmain{width:4.25rem;height:4.25rem;border-radius:50%;border:0;padding:0;background:var(--q-deep);color:var(--q-on-deep);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .bmain svg{width:1.75rem;height:1.75rem}
@@ -574,6 +651,8 @@ main.tv[data-tone=off] .b1{font-size:1.5rem}
 .d1{margin:0;font-size:2.875rem;font-weight:800;line-height:1.06;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .d2{margin:0;font-size:1.625rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d3{margin:0;font-size:1.0625rem;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* What a set with no page is about, in its DJ's words (2026-12-05). */
+.dset{margin:.25rem 0 0;font-size:1rem;line-height:1.4;color:var(--ink-2);overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .dgrow{flex:1}
 .dnext{display:flex;flex-direction:column;gap:.3125rem}
 .dnl{margin:0;font-size:.8125rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
@@ -683,7 +762,7 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
       <div class="dtop"><p class="dfrom slide"><span></span></p><div class="dtr"><span class="dclock" hidden></span><span class="dwm" aria-hidden="true">fmwax</span></div></div>
       <div class="dmid">
         <div class="dcover" data-note="${esc(I_NOTE)}">${I_NOTE}</div>
-        <div class="dtext"><h1 class="d1"></h1><p class="d2 slide"><span></span></p><p class="d3 slide"><span></span></p><span class="dgrow"></span>
+        <div class="dtext"><h1 class="d1"></h1><p class="d2 slide"><span></span></p><p class="d3 slide"><span></span></p><p class="dset" hidden></p><span class="dgrow"></span>
           <div class="dnext" hidden><p class="dnl">Up next</p><p class="dn slide"><span><b></b><i></i></span></p><p class="dn slide"><span><b></b><i></i></span></p><p class="dn slide"><span><b></b><i></i></span></p></div>
         </div>
       </div>
@@ -750,8 +829,8 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
 // app (inTvApp), since a TV's browser gives a page no microphone.
 export function renderTv({ base, rooms = [], room = null, now = null, readings = {}, readAt = 0, endlessKeys = {},
   playable = {}, fills = [], lan = null, ownKeys = null, reqDj = {}, keyLines = {}, hflash = null, flash = null,
-  canTune = false, tz = null, hours24 = false, shelf = null, tune = null, voice = null, version = null, talk = false, clock = Date.now() }) {
-  const answer = tvAnswer(now ?? { state: "unknown" }, room ?? { name: "" }, { readAt, readSig: tvReadSig(readings), now: clock, canTune, tz });
+  canTune = false, tz = null, hours24 = false, shelf = null, tune = null, voice = null, version = null, talk = false, clock = Date.now(), hueOf = null }) {
+  const answer = tvAnswer(now ?? { state: "unknown" }, room ?? { name: "" }, { readAt, readSig: tvReadSig(readings), now: clock, canTune, tz, hueOf });
   const say = tvFlashWords({ hflash, flash, shelf, tune, voice });
   const band = answer.band;
   const rq = room ? `?room=${encodeURIComponent(room.slug)}` : "";
@@ -850,7 +929,7 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
 </style>
 </head>
 <body>
-<main class="tv" data-build="${TV_BUILD}" data-base="${esc(base)}" data-room="${esc(room?.slug ?? "")}" data-sig="${esc(answer.sig)}"${answer.cheap ? ` data-cheap="1"` : ""}${answer.rest ? ` data-rest="1"` : ""}${hours24 ? ` data-hours="24"` : ""} data-band="${esc(JSON.stringify(band))}" data-view="ctl" data-tone="${esc(band.tone)}" data-room-name="${esc(room?.name ?? "")}" data-clock="${answer.clock ?? ""}">
+<main class="tv${answer.hue ? " hued" : ""}"${answer.hue ? ` style="${esc(hueStyle(answer.hue))}"` : ""} data-build="${TV_BUILD}" data-base="${esc(base)}" data-room="${esc(room?.slug ?? "")}" data-sig="${esc(answer.sig)}"${answer.cheap ? ` data-cheap="1"` : ""}${answer.rest ? ` data-rest="1"` : ""}${hours24 ? ` data-hours="24"` : ""} data-band="${esc(JSON.stringify(band))}" data-view="ctl" data-tone="${esc(band.tone)}" data-room-name="${esc(room?.name ?? "")}" data-clock="${answer.clock ?? ""}">
 <div class="view vctl">${roomsRow}
   <section class="grid" aria-label="${esc(label)}">${grid}
   </section>${bandHtml(band, say, tuneHref)}
@@ -976,8 +1055,8 @@ const TV_SCRIPT = `<script>
   /* A line too long for the screen slides along and back, slowly: the song,
      artist and album too (the owner, 2026-11-18: a title cut off at the edge). */
   function slides() { slide(q(".dfrom")); all(".dn,.b1,.b2,.b3,.d2,.d3").forEach(slide); }
-  /* A key's small line: once, then at rest (CSS keeps the playing key's and
-     the focused key's going). */
+  /* A key's small line: measured and marked .run here; CSS slides only the
+     playing key's and the focused key's (2026-12-05). */
   function tslide(el) {
     if (!el || !el.firstElementChild || el.offsetParent === null) return;
     el.classList.remove("run");
@@ -989,10 +1068,15 @@ const TV_SCRIPT = `<script>
     }
   }
   function tslides() { all(".tile .tsub").forEach(tslide); }
-  main.addEventListener("animationend", function (e) {
-    var s = e.target && e.target.parentNode;
-    if (s && s.classList && s.classList.contains("tsub")) s.classList.remove("run");
-  });
+  /* THE DJ'S COLOUR (design F″, 2026-12-05): the server's palette for the DJ
+     whose set plays in this room (tvHue), or none. */
+  var HUES = ["field", "ink", "bright", "band", "sleeve", "edge"];
+  function hued(h) {
+    main.classList.toggle("hued", !!h);
+    HUES.forEach(function (k) {
+      if (h && /^#[0-9A-Fa-f]{6}$/.test(h[k] || "")) main.style.setProperty("--h-" + k, h[k]); else main.style.removeProperty("--h-" + k);
+    });
+  }
   main.addEventListener("focusin", function (e) {
     var t = e.target && e.target.closest ? e.target.closest(".tile") : null;
     if (t) tslide(t.querySelector(".tsub"));
@@ -1090,6 +1174,7 @@ const TV_SCRIPT = `<script>
     set(q(".dfrom span"), from); set(q(".d1"), b.title || "");
     set(q(".d2 span"), b.artist || ""); show(q(".d2"), !!b.artist);
     set(q(".d3 span"), b.album || ""); show(q(".d3"), !!b.album);
+    set(q(".dset"), b.about || ""); show(q(".dset"), !!b.about);
     /* The room, and the stream's quality on a line of its own under it (the
        owner, 2026-11-16: on Tidal it was cut off beside the room). */
     set(q(".dq1"), roomName); set(q(".dq2"), b.quality || ""); show(q(".dq2"), !!b.quality);
@@ -1355,6 +1440,7 @@ const TV_SCRIPT = `<script>
       t.classList.toggle("lit", a.lit != null && Number(t.getAttribute("data-k")) === Number(a.lit));
       if (!was && t.classList.contains("lit")) tslide(t.querySelector(".tsub"));
     });
+    hued(a.hue || null);
     all(".room[data-room]").forEach(function (r) {
       r.classList.toggle("on", !!(a.rooms && a.rooms[r.getAttribute("data-room")]));
     });

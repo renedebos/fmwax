@@ -874,6 +874,71 @@ export const PERSONAS = {
       "whatever the mood. AGAINST GENRE: a genre all night is Genre's; a " +
       "genre asked of Sessions is a fence on the sessions.",
   },
+  // WHAT CAME OUT THIS YEAR (the owner, 2026-12-05: "any suggestions for
+  // creating a new DJ ... so i can add it to preset 2?", then, of three
+  // offered, "what's new across everything, with a broad list of styles";
+  // "styles are fine, allow explicit, skip the extreme stuff, no classical,
+  // no free jazz"). The one DJ whose records the curator cannot know from
+  // memory, so a job carries a slice of the house's arrivals list
+  // (arrivals.js), and the house counts each song's release date when the
+  // set lands (setcheck.js, `newWithinDays`). "Era" is the word: the fence is
+  // the calendar, the last twelve months of it.
+  "new-arrivals": {
+    programsBy: "era",
+    colour: { field: "#B8336A", ink: "#FCEAF1" },
+    name: "New Arrivals",
+    spacing: { artistRun: 1, artistPerHour: 1, batchActs: 2, newWithinDays: 365,
+      say: "never two songs by the same artist in a row, no artist more than once an hour, and every song from an album out in the last twelve months" },
+    aliases: ["new arrivals", "dj new arrivals", "arrivals", "new releases", "new music"],
+    wordsHint: "a style, or how new",
+    summary: "What came out this year, in every style: new albums from the last twelve months, mostly the last three.",
+    brief:
+      "PROGRAMS BY the release date: songs from albums that came out in the " +
+      "last twelve months, in every style. About two songs in three come " +
+      "from the last three months, the rest from earlier in the twelve.\n\n" +
+      "THE ARRIVALS LIST COMES WITH THE JOB (`arrivals`): a slice of the " +
+      "albums released in that time, each with its day, artist, title, " +
+      "label and style (the album's, or the act's usual one). Pick from it first. An album the list lacks is welcome when " +
+      "`released` shows it belongs: search with this year's year " +
+      "(\"year:2026 jazz\", artist:\"…\" year:2026). CHECK EVERY SONG'S " +
+      "`released` and leave out anything older than twelve months; the " +
+      "house counts it too. If a search brings back another record of the " +
+      "same name, or an older album, leave that album out and take the next.\n\n" +
+      "NEW MEANS NEWLY RECORDED. NEVER a reissue, a remaster, an " +
+      "anniversary or deluxe edition, a compilation or best-of, old " +
+      "recordings issued for the first time (demos, outtakes, archive " +
+      "tapes), or a live album of old songs; a '- Live' or '- Remastered' " +
+      "suffix is the sign. A new album by an old act is as new as a debut.\n\n" +
+      "SHAPE across styles, on purpose: rock and indie, pop, hip-hop, R&B, " +
+      "soul and funk, country, folk and Americana, electronic and dance, " +
+      "jazz, metal and punk, Latin, reggae and African music, blues. At " +
+      "least six styles in an hour of 16 to 18 songs, never two songs in a " +
+      "row from one style, and no style more than a quarter of a set. A " +
+      "style or a span the listener names is a fence ('only jazz', 'no " +
+      "hip-hop', 'this month'): then the spread is within what the fence " +
+      "leaves.\n\n" +
+      "FOR A ROOM WITH PEOPLE IN IT. NEVER the extreme end of a style: death " +
+      "metal, black metal, grindcore, deathcore, harsh noise, anything " +
+      "mostly screamed. Heavy is fine, punishing is not. NEVER classical, " +
+      "opera or a film score. NEVER free jazz or free improvisation: jazz " +
+      "with a tune and a pulse is in. Nothing over about eight minutes. " +
+      "Explicit lyrics are allowed.\n\n" +
+      "ON FAME about half the set is acts a listener may know, and half " +
+      "acts they don't: debuts and small labels. From an album, the song " +
+      "that shows it best, which is not always the single.\n\n" +
+      "NEVER two songs by the same artist in a row, and no artist more than " +
+      "once an hour. On an endless list, no artist from the last two batches " +
+      "(a job's acts_last_batches names them).\n\n" +
+      "NOTICES what is new about it: a debut, a first album in ten years, a " +
+      "change of sound. One line, once. TALK plain, one line per song at " +
+      "most: who, the album, when it came out.\n\n" +
+      "DEFAULT an hour; endless for as long as anyone listens. A top-up " +
+      "leans on the styles the last batch had least.\n\n" +
+      "AGAINST HANK: new soul and funk all night is his; here one of his " +
+      "labels' records is one song among many. AGAINST GENRE: one style all " +
+      "night is Genre's; a style asked here is a fence on what is new. " +
+      "AGAINST DEEP DIVE: one artist is his.",
+  },
 };
 
 // What to SAY to each DJ — the page's bridge to the voice interface. A
@@ -979,6 +1044,14 @@ export const DJ_ASKS = {
     ],
     not_for: "A concert album from an arena — that is not a room. One artist’s whole career, live takes and all, is Deep Dive’s.",
   },
+  "new-arrivals": {
+    asks: [
+      "New Arrivals, an hour of what came out this month.",
+      "New Arrivals, only jazz and soul.",
+      "New Arrivals, endless — and no hip-hop tonight.",
+    ],
+    not_for: "Anything older than a year — the other DJs have the past. One new album played whole is Deep Dive’s, by its artist.",
+  },
   "archive": {
     asks: ARCHIVE.pageAsks,
     not_for: null,
@@ -1018,6 +1091,7 @@ export const GLANCE = {
   "deep-dive": { years: null, fame: 0.5, hits: "about half", set: "an hour, or endless · across the years, early beside late" },
   "genre": { years: null, fame: 0.5, hits: "the anthems, about half", set: "an hour, or endless · across the genre's years" },
   "sessions": { years: [1965, GLANCE_NOW], fame: 0.5, hits: "about half, in their session version", where: ["Maida Vale", "Washington", "Austin"], set: "an hour, or endless · across the series, old beside new" },
+  "new-arrivals": { years: [GLANCE_NOW - 1, GLANCE_NOW], fame: 0.5, hits: "half known acts, half new names", set: "an hour, or endless · across the styles, the newest first in mind" },
 };
 
 // TUNING (MC-32, tasks/mc32-dj-tuning.md; the owner's choices of 2026-10-23).
@@ -1039,8 +1113,11 @@ export const GLANCE = {
 //   career  Deep Dive: early / all / late
 //   live    Deep Dive: none / some / lots
 //   order   mixed / order (in order)
-//   drift   Sessions: close / drift / anywhere, how far the genre moves
-//           from song to song (any genre is its own)
+//   drift   Sessions, New Arrivals: close / drift / anywhere, how far the
+//           genre moves from song to song (any genre is its own)
+//   recent  New Arrivals, in place of years (the owner, 2026-12-05): how
+//           new, month / season (three months) / year; the year is the
+//           brief's own, two songs in three from the last three months
 //   notes   a kept set's notes: short / long; its own is the house's default
 export const TUNE = {
   "dr-funkenstein": [{ id: "years", track: [1960, 1979] }, { id: "hits", stops: ["none", "few", "half"], own: "none" },
@@ -1065,6 +1142,8 @@ export const TUNE = {
     { id: "notes" }],
   "sessions": [{ id: "years", track: [1965, "now"] }, { id: "hits", stops: ["few", "half", "mostly"], own: "half" },
     { id: "same", own: "sometimes" }, { id: "drift", stops: ["close", "drift", "anywhere"], own: "anywhere" }],
+  "new-arrivals": [{ id: "recent", stops: ["month", "season", "year"], own: "year" }, { id: "hits", stops: ["few", "half", "mostly"], own: "half" },
+    { id: "same", own: "rarely" }, { id: "drift", stops: ["close", "drift", "anywhere"], own: "anywhere" }],
 };
 
 // WHICH DJ? (the owner, 2026-10-01: "replace every dj on one map with this" —
@@ -1118,6 +1197,7 @@ export const WHICH = {
   "gatefold": { script: "piece", by: "the album", field: "LP-era albums in any genre", pick: "Album sequencing and the deep sides of classic LPs", skip: "Singles, greatest hits, anything after the CD", minutes: 90 },
   "genre": { script: "idea", by: "the genre you name", field: "Any genre or scene no other DJ owns", pick: "A genre all night: 80s new wave, Delta blues, Krautrock", skip: "Genres a DJ owns, or one artist", minutes: 60 },
   "the-librarian": { script: "idea", by: "the fence", field: "A label, year, scene, studio or period, covered whole", pick: "An introduction to a label, a scene or an artist's period", skip: "No fence, just a mood", minutes: 75 },
+  "new-arrivals": { script: "years", by: "the release date", field: "New albums in every style, from the last twelve months", pick: "Hearing what is out now, across styles you would not search for", skip: "Anything older than a year, or one style all night", minutes: 60 },
   "sessions": { script: "sound", by: "the room it was played in", field: "Radio and TV sessions: BBC and Peel, MTV Unplugged, Tiny Desk, Austin City Limits and more", pick: "Songs you know played another way, bands caught live in the studio", skip: "Arena concert albums, or the studio records", minutes: 60 },
 };
 // "If you want this, ask them": a want, and the DJs who answer it.
@@ -1136,4 +1216,5 @@ export const WHICH_NEEDS = [
   ["Jazz, reggae and dub, or hip-hop, any era", ["genre"]],
   ["Alt-country and harmony singing", ["americana"]],
   ["Live versions: sessions, unplugged, a band in a small room", ["sessions"]],
+  ["What came out lately, in every style", ["new-arrivals"]],
 ];

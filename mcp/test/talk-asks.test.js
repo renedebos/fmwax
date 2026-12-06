@@ -142,7 +142,7 @@ test("the ledger's other answers are said, and what no door could offer is refus
     assert.equal(blank.status, "blank");
     assert.match(blank.said, /What should the set be\?/);
     assert.match((await ask(e, cap, { dj: "Nobody", words: "x", device: "Ultra" })).body.error,
-      /^No DJ named "Nobody"\. The DJs: Dr\. Funkenstein, Hank, .*Sessions\. Ask again with the one that was meant; ask the person only if none is near\.$/,
+      /^No DJ named "Nobody"\. The DJs: Dr\. Funkenstein, Hank, .*Sessions, New Arrivals\. Ask again with the one that was meant; ask the person only if none is near\.$/,
       "who there is, so the backend asks again in the same breath");
     const noSpeaker = await ask(e, cap, { dj: "Hank", words: "trains" });
     assert.equal(noSpeaker.res.status, 422);

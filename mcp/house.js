@@ -15,6 +15,7 @@ import { PLAYLIST_PARSERS, SNAP_TTL_S, catalogFor, fold, geniusOn, lastfmOn, par
 import { shelfElsewhere } from "./shelf.js";
 import { curatorKind } from "./curator-events.js";
 import { askDjOn } from "./toollist.js";
+import { askSet } from "./setwords.js";
 
 // ------------------------------------------------------------------ DJs
 //
@@ -410,9 +411,10 @@ export async function requestKeyLines(env) {
     if (!on || typeof on !== "object") return null;
     const dj = on.dj ? findDj(env, on.dj) : null;
     const rec = slug ? await json(`program:${slug}`) : null;
-    // The words, by Loaded's rule: a request's matched by its id, or Talk's.
+    // The words, by Loaded's rule: a request's matched by its id, or Talk's;
+    // the set's own title over them when the DJ named it (setwords.js).
     const asked = !rec?.title && ask?.text && (on.ref === `request ${ask.requestId}` ||
-      (on.ref === "talk" && !ask.requestId)) ? String(ask.text) : null;
+      (on.ref === "talk" && !ask.requestId)) ? (askSet(ask)?.title ?? String(ask.text)) : null;
     const sub = rec?.title ?? asked ?? null;
     if (!dj && !sub) return null;
     return [g.btn, { name: dj?.name ?? "Requests", sub: sub ?? KEY_SOURCE_WORD[g.catalog] ?? "", source: KEY_SOURCE_WORD[g.catalog] ?? null }];

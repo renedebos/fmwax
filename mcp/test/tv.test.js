@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 
 import worker from "../worker.js";
-import { renderTv, tvAnswer, tvBand, tvClock, tvFlashWords, tvNarrow, tvReadSig, tvSig, tvSong } from "../tv.js";
+import { renderTv, tvAnswer, tvBand, tvClock, tvFlashWords, tvHue, tvNarrow, tvReadSig, tvSig, tvSong } from "../tv.js";
 import { renderTvShelf, renderTvTune, tvRuntime } from "../tvpages.js";
 import { makeEnv, installFetch, makeHouseStore } from "./harness.js";
 
@@ -34,6 +34,55 @@ const reading = (e, slug = "pro-plus") => e.PROGRAMS.put(`reading:${slug}`, JSON
   presets: [{ btn: 1, name: "Requests · Spotify", source: "Spotify" }, { btn: 2, name: "Requests · Tidal", source: "TIDAL" },
     { btn: 6, name: "Sessions", source: "Spotify" }, { btn: 10, name: "KQED-FM", source: "newTuneIn" }] }));
 const post = (e, path, fields) => call(e, path, { method: "POST", body: new URLSearchParams(fields) });
+
+// THE DJ'S COLOUR, ONLY WHERE IT PLAYS (design F″; the owner, 2026-12-05):
+// the home takes the colours of the DJ whose set plays in the room it shows,
+// and only then.
+test("the home is lit by the DJ playing in its room, and is the house's grey otherwise", () => {
+  const lib = { field: "#1E3A34", ink: "#E3D6B0" };
+  const h = tvHue(lib);
+  assert.equal(h.field, "#1E3A34"); assert.equal(h.ink, "#E3D6B0");
+  assert.deepEqual(Object.keys(h).sort(), ["band", "bright", "edge", "field", "ink", "sleeve"]);
+  for (const k of ["bright", "band", "sleeve", "edge"]) assert.match(h[k], /^#[0-9A-F]{6}$/, k);
+  // The band a deep shade at one lightness for every DJ: Hank's gold as quiet as the Librarian's green.
+  const light = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return (Math.max(...c) + Math.min(...c)) / 2 / 255; };
+  for (const field of ["#1E3A34", "#C9962B", "#E2643A", "#DCCBA6"]) assert.ok(Math.abs(light(tvHue({ field, ink: "#FFFFFF" }).band) - 0.2) < 0.01, field);
+  assert.equal(tvHue({ field: "red", ink: "#FFFFFF" }), null, "only a colour the page can print");
+  assert.equal(tvHue(null), null);
+  const o = { state: "playing", track: "Rescue Me", device: "Pro Plus", pausable: "Pro Plus", preset: { btn: 1, name: "Requests · Spotify" },
+    who: { dj: "the-librarian", name: "The Librarian", kind: "request", btn: 1 },
+    lan: { hands: true, speakers: { "Pro Plus": { state: "play", source: "Spotify" }, Ultra: { state: "idle" } } } };
+  const hueOf = (k) => (k === "the-librarian" ? lib : null);
+  assert.deepEqual(tvAnswer(o, PRO, { hueOf }).hue, h);
+  assert.equal(tvAnswer(o, { name: "Ultra", slug: "ultra", wiim: true }, { hueOf }).hue, null, "playing in another room");
+  assert.equal(tvAnswer(o, PRO).hue, null, "no colours known");
+  assert.equal(tvAnswer({ ...o, who: { name: "A set", kind: "request", btn: 1 } }, PRO, { hueOf }).hue, null, "nobody's set");
+  // The Tidal requests preset, as the home helper reads it here.
+  const t = { state: "quiet", lanBand: { btn: 2, speaker: "Pro Plus", state: "play", track: "x", name: "The Librarian", dj: "the-librarian" },
+    lan: { hands: true, speakers: { "Pro Plus": { state: "play", source: "TIDAL", track: "x" } } } };
+  assert.deepEqual(tvAnswer(t, PRO, { hueOf }).hue, h);
+  // Painted lit at once, so the screen does not open grey and then turn.
+  const html = renderTv({ base: "/buttons/k", rooms: [PRO], room: PRO, now: o, hueOf });
+  assert.match(html, /<main class="tv hued" style="--h-field:#1E3A34;--h-ink:#E3D6B0;--h-bright:#[0-9A-F]{6};/);
+  assert.match(renderTv({ base: "/buttons/k", rooms: [PRO], room: PRO, now: { state: "quiet" }, hueOf }), /<main class="tv" data-build=/);
+});
+
+// A set with no page (setwords.js, 2026-12-05): its title on the band's third
+// line, and what it is about on the display; a page, when there is one, wins.
+test("a request set with no page: its own title on the band, its line on the display", () => {
+  const o = { state: "playing", track: "Rescue Me", artists: "Fontella Bass", device: "Pro Plus", pausable: "Pro Plus",
+    preset: { btn: 1, name: "Requests · Spotify" },
+    who: { dj: "the-librarian", name: "The Librarian", kind: "request", btn: 1,
+      set: { title: "The Lost Art of the B-Side", about: "Songs that hid on the flip." } },
+    lan: { hands: true, speakers: { "Pro Plus": { state: "play", source: "Spotify" } } } };
+  const b = tvBand(o, PRO, 3_000);
+  assert.match(b.line3, / · “The Lost Art of the B-Side”$/);
+  assert.equal(b.about, "Songs that hid on the flip.");
+  const kept = tvBand({ ...o, who: { ...o.who, program: { slug: "b-sides", title: "B-Sides, Kept" } } }, PRO, 3_000);
+  assert.match(kept.line3, /“B-Sides, Kept”$/);
+  assert.equal(kept.about, "");
+  assert.match(renderTv({ base: "/buttons/k", rooms: [PRO], room: PRO, band: b, tiles: [] }), /<p class="dset" hidden><\/p>/);
+});
 
 test("the band, for one room: Spotify playing here pauses and skips; elsewhere it is said and nothing is offered", () => {
   const o = { state: "playing", track: "Human Fly", artists: "The Cramps", album: "Gravest Hits", device: "Pro Plus", pausable: "Pro Plus",

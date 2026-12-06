@@ -308,6 +308,34 @@
           ]
         },
         {
+          "name": "AskNewArrivals",
+          "slots": [
+            {
+              "name": "words",
+              "type": "AMAZON.SearchQuery"
+            }
+          ],
+          "samples": [
+            "new arrivals",
+            "new arrivals {words}",
+            "new arrivals doing {words}",
+            "new arrivals playing {words}",
+            "new arrivals for {words}",
+            "new arrivals with {words}",
+            "arrivals",
+            "arrivals {words}",
+            "arrivals doing {words}",
+            "arrivals playing {words}",
+            "arrivals for {words}",
+            "arrivals with {words}",
+            "d. j. new arrivals",
+            "d. j. new arrivals {words}",
+            "deejay new arrivals",
+            "deejay new arrivals {words}",
+            "ask new arrivals for {words}"
+          ]
+        },
+        {
           "name": "AskIntent",
           "slots": [
             {
@@ -1364,6 +1392,111 @@
           ]
         },
         {
+          "name": "PlayNewArrivals",
+          "slots": [
+            {
+              "name": "room",
+              "type": "HOUSE_ROOM"
+            },
+            {
+              "name": "when",
+              "type": "HOUSE_WHEN"
+            }
+          ],
+          "samples": [
+            "put on new arrivals",
+            "put on new arrivals on the {room}",
+            "put on new arrivals in the {room}",
+            "put on new arrivals on {room}",
+            "put on new arrivals in {room}",
+            "put on new arrivals {room}",
+            "put on new arrivals {when}",
+            "put on new arrivals {when} on the {room}",
+            "put on new arrivals on the {room} {when}",
+            "play new arrivals",
+            "play new arrivals on the {room}",
+            "play new arrivals in the {room}",
+            "play new arrivals on {room}",
+            "play new arrivals in {room}",
+            "play new arrivals {room}",
+            "play new arrivals {when}",
+            "play new arrivals {when} on the {room}",
+            "play new arrivals on the {room} {when}",
+            "start new arrivals",
+            "start new arrivals on the {room}",
+            "start new arrivals in the {room}",
+            "start new arrivals on {room}",
+            "start new arrivals in {room}",
+            "start new arrivals {room}",
+            "start new arrivals {when}",
+            "start new arrivals {when} on the {room}",
+            "start new arrivals on the {room} {when}",
+            "put new arrivals on",
+            "put new arrivals on the {room}",
+            "put new arrivals in the {room}",
+            "put on arrivals",
+            "put on arrivals on the {room}",
+            "put on arrivals in the {room}",
+            "put on arrivals on {room}",
+            "put on arrivals in {room}",
+            "put on arrivals {room}",
+            "put on arrivals {when}",
+            "put on arrivals {when} on the {room}",
+            "put on arrivals on the {room} {when}",
+            "play arrivals",
+            "play arrivals on the {room}",
+            "play arrivals in the {room}",
+            "play arrivals on {room}",
+            "play arrivals in {room}",
+            "play arrivals {room}",
+            "play arrivals {when}",
+            "play arrivals {when} on the {room}",
+            "play arrivals on the {room} {when}",
+            "start arrivals",
+            "start arrivals on the {room}",
+            "start arrivals in the {room}",
+            "start arrivals on {room}",
+            "start arrivals in {room}",
+            "start arrivals {room}",
+            "start arrivals {when}",
+            "start arrivals {when} on the {room}",
+            "start arrivals on the {room} {when}",
+            "put arrivals on",
+            "put arrivals on the {room}",
+            "put arrivals in the {room}",
+            "put on d. j. new arrivals",
+            "put on d. j. new arrivals on the {room}",
+            "put on d. j. new arrivals in the {room}",
+            "put on d. j. new arrivals on {room}",
+            "put on d. j. new arrivals in {room}",
+            "put on d. j. new arrivals {room}",
+            "put on d. j. new arrivals {when}",
+            "put on d. j. new arrivals {when} on the {room}",
+            "put on d. j. new arrivals on the {room} {when}",
+            "play d. j. new arrivals",
+            "play d. j. new arrivals on the {room}",
+            "play d. j. new arrivals in the {room}",
+            "play d. j. new arrivals on {room}",
+            "play d. j. new arrivals in {room}",
+            "play d. j. new arrivals {room}",
+            "play d. j. new arrivals {when}",
+            "play d. j. new arrivals {when} on the {room}",
+            "play d. j. new arrivals on the {room} {when}",
+            "start d. j. new arrivals",
+            "start d. j. new arrivals on the {room}",
+            "start d. j. new arrivals in the {room}",
+            "start d. j. new arrivals on {room}",
+            "start d. j. new arrivals in {room}",
+            "start d. j. new arrivals {room}",
+            "start d. j. new arrivals {when}",
+            "start d. j. new arrivals {when} on the {room}",
+            "start d. j. new arrivals on the {room} {when}",
+            "put d. j. new arrivals on",
+            "put d. j. new arrivals on the {room}",
+            "put d. j. new arrivals in the {room}"
+          ]
+        },
+        {
           "name": "FreshDrFunkenstein",
           "slots": [
             {
@@ -1806,6 +1939,53 @@
             "fresh start session",
             "fresh start session on the {room}",
             "fresh start session in the {room}"
+          ]
+        },
+        {
+          "name": "FreshNewArrivals",
+          "slots": [
+            {
+              "name": "room",
+              "type": "HOUSE_ROOM"
+            }
+          ],
+          "samples": [
+            "start new arrivals fresh",
+            "start new arrivals fresh on the {room}",
+            "start new arrivals fresh in the {room}",
+            "start fresh with new arrivals",
+            "start fresh with new arrivals on the {room}",
+            "start fresh with new arrivals in the {room}",
+            "a fresh start from new arrivals",
+            "a fresh start from new arrivals on the {room}",
+            "a fresh start from new arrivals in the {room}",
+            "a fresh start with new arrivals",
+            "a fresh start with new arrivals on the {room}",
+            "a fresh start with new arrivals in the {room}",
+            "a fresh set from new arrivals",
+            "a fresh set from new arrivals on the {room}",
+            "a fresh set from new arrivals in the {room}",
+            "fresh start new arrivals",
+            "fresh start new arrivals on the {room}",
+            "fresh start new arrivals in the {room}",
+            "start arrivals fresh",
+            "start arrivals fresh on the {room}",
+            "start arrivals fresh in the {room}",
+            "start fresh with arrivals",
+            "start fresh with arrivals on the {room}",
+            "start fresh with arrivals in the {room}",
+            "a fresh start from arrivals",
+            "a fresh start from arrivals on the {room}",
+            "a fresh start from arrivals in the {room}",
+            "a fresh start with arrivals",
+            "a fresh start with arrivals on the {room}",
+            "a fresh start with arrivals in the {room}",
+            "a fresh set from arrivals",
+            "a fresh set from arrivals on the {room}",
+            "a fresh set from arrivals in the {room}",
+            "fresh start arrivals",
+            "fresh start arrivals on the {room}",
+            "fresh start arrivals in the {room}"
           ]
         },
         {

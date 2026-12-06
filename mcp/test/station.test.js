@@ -424,9 +424,11 @@ test("the migration adds only what the table is missing, and drops nothing", () 
   // The shape production is running: seventeen columns and rows in them.
   assert.deepEqual(ensureColumns(fakeSql(["id", "dj", "state"])),
     ["requests.kept_slug", "requests.kept_at", "requests.unrecorded", "requests.destination", "quota_hits.calls_24h",
+      // The album's date beside what search_tracks showed (2026-12-05, New Arrivals).
+      "seen_tracks.released",
       "voice_sessions.session_id", "voice_sessions.closed_by", "voice_sessions.close_tries", "voice_sessions.retry_after",
       "voice_sessions.last_beat", "voice_sessions.cap_sec"]);
-  assert.equal(execs.filter((q) => q.startsWith("ALTER")).length, 11);
+  assert.equal(execs.filter((q) => q.startsWith("ALTER")).length, 12);
   assert.ok(execs.includes("ALTER TABLE voice_sessions ADD COLUMN close_tries INTEGER NOT NULL DEFAULT 0"));
   // MC-18: the guest a request is bound for reaches the deployed table the
   // same way, and older rows read NULL.
@@ -438,7 +440,7 @@ test("the migration adds only what the table is missing, and drops nothing", () 
   execs.length = 0;
   assert.deepEqual(
     ensureColumns(fakeSql(
-      ["id", "dj", "state", "kept_slug", "kept_at", "unrecorded", "destination", "calls_24h",
+      ["id", "dj", "state", "kept_slug", "kept_at", "unrecorded", "destination", "calls_24h", "released",
         "session_id", "closed_by", "close_tries", "retry_after", "last_beat", "cap_sec"])), []);
   assert.ok(!execs.some((q) => q.startsWith("ALTER")));
 });

@@ -31,9 +31,10 @@ const STOP_NAMES = {
   order: { mixed: "Mixed", order: "In order" },
   notes: { short: "Short", long: "Long read" },
   drift: { close: "Close", drift: "Drift", anywhere: "Anywhere" },
+  recent: { month: "This month", season: "Three months", year: "The year" },
 };
 const DIAL_NAMES = { years: "Years", hits: "Hits", landmarks: "Landmarks", albums: "Albums", same: "Same artist",
-  mood: "Mood", career: "Career", live: "Live takes", order: "Order", notes: "Notes", drift: "Genres" };
+  mood: "Mood", career: "Career", live: "Live takes", order: "Order", notes: "Notes", drift: "Genres", recent: "How new" };
 
 // A kept set's notes start on the house's default (requests.notes).
 const notesOwn = (env) => (env?.REQUEST_NOTES === "long" ? "long" : "short");
@@ -136,6 +137,14 @@ const DRIFT = {
   anywhere: "GENRES: anywhere. Contrast on purpose: the next song may come from any genre, at least 5 genres in an hour " +
     "of 16 to 18 songs.",
 };
+// HOW NEW (New Arrivals, the owner, 2026-12-05): the window the brief's
+// twelve months narrows to. The house's slice of the arrivals list narrows
+// with it (arrivals.js), and the rule it counts (tunedSpacing).
+const RECENT = {
+  month: "HOW NEW: this month. Only albums that came out in the last 31 days, every song; check each one's `released`.",
+  season: "HOW NEW: three months. Only albums that came out in the last three months, every song; check each one's `released`.",
+};
+const RECENT_DAYS = { month: 31, season: 92 };
 function lineFor(d, v) {
   switch (d.id) {
     case "years": return `YEARS: only music recorded from ${v[0]} to ${v[1]} (when the music was made, not when it was issued).`;
@@ -158,6 +167,7 @@ function lineFor(d, v) {
       ? "ORDER: in order. The career from the first record to the latest, by when the music was made, instead of early beside late; a top-up carries on from where the list ends and never goes back to the start."
       : "ORDER: mixed, not in order: the fence's records side by side for contrast, never two from one year in a row.";
     case "drift": return DRIFT[v] ?? null;
+    case "recent": return RECENT[v] ?? null;
     default: return null; // notes: the Ask form's default, nothing to curate by
   }
 }
@@ -184,6 +194,7 @@ const SHORT = {
   order: { order: "in order", mixed: "mixed" },
   notes: { short: "short notes", long: "the long read" },
   drift: { close: "one family of genres", drift: "genres drifting slowly", anywhere: "any genre" },
+  recent: { month: "this month only", season: "the last three months" },
 };
 export function tuningSummary(env, key, values = null) {
   const t = values ?? tuningOf(env, key);
@@ -199,8 +210,14 @@ export function tuningSummary(env, key, values = null) {
 // artist spacing; its other rules (Deep Dive's albums, Soul's one-artist
 // asks) stay.
 export function tunedSpacing(env, dj) {
-  const base = dj?.spacing ?? null;
-  const v = dj?.key ? tuningOf(env, dj.key).same : undefined;
+  let base = dj?.spacing ?? null;
+  const t = dj?.key ? tuningOf(env, dj.key) : {};
+  // How new, tuned: the window the house counts narrows with the dial.
+  if (base?.newWithinDays && RECENT_DAYS[t.recent]) {
+    base = { ...base, newWithinDays: RECENT_DAYS[t.recent],
+      say: String(base.say ?? "").replace("the last twelve months", t.recent === "month" ? "the last month (the listener's tuning)" : "the last three months (the listener's tuning)") };
+  }
+  const v = t.same;
   if (!v) return base;
   const { artistRun, artistPerHour, artistPerSet, batchActs, say, ...rest } = base ?? {};
   if (v === "any") return Object.keys(rest).length ? rest : null;
