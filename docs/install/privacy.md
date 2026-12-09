@@ -47,6 +47,7 @@ Your house has no usernames or passwords. Its addresses carry long keys instead,
 - **The house's app** (the link you open on your phone): anyone with it can see what's playing, start and stop music, and ask the DJs. Share it with your household only.
 - **The address you gave Claude or ChatGPT:** it can do everything the DJs can. Never post it, and leave it out of screenshots.
 - **The setup key and the recovery code:** they open the setup page. Keep them in your passwords.
+- **The square code that signs your phone in:** it opens the setup page too, for whichever phone reads it first, once, within five minutes. Show it to your own phone only; afterwards a photo of it is no use.
 - **A page kept on the Shelf** has a link of its own that needs no key, so you can send it to a friend. It is listed nowhere, but anyone who has that link can read the page.
 - **A backup file** holds all of the keys above. Keep it as safe as a password.
 

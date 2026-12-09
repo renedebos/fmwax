@@ -313,7 +313,9 @@ export class HouseSettings {
 // claims at once cannot both win: the object answers them one at a time.
 const HASH = /^[0-9a-f]{64}$/;
 const OWNER_DEVICES = 8;
-export function ownerOp(sql, { op, token = null, recovery = null, key_hash = null }) {
+// A code for the phone lasts this long, and signs in one browser.
+export const PHONE_CODE_MS = 5 * 60 * 1000;
+export function ownerOp(sql, { op, token = null, recovery = null, key_hash = null, code = null }, now = Date.now()) {
   const row = sql.exec("SELECT v FROM doc WHERE k = ?", "owner").toArray()[0];
   const o = row ? JSON.parse(row.v) : null;
   if (op === "look") {
@@ -326,6 +328,7 @@ export function ownerOp(sql, { op, token = null, recovery = null, key_hash = nul
     if (!o || !HASH.test(String(token)) || !o.tokens.includes(token)) return { ok: false, code: "not-owner" };
     const gone = o.tokens.length - 1;
     o.tokens = [token];
+    delete o.phone;
     sql.exec("INSERT OR REPLACE INTO doc (k, v) VALUES (?, ?)", "owner", JSON.stringify(o));
     return { ok: true, signed_out: gone };
   }
@@ -359,6 +362,46 @@ export function ownerOp(sql, { op, token = null, recovery = null, key_hash = nul
     sql.exec("INSERT OR REPLACE INTO doc (k, v) VALUES (?, ?)", "owner", JSON.stringify(o));
     return { ok: true };
   }
+  // A PHONE SIGNED IN FROM THE OWNER'S SCREEN (the owner, 2026-12-08: "build
+  // the qr sign in"; the install review the same day: the recovery code saved
+  // in a computer's browser is not on the phone, and a link sent by mail
+  // opens inside the mail app). A signed-in owner has a code made, shown as a
+  // QR code on that screen; the phone that sends it back within five minutes
+  // is signed in. One code waits at a time (a new one replaces it), it signs
+  // in one browser, and it is spent by its first try, in time or not. Its
+  // hash only is kept, like every token here.
+  if (op === "phone-code") {
+    if (!o || !HASH.test(String(token)) || !o.tokens.includes(token) || !HASH.test(String(code))) return { ok: false, code: "not-owner" };
+    // THE BROWSER THAT SHOWS THE CODE IS NEVER THE ONE PUSHED OUT (the review,
+    // 2026-12-08): the list keeps eight sign-ins, newest first by when each
+    // was made, and the computer that claimed the house is the oldest. Eight
+    // phones in, or one phone scanning eight times, signed that computer
+    // out while it waited. It moves to the front now, and is kept second
+    // when the phone comes in.
+    o.tokens = [token, ...o.tokens.filter((t) => t !== token)];
+    o.phone = { hash: code, exp: now + PHONE_CODE_MS, by: token };
+    sql.exec("INSERT OR REPLACE INTO doc (k, v) VALUES (?, ?)", "owner", JSON.stringify(o));
+    // `at`: when a phone last came in, as it stood when this code was made,
+    // in the same answer, so the waiting page starts from the right time.
+    return { ok: true, exp: o.phone.exp, left: PHONE_CODE_MS, at: Number(o.phone_at) || 0 };
+  }
+  if (op === "phone-in") {
+    if (!o) return { ok: false, code: "unclaimed" };
+    const p = o.phone;
+    if (!HASH.test(String(token)) || !p || p.hash !== code) return { ok: false, code: "wrong-code" };
+    delete o.phone;
+    const late = !(p.exp >= now);
+    if (!late) {
+      const by = o.tokens.includes(p.by) ? [p.by] : [];
+      o.tokens = [token, ...by, ...o.tokens.filter((t) => t !== token && t !== p.by)].slice(0, OWNER_DEVICES);
+      o.phone_at = now;
+    }
+    sql.exec("INSERT OR REPLACE INTO doc (k, v) VALUES (?, ?)", "owner", JSON.stringify(o));
+    return late ? { ok: false, code: "expired" } : { ok: true };
+  }
+  // When a phone last signed in by a code: a time and nothing else, for the
+  // owner's page that shows the code and waits to see it used.
+  if (op === "phone-at") return { at: Number(o?.phone_at) || 0 };
   return { ok: false, code: "unknown-op" };
 }
 

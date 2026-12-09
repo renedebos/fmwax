@@ -135,7 +135,7 @@ If the build fails, see [If something goes wrong](docs/install/troubleshooting.m
 Your house's setup page opens and asks for the setup key.
 
 1. **Paste your setup key** (the start page has just copied it for you) and click **Claim this house**. From now on, only a browser you have signed in can change your house's settings.
-2. You are shown a **recovery code**, once. Click **Copy the code** and paste it into your note, beside the setup key: you need it in Step 4 to sign in on your phone, and a password saved in this browser may not be on your phone. **Save it in my passwords** keeps it in this browser too, like any password.
+2. You are shown a **recovery code**, once. Click **Copy the code** and paste it into your note, beside the setup key: it signs you in on another browser, or on this one if it ever forgets you, and a password saved in this browser may not be on your other devices. **Save it in my passwords** keeps it in this browser too, like any password.
 3. **Bookmark this page.** Its address is your house's address with `/setup` at the end, and you come back to it for everything you add later. Your house's address without `/setup` says *not found*, on purpose: nothing is wrong.
 
 This browser stays signed in for a year.
@@ -153,10 +153,12 @@ Do the steps under **Level 1 · Ask a DJ** in order:
 3. **Time zone.** Already set, from your browser, when you claimed your house. Change it here if it's wrong.
 4. **Claude or ChatGPT.** This step adds your house to Claude or ChatGPT, so you can ask the DJs. Do it in a web browser, at [claude.ai](https://claude.ai) or [chatgpt.com](https://chatgpt.com): a computer's or your phone's browser both work, but the phone *apps* can't add it. The page shows each click. In ChatGPT, set **Authentication** to **None**: your house's address already carries its key. Afterwards it works in the Claude or ChatGPT app on your phone too. The step ticks once you ask *"what is playing?"* in a new chat. **In ChatGPT, start that chat from the plugin:** open **Plugins**, pick **fmwax** and click **Try in chat**. A plain new chat in ChatGPT doesn't reach your house, and the step would wait.
 5. **On your phone.** Your house has an app of its own. It is a web app: you add it to your home screen, with no app store.
-   1. Get the setup page's address onto your phone. It is your house's address with `/setup` at the end, for example `https://fmwax-house.your-name.workers.dev/setup`. On the setup page on your computer, the **On your phone** row has it with a **Copy** button (*This page's address, for your phone*): copy it and send it to yourself, in a message or an email. On your phone, open it in **Safari** (iPhone) or **Chrome** (Android), not inside the mail or message app: copy the address and paste it into the browser. Only the browser can add it to your home screen.
-   2. Open it on your phone, and sign in with the recovery code.
+   1. On the setup page on your computer, in the **On your phone** row, click **Put it on my phone**, then **Show a code for my phone**. A square code appears, good for five minutes.
+   2. Open your phone's **camera**, point it at the code, and tap the link it shows. Your house opens in the phone's browser: tap **Sign in on this phone**. Nothing to type, nothing to send to yourself.
    3. Tap **Open the house**.
    4. Add it to your home screen. **iPhone:** in Safari, tap Share (the square with the arrow), then **Add to Home Screen**. **Android:** in Chrome, tap ⋮, then **Add to Home screen** or **Install app**.
+
+   No camera, or the code won't read? The same page has the other way, under *No camera, or the code won't read*: the setup page's address, opened in Safari or Chrome on the phone, and your recovery code.
 
    It then opens like any app: what's playing, your speakers and presets, and the DJs. Anyone at home can have it too: open the house in your phone's browser and share that address with them. Whoever has it can use your house, so keep it in the household ([Links are keys](docs/install/privacy.md#links-are-keys)).
 6. **Requests preset.** Choose a preset number for your requests (1 is suggested). Your house makes a playlist for it, with a few songs in it to start with, so you can save it on the preset of each WiiM right away (see Step 5). Then ask a DJ for a set (see *Your first set*, below): it takes the place of those songs.

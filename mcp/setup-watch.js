@@ -6,13 +6,14 @@
 // drawn with; its script asks /setup/status for the same facts every few
 // seconds and reloads once one has moved, with a clock counting meanwhile.
 import { readSeen } from "./settings.js";
+import { phoneSignedAt } from "./claim.js";
 import { CURATOR_SEEN_KEY, programsKV } from "./services.js";
 import { HOURLY_KEY, workSubscriptions } from "./curator-events.js";
 import { endlessLoad, parseEndless, waiting } from "./endless.js";
 import { station } from "./station.js";
 import { HELPER_FRESH_MS } from "./now.js";
 
-export const WATCH_FACTS = ["app", "curator", "listening", "hourly", "first", "helper", "helperRead"];
+export const WATCH_FACTS = ["app", "curator", "listening", "hourly", "first", "helper", "helperRead", "phone"];
 
 // THE HOME HELPER, AS THE SETUP PAGE SAYS IT (MC-31 stage 5; Codex,
 // 2026-10-19: a line open is not a WiiM read): from its last reading, if
@@ -58,6 +59,8 @@ export async function setupFacts(env, want = WATCH_FACTS) {
     // The Work chat's hourly check (finding 17): when it was last seen.
     want.includes("hourly") && programsKV(env).get(HOURLY_KEY, { type: "json" })
       .then((r) => { out.hourly = Number(r?.at) || 0; }).catch(() => {}),
+    // When a phone last signed in by a code on the owner's screen.
+    want.includes("phone") && phoneSignedAt(env).then((at) => { if (at !== null) out.phone = at; }),
     want.includes("first") && firstSet(env).then((f) => { out.first = f?.state ?? ""; }).catch(() => {}),
     (want.includes("helper") || want.includes("helperRead")) && station(env, "helper-get", {}).then((h) => {
       if (want.includes("helper")) out.helper = !!h?.hands;

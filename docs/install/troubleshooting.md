@@ -16,6 +16,8 @@ Can't find your problem here? Please report it with [the Install problem form](h
 ## Claiming your house
 
 - **The setup key is refused, or the page says it is too short.** In Cloudflare, open **Workers & Pages**, your house, **Settings**, **Variables and Secrets**. Edit **SETUP_KEY**, paste a new password of 24 characters or more, and save. The [start page](https://renedebos.github.io/fmwax/)'s **Make a new key** makes one: copy it into your note first. Then claim your house again.
+- **The phone says the code "has been used" or is "more than five minutes old".** The square code on the setup page signs in one phone, once, within five minutes. On the computer, click **Make a new code** and point the camera at the new one.
+- **The phone's camera doesn't react to the code.** Hold the phone a little further from the screen, and turn the screen's brightness up. Or use the other way, on the same page: *No camera, or the code won't read*.
 - **Lost the recovery code, but still signed in somewhere:** on the setup page, click **Make a new recovery code**.
 - **Lost the recovery code and every signed-in browser:** your Cloudflare account is the way back. Old sign-ins and the old code then stop working.
   - **A house from the Deploy button:** set **SETUP_KEY** again in Cloudflare (as above). On the setup page, open **Claim it again with a new setup key**, paste it, and click **Claim**.

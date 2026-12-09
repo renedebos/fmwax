@@ -254,11 +254,14 @@ export async function setupChecklist(env, owner, { base = null, origin = null, n
   if (base) {
     // How it reaches the phone (Codex, 2026-10-17: the link opened another
     // tab on the computer): this page's address, signed in with the code.
-    core.push({ title: "On your phone", state: "unknown", href: `${base}/wiim`, label: "Open the house", newTab: true, always: true,
-      ...(origin ? { copy: { label: "This page's address, for your phone", value: `${origin}/setup` } } : {}),
-      detail: "On your phone, open this page's address (below) and sign in with your recovery code. Then tap Open the house " +
-        "there and add it to the home screen, so it opens like an app. iPhone: in Safari, tap Share (the square with the " +
-        "arrow), then Add to Home Screen. Android: in Chrome, tap ⋮, then Add to Home screen or Install app." });
+    // Since 2026-12-08 the way there is a code this page shows and the
+    // phone's camera reads (/setup/phone): nothing to send, nothing to type.
+    // The address and the recovery code stay as the other way, on that page.
+    core.push({ title: "On your phone", state: "unknown", href: "/setup/phone", label: "Put it on my phone", always: true,
+      also: { href: `${base}/wiim`, label: "Open the house" },
+      detail: "Your house's app, on your phone's home screen. On your computer, choose Put it on my phone: it shows a code " +
+        "your phone's camera reads, and the phone is signed in. Then, on the phone, tap Open the house and add it to the " +
+        "home screen. Reading this on the phone already? Open the house, below." });
   }
   const guests = liveGuests(env).sort((a, b) => a.btn - b.btn);
   if (!guests.length) {

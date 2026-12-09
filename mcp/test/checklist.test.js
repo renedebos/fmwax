@@ -123,17 +123,17 @@ test("a done step keeps a way back to its page (the owner's second run, 2026-10-
   assert.deepEqual([saved.state, saved.href, saved.always], ["done", "/buttons/k/wiim", true]);
 });
 
-test("the house on the phone: how to add it to the home screen, a link that opens it in a new tab, counted neither way", async () => {
+test("the house on the phone: a code for it first, the house's own link beside, counted neither way", async () => {
   const e = await house({ PROGRAM_LIBRARY_KEY: "pagekey12345" });
-  const list = await setupChecklist(e, { claimed_at: new Date().toISOString() }, { base: "/buttons/pagekey12345" });
+  const list = await setupChecklist(e, { claimed_at: new Date().toISOString() }, { base: "/buttons/pagekey12345", origin: ORIGIN });
   const r = row(list, "On your phone");
   assert.equal(r.state, "unknown", "not seen from here: neither for nor against");
-  assert.deepEqual([r.href, r.newTab], ["/buttons/pagekey12345/wiim", true]);
-  assert.match(r.detail, /iPhone: in Safari, tap Share[^.]*, then Add to Home Screen\. Android: in Chrome, tap ⋮, then Add to Home screen or Install app\./);
-  // How it gets to the phone (Codex, 2026-10-17): this page's address, signed in with the code.
-  const withOrigin = await setupChecklist(e, { claimed_at: new Date().toISOString() }, { base: "/buttons/pagekey12345", origin: ORIGIN });
-  assert.deepEqual(row(withOrigin, "On your phone").copy, { label: "This page's address, for your phone", value: `${ORIGIN}/setup` });
-  assert.match(row(withOrigin, "On your phone").detail, /sign in with your recovery code/);
+  // How it gets to the phone (2026-12-08): a code this page shows and the
+  // phone's camera reads; the address and the recovery code are on that page.
+  assert.deepEqual([r.href, r.label, r.newTab], ["/setup/phone", "Put it on my phone", undefined]);
+  assert.deepEqual(r.also, { href: "/buttons/pagekey12345/wiim", label: "Open the house" });
+  assert.equal(r.copy, undefined, "nothing to send to yourself any more");
+  assert.match(r.detail, /a code\s+your phone's camera reads/);
 });
 
 test("all the house can check done, with steps it cannot see: said so, never \"set up\" (Codex, 2026-10-17)", async () => {

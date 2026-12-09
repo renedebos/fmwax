@@ -6400,7 +6400,96 @@ const SETUP_CSS = `
 .use .setcode{margin:.9rem 0 .3rem;padding:.9rem 1rem;border-radius:12px;background:var(--q-tint);color:var(--ink);
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:var(--fs-20);letter-spacing:.06em;text-align:center;
   overflow-wrap:anywhere;user-select:all}
+.use .setqr{margin:1rem 0 .4rem;display:grid;justify-items:start;gap:.5rem}
+.use .setqr svg{display:block;width:min(100%,264px);height:auto;border-radius:12px;border:1px solid var(--rule-soft)}
+.use .setqr.spent svg{opacity:.12}
 `;
+// THE HOUSE ON THE PHONE (2026-12-08, the owner: "build the qr sign in"): the
+// owner's page shows a code the phone's camera reads; the phone lands on
+// /setup/in, taps once, and comes back here signed in, where the same page
+// tells it the two things left: open the house, add it to the home screen.
+const PHONE_HOME_STEPS = `<b>iPhone:</b> in Safari, tap Share (the square with the arrow), then <b>Add to Home
+        Screen</b>. <b>Android:</b> in Chrome, tap ⋮, then <b>Add to Home screen</b> or <b>Install app</b>.`;
+function setupPhoneHtml({ svg = null, left = null, before = null, signed = false, done = false, house = null, address = null }) {
+  const back = `<a class="setback" href="/setup">${icon("back", 16)} Back to the checklist</a>`;
+  const other = address ? `
+    <details class="setkey">
+      <summary>No camera, or the code won't read</summary>
+      <p class="sgntext">Open this address on your phone, in Safari (iPhone) or Chrome (Android), and sign in with your
+        recovery code:</p>
+      <code>${esc(address)}</code><button class="setcopy" type="button" data-copy="${esc(address)}" hidden>Copy</button>
+    </details>` : "";
+  const make = (label) => `<form class="setform" method="post" action="/setup/phone">
+      <button class="sgo" type="submit" data-busy="Making a code…">${label}</button>
+    </form>`;
+  // ON THE PHONE, just signed in: the two things left, and nothing else.
+  if (signed) {
+    return `<section class="ucard" aria-labelledby="scard">
+    <h2 id="scard">This phone is signed in<span class="usub">Two taps left</span></h2>
+    <ol class="sgntext setsteps">
+      <li>Tap <b>Open the house</b>, below. It is your house's app.</li>
+      <li>There, add it to your home screen, so it opens like any app. ${PHONE_HOME_STEPS}</li>
+    </ol>
+    ${house ? `<a class="sgo" href="${esc(house)}">Open the house</a>` : `<p class="unote">The house has no pages of its own yet: finish the checklist's first steps on the computer, then open the checklist here.</p>`}
+  </section>
+  ${back}`;
+  }
+  // ON THE COMPUTER, the code on show: what the phone does with it.
+  if (svg) {
+    return `<section class="ucard" aria-labelledby="scard">
+    <h2 id="scard">Point your phone at this<span class="usub">Good for five minutes, for one phone</span></h2>
+    <div class="setqr" id="setqr" data-left="${Number(left) || 0}">${svg}
+      <p class="setsaid" id="setqrout" hidden>This code has run out. Make a new one.</p>
+    </div>
+    <ol class="sgntext setsteps">
+      <li>Open your phone's <b>camera</b> and point it at the code. Tap the link it shows.</li>
+      <li>On the phone, tap <b>Sign in on this phone</b>.</li>
+      <li>Then, still on the phone: <b>Open the house</b>, and add it to the home screen. The phone's page says how.</li>
+    </ol>
+    <p class="unote">This page says so once your phone is in. The code works once: a photo of it is no use afterwards.
+      Anyone who reads it first is signed in to your house's setup, so show it to your own phone only.</p>
+    ${make("Make a new code")}${other}
+    ${before === null ? "" : setupWatchTag({ phone: before }, "/setup/phone?done=1")}
+  </section>
+  ${back}`;
+  }
+  return `<section class="ucard" aria-labelledby="scard">
+    <h2 id="scard">On your phone<span class="usub">Your house's app, on its home screen</span></h2>${done ? `
+    <p class="setsaid">Your phone is signed in. On the phone: tap <b>Open the house</b>, then add it to the home
+      screen.</p>` : ""}
+    <p class="sgntext">${done ? "Another phone, or a tablet? The same again: this" : "Your house has an app of its own: a web app you add to your phone's home screen, with no app store. This"}
+      page shows a code, your phone's camera reads it, and the phone is signed in, with nothing to type or send.</p>
+    ${make(done ? "Show a code for another phone" : "Show a code for my phone")}
+    <p class="unote">Do this on your <b>computer</b>, with the phone in your hand. Already reading this on the phone?
+      Then it is signed in: ${house ? `<a href="${esc(house)}">open the house</a>` : "open the house from the checklist"} and add it to the home screen.
+      ${PHONE_HOME_STEPS}</p>${other}
+  </section>
+  ${back}`;
+}
+// The phone's side of it: the code is in the address's fragment, which the
+// script puts into the form; one tap sends it.
+function setupPhoneInHtml() {
+  return `<section class="ucard" aria-labelledby="scard">
+    <h2 id="scard">Sign this phone in<span class="usub">With the code from your setup page</span></h2>
+    <div id="pin" hidden>
+      <p class="sgntext">You pointed this phone at the code on your house's setup page. One tap signs this browser
+        in.</p>
+      <form class="setform" method="post" action="/setup/in">
+        <input type="hidden" name="code" id="pcode" value="">
+        <button class="sgo" type="submit" data-busy="Signing in…">Sign in on this phone</button>
+      </form>
+      <p class="unote">This should be <b>Safari</b> on an iPhone, or <b>Chrome</b> on Android: only the phone's own
+        browser can put your house on the home screen. Opened inside another app? Open this page in the browser first
+        (the app's menu has <i>Open in Safari</i> or <i>Open in Chrome</i>), then tap.</p>
+    </div>
+    <div id="pno">
+      <p class="sgntext">No code came with this address. On your computer, open your house's setup page, choose
+        <b>Put it on my phone</b> in the <b>On your phone</b> step, and point this phone's camera at the code it
+        shows.</p>
+      <p class="setnext"><a href="/setup">Or sign in with your recovery code</a></p>
+    </div>
+  </section>`;
+}
 // One mark per state, told apart by shape as well as colour: a filled tick,
 // a ring with "!", an empty ring, a dashed ring with "?".
 function setupMark(state) {
@@ -7398,7 +7487,7 @@ function setupTimezoneHtml({ current, fileSays }) {
   </section>
   <a class="setback" href="/setup">${icon("back", 16)} Back to the checklist</a>`;
 }
-export function renderSetup({ state, recovery = null, flash = null, checklist = null, speaker = null, timezone = null, app = null, assistant = null, helper = null, rows = [], requests = null, curator = null, endless = null, djpreset = null, talk = null, keys = null, updates = null }) {
+export function renderSetup({ state, recovery = null, flash = null, checklist = null, speaker = null, timezone = null, app = null, assistant = null, helper = null, rows = [], requests = null, curator = null, endless = null, djpreset = null, talk = null, keys = null, updates = null, phone = null }) {
   const flashHtml = flash ? `<div class="flash" role="status"><p>${esc(flash)}</p></div>` : "";
   const card = (title, sub, body) => `<section class="ucard" aria-labelledby="scard">
     <h2 id="scard">${esc(title)}<span class="usub">${esc(sub)}</span></h2>
@@ -7447,6 +7536,8 @@ export function renderSetup({ state, recovery = null, flash = null, checklist = 
     : state === "check" ? setupCheckHtml(rows)
     : state === "keys" ? setupKeysHtml(keys)
     : state === "updates" ? setupUpdatesHtml(updates)
+    : state === "phone" ? setupPhoneHtml(phone ?? {})
+    : state === "phonein" ? setupPhoneInHtml()
     : card("This house has an owner", "Sign in with the recovery code", `
     <div id="signin">
     <p class="sgntext">If it is yours and this is a new phone or browser, enter the recovery code you were given
@@ -7534,6 +7625,27 @@ export function renderSetup({ state, recovery = null, flash = null, checklist = 
   b.addEventListener("click", function () {
     navigator.clipboard.writeText(c.textContent.trim()).then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Select it and copy"; });
   });
+})();
+</script>` : ""}${state === "phonein" ? `
+<script>
+(function () {
+  // The code rides in the fragment, which is never sent: into the form here.
+  // Left in the address, so "Open in Safari" from another app carries it.
+  var h = location.hash.slice(1), c = document.getElementById("pcode");
+  var yes = document.getElementById("pin"), no = document.getElementById("pno");
+  if (!c || !yes || !no || !/^[A-Za-z0-9_-]{22}$/.test(h)) return;
+  c.value = h; yes.hidden = false; no.hidden = true;
+})();
+</script>` : ""}${state === "phone" && phone?.svg ? `
+<script>
+(function () {
+  // A code that has run out is said, not left on show. Counted from when the
+  // page arrived, by how long the house gave it: this computer's clock may
+  // be wrong, and a fast one called every new code spent.
+  var q = document.getElementById("setqr"), o = document.getElementById("setqrout");
+  var left = q ? Number(q.getAttribute("data-left")) : 0;
+  if (!q || !o || !(left > 0)) return;
+  setTimeout(function () { q.className += " spent"; o.hidden = false; }, left);
 })();
 </script>` : ""}${state === "timezone" ? `
 <script>

@@ -141,6 +141,39 @@ export async function recoverOwner(env, code) {
   return out.ok ? { ok: true, token } : out;
 }
 
+// A CODE FOR THE PHONE (2026-12-08; settings.js ownerOp, "phone-code"): made
+// for the signed-in owner and drawn as a QR code on the setup page; the phone
+// that sends it back is signed in. 16 random bytes; the house keeps its hash.
+export const PHONE_CODE_SHAPE = /^[A-Za-z0-9_-]{22}$/;
+export function newPhoneCode() {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+const phoneHash = (code) => sha(`phone-in:${code}`);
+// { ok, code, exp } for the owner's page, or not-owner.
+export async function phoneCode(env, request) {
+  const t = cookieToken(request);
+  if (!t) return { ok: false, code: "not-owner" };
+  const code = newPhoneCode();
+  const out = await ownerCall(env, { op: "phone-code", token: await sha(t), code: await phoneHash(code) });
+  return out.ok ? { ok: true, code, exp: out.exp, left: out.left, at: out.at } : out;
+}
+// The phone's side: { ok, token } for its cookie, or wrong-code / expired.
+export async function phoneSignIn(env, code) {
+  const c = String(code ?? "").trim();
+  if (!PHONE_CODE_SHAPE.test(c)) return { ok: false, code: "wrong-code" };
+  const token = newToken();
+  const out = await ownerCall(env, { op: "phone-in", token: await sha(token), code: await phoneHash(c) });
+  return out.ok ? { ok: true, token } : out;
+}
+// When a phone last signed in by a code (0: never), for the waiting page;
+// null when the store does not say, so a failed read is never a change.
+export async function phoneSignedAt(env) {
+  try {
+    const at = (await ownerCall(env, { op: "phone-at" }))?.at;
+    return Number.isFinite(Number(at)) && at !== null && at !== undefined ? Number(at) : null;
+  } catch { return null; }
+}
+
 // THE HOME HELPER'S PAIRING CODE (the first Windows laptop, 2026-10-21: the
 // setup page's second Copy, the key, went on top of the first, and a pasted
 // key showed nothing at all where Ctrl+V gave nothing). The page's one

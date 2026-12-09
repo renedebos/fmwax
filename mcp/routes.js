@@ -17,7 +17,7 @@ import {
 import { iconBytes } from "./icons.js";
 import { githubRepo, updateFacts, versionLine } from "./updates.js";
 import { MADE_KEYS, choosePageSetting, choosePageSettings, claimedInStore, giveHouseKey, houseClaimed, noteSeen, noteToolFetch, readSeen, readToolList, renewHouseKey, toolClient } from "./settings.js";
-import { claimHouse, cookieToken, ensureClaimMark, ensureHouseKeys, helperPairCheck, helperPairCode, helperPairFirst, isOwner, newRecoveryCode, ownerCookie, ownerState, recoverOwner, sameSecret, SETUP_KEY_MIN, setupOpen, signOutOthers } from "./claim.js";
+import { claimHouse, cookieToken, ensureClaimMark, ensureHouseKeys, helperPairCheck, helperPairCode, helperPairFirst, isOwner, newRecoveryCode, ownerCookie, ownerState, phoneCode, phoneSignIn, recoverOwner, sameSecret, SETUP_KEY_MIN, setupOpen, signOutOthers } from "./claim.js";
 import { setupChecklist, zoneValid } from "./checklist.js";
 import { checkHouse, makeBackup, restoreBackup } from "./backup.js";
 import { READ_ENVELOPE, READ_ACTION, CONTROL_PORT, CONTROL_PATH } from "./keymap.js";
@@ -680,7 +680,8 @@ export async function handleRequest(request, env, ctx) {
       url.pathname === "/setup/restore" || url.pathname === "/setup/check" || url.pathname === "/setup/name" || url.pathname === "/setup/identify" ||
       url.pathname === "/setup/requests" || url.pathname === "/setup/curator" || url.pathname === "/setup/curator/wake" ||
       url.pathname === "/setup/curator/use" || url.pathname === "/setup/status" || url.pathname === "/setup/keys" || url.pathname === "/setup/updates" ||
-      url.pathname === "/setup/updates/on" || url.pathname === "/setup/endless" || url.pathname === "/setup/dj-preset" || url.pathname === "/setup/talk" || url.pathname === "/setup/saved") {
+      url.pathname === "/setup/updates/on" || url.pathname === "/setup/endless" || url.pathname === "/setup/dj-preset" || url.pathname === "/setup/talk" || url.pathname === "/setup/saved" ||
+      url.pathname === "/setup/phone" || url.pathname === "/setup/in") {
       // A SETUP KEY TOO SHORT (MC-34): the Deploy button's form takes any
       // password, and one under 24 characters keeps the door shut. Said
       // here, with the way out, rather than a bare 404 on a new house.
@@ -737,7 +738,11 @@ export async function handleRequest(request, env, ctx) {
       // (Codex, 2026-10-17): nothing asks the house's store before the claim
       // places it.
       if (!claimed && url.pathname !== "/setup/claim" && url.pathname !== "/setup/recover") {
-        return Response.redirect(new URL("/setup", url).toString(), 303);
+        // The phone's page comes with a code in its fragment, and a browser
+        // carries a fragment over a redirect that names none: /setup would
+        // then take the code for a setup key (the review, 2026-12-08). An
+        // empty fragment of our own stops that.
+        return Response.redirect(new URL(url.pathname === "/setup/in" ? "/setup#" : "/setup", url).toString(), 303);
       }
       // THE FIRST SETTING CHOSEN ON THE PAGE (stage 6): the default speaker,
       // from the house's rooms. The owner's only; anyone else is sent back.
@@ -940,6 +945,20 @@ export async function handleRequest(request, env, ctx) {
         try { await choosePageSetting(env, "UPDATES_ON", up.own); } catch { /* step 1 shows again; harmless */ }
         return new Response(null, { status: 303, headers: { location: up.turnOn, "cache-control": "no-store" } });
       }
+      // THE HOUSE ON THE PHONE, BY A CODE ON THIS SCREEN (the owner,
+      // 2026-12-08: "build the qr sign in"; claim.js phoneCode). /setup/phone
+      // is the owner's: its button makes a code, drawn as a QR code of
+      // /setup/in#<code>. The code rides in the address's fragment, which no
+      // browser sends, so it is in no request line and no log; the phone's
+      // page reads it and posts it. /setup/in is anyone's, like the recovery
+      // form: the code is what is asked.
+      const phoneInfo = (more = {}) => ({ house: env.PROGRAM_LIBRARY_KEY ? `/buttons/${env.PROGRAM_LIBRARY_KEY}/wiim` : null,
+        address: `${url.origin}/setup`, ...more });
+      if (url.pathname === "/setup/phone" && request.method === "GET") {
+        if (!(await isOwner(env, request))) return Response.redirect(new URL("/setup", url).toString(), 303);
+        return setupPage({ state: "phone", phone: phoneInfo({ signed: url.searchParams.get("signed") === "1", done: url.searchParams.get("done") === "1" }) });
+      }
+      if (url.pathname === "/setup/in" && request.method === "GET") return setupPage({ state: "phonein" });
       // BACKUP AND REPAIR (backup.js): the owner's only, every one.
       if (["/setup/backup", "/setup/restore", "/setup/check"].includes(url.pathname) && request.method === "GET") {
         if (!(await isOwner(env, request))) return Response.redirect(new URL("/setup", url).toString(), 303);
@@ -1436,6 +1455,26 @@ export async function handleRequest(request, env, ctx) {
           return setupPage({ state: "owned", flash: "This house already has an owner." }, 409);
         }
         return setupPage({ state: "open", flash: "That is not this house's setup key." }, 403);
+      }
+      if (url.pathname === "/setup/phone") {
+        const made = await phoneCode(env, request);
+        if (!made.ok) return Response.redirect(new URL("/setup", url).toString(), 303);
+        const svg = qrSvg(`${url.origin}/setup/in#${made.code}`, { label: "A code that signs your phone in to this house" });
+        // `before`: when a phone last came in, as the store had it when it
+        // made this code; the page watches for it to move. `left`: how long
+        // the code lasts, by the house's clock, never the computer's.
+        return setupPage({ state: "phone", phone: phoneInfo({ svg, left: made.left, before: Number(made.at) || 0 }) });
+      }
+      if (url.pathname === "/setup/in") {
+        const out = await phoneSignIn(env, form?.get("code"));
+        // Signed in: on by GET, so a reload never posts the spent code.
+        if (out.ok) {
+          return new Response(null, { status: 303, headers: { location: "/setup/phone?signed=1", "cache-control": "no-store",
+            "set-cookie": ownerCookie(out.token) } });
+        }
+        return setupPage({ state: "phonein", flash: out.code === "expired"
+          ? "That code is more than five minutes old. On the computer, make a new one and point the camera at it again."
+          : "That code has been used, or a newer one replaced it. On the computer, make a new one and point the camera at it again." }, 403);
       }
       if (url.pathname === "/setup/code") {
         const made = await newRecoveryCode(env, request);
