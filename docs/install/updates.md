@@ -46,6 +46,8 @@ Only if you use it. The helper is a separate program on a computer at home, and 
 
 **When the helper last changed:**
 
+- **25 November 2026:** for a Spotify song a WiiM holds paused or stopped, it passes on the cover, the album and where in the song it is, so the app and the [TV page](tv.md) still show it, with About this song.
+- **19 November 2026:** it can set the volume for the − and + buttons in the app, and it always answers what your house asks of it, so a press no longer waits on a WiiM that stays silent.
 - **16 November 2026:** it reads the WiiMs every 3 seconds (it was every 10), so the app and the [TV page](tv.md) follow a new song sooner. For music that isn't Spotify it also passes on the album, the cover and where in the song it is, and it can skip and go back.
 
 ## The fmwax TV app is updated separately
@@ -54,6 +56,7 @@ Only if you use it. Updating your house does not touch the app on your TV. Downl
 
 **When the app last changed:**
 
+- **1 December 2026, version 1.7:** what you say on Guide reaches your house without passing through a web address, and is never asked twice. New, and only if you ask for it: [Home back to TV sound](tv.md#the-fmwax-tv-app), for a TV whose sound goes through a Denon receiver.
 - **19 November 2026, version 1.6:** the first download.
 
 ## After some updates: connect Claude or ChatGPT again

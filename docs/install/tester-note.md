@@ -10,7 +10,7 @@ Thanks for trying fmwax. It puts radio-style DJs on your WiiM's preset buttons, 
 
 - A WiiM speaker, set up in the WiiM Home app.
 - Spotify Premium.
-- Claude Pro (or higher), or ChatGPT Plus (or higher). ChatGPT's free plan worked in one test (a set made and played from the chat). Nobody has tried Claude's free plan yet: if you're on a free plan, please try anyway and tell me how far you get.
+- Claude or ChatGPT. A paid plan is best: Claude Pro (or higher), or ChatGPT Plus (or higher), and Endless needs one. ChatGPT's free plan worked in one test (a set made and played from the chat). Nobody has tried Claude's free plan yet: if you're on a free plan, please try anyway and tell me how far you get.
 - A free Cloudflare account, and a free GitHub account if you use the Deploy button. (Start here also gives a way without GitHub.)
 - A computer with a web browser.
 - About an hour, plus 30 to 45 minutes if you add Endless. Most of the time is saving presets on the WiiM.

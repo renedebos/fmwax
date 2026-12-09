@@ -9,7 +9,7 @@ setup page's curator page sets it up and gives the notes below; this file
 has the same words, and a test keeps them the same.
 
 **On Claude (a paid plan):** a scheduled task at claude.ai with the
-"fmwax curator" connector (the curator's seven tools only), an hourly check,
+"fmwax curator" connector (the curator's own tools only), an hourly check,
 and an API trigger the house rings by web call (`REQUEST_ROUTINE_ID`,
 `REQUEST_ROUTINE_TOKEN`; writes.js `fireRoutine`). Its note:
 
@@ -23,8 +23,8 @@ environment of the Claude account. A new environment's network access is
 cannot open Wikipedia, MusicBrainz or the music press, and a long read then
 rests on search summaries. In the author's house, a long read written with
 only Wikipedia allowed had 21 Wikipedia pages among its 23 sources; with
-*Full* access the next one read interviews and the press of the time. The setup page's
-fourth step says where the setting is (claude.ai/code, the environment's
+*Full* access the next one read interviews and the press of the time. The curator page's
+third step, *Its internet access*, says where the setting is (claude.ai/code, the environment's
 settings, Network access: Full). The house's connector is not affected
 either way: it travels through Anthropic's servers.
 

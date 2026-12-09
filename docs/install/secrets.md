@@ -167,7 +167,7 @@ already bound in every install, so nothing changes in the config's shape.
 (The GitHub doorbell repo and its `GITHUB_TOKEN`, the ring before
 2026-10-16, were removed on 2026-10-23.) The routine works
 through the "fmwax curator" connector (`/mcp/<AGENT_SECRET>`, the curator's
-seven tools only), so it needs no `AGENT_SECRET` in its environment either.
+own tools only), so it needs no `AGENT_SECRET` in its environment either.
 Rotating the token: generate a new one on the routine's page, push it with
 `wrangler secret put REQUEST_ROUTINE_TOKEN`; the old one stops at once.
 
@@ -181,6 +181,14 @@ short-lived credential and never the key). Billed by OpenAI per minute of
 conversation; the server keeps a
 daily ledger and refuses new sessions past the house's cap. Without the key
 the Talk tab is not drawn and its doors do not exist.
+
+**Adding one of the three keys below without a terminal** (a house from the
+Deploy button has none): in Cloudflare, open **Workers & Pages**, your
+house, **Settings**, **Variables and Secrets**, and click **Add**. Choose the
+type **Secret**, type the name exactly as it is written here (for example
+`GENIUS_TOKEN`), paste the value, and click **Deploy**. It is kept through
+every later update. Where a line below says `wrangler secret put NAME`,
+this does the same.
 
 **Last.fm for the DJs** (2026-10-18, `mcp/lastfm.js`) — the curator's `look_up_artist`:
 who Last.fm's listeners play alongside an artist, and their songs by

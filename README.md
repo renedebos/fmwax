@@ -25,7 +25,7 @@ The extras can be added at any level.
 
 ## Install it
 
-Read **[Start here](START-HERE.md)** first. It takes under an hour, all in your browser. Then begin at the start page, which makes your house's setup key and has the Deploy button:
+Read **[Start here](START-HERE.md)** first. It takes about an hour, nearly all of it in your browser (the last step is in the Spotify and WiiM Home apps). Then begin at the start page, which makes your house's setup key and has the Deploy button:
 
 **[Open the start page](https://renedebos.github.io/fmwax/)**
 

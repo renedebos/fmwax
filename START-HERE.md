@@ -36,7 +36,7 @@ Nothing else is paid. Nothing is shared with the author: everything runs on your
 
 ## What you need
 
-- **A WiiM speaker** (Mini, Pro, Pro Plus, Ultra, Amp…), already set up in the WiiM Home app, on the same Wi-Fi as your phone.
+- **A WiiM speaker** (Mini, Pro, Pro Plus, Ultra, Amp, Sound…), already set up in the WiiM Home app, on the same Wi-Fi as your phone.
 - **A computer with a web browser**, a laptop or a desktop. Some steps only work in a browser on a computer.
 - **Under an hour.** The two sign-ups and the Spotify step take the longest.
 
@@ -81,6 +81,8 @@ In this guide, your own fmwax is called **your house**. It has a web address of 
 
 ## Step 1. Open the start page
 
+**First, check this browser.** If it is signed in to other Cloudflare or GitHub accounts (from work, say), do this whole guide in a private (incognito) window, starting now, so fmwax can't land on the wrong account. The start page makes a new key in every window: use the key of the window you install from, and no other.
+
 **[Open the start page](https://renedebos.github.io/fmwax/)** and keep it open.
 
 It makes your house's *setup key*: a password that proves the house is yours. The key is made in your own browser and sent nowhere. The page also has the Deploy button for Step 2, and at the end it copies the key and opens your house's setup page, where you paste it. The key is never put in a web address.
@@ -90,8 +92,6 @@ Copy the key into a note of your own too, in case the page is closed before you 
 *Would you rather make your own?* Any password of **24 characters or more** works. Write it in a note first, and always paste it, never type it: Cloudflare's form hides what you type, so a wrong character goes unnoticed and locks you out.
 
 ## Step 2. Press the Deploy button
-
-If you are signed in to other Cloudflare or GitHub accounts in this browser, open the start page in a private (incognito) window, so fmwax can't land on the wrong account.
 
 Press **Deploy to Cloudflare** on the start page, or this button:
 
@@ -126,7 +126,7 @@ Press **Deploy to Cloudflare** on the start page, or this button:
 
    Then click **Deploy**, at the bottom right.
 5. **Wait about a minute.** The steps turn green one by one. The log underneath ends with **Success! Build completed**. A few lines above that is your house's address, as plain text. It looks like `https://fmwax-house.your-name.workers.dev`. (Cloudflare's own pages may say "No URLs enabled": the address works all the same.)
-6. **Click Copy build log** (top right of the log), **paste it into the start page's last box**, check the address it shows is your house's, and click **Copy my key and open my setup page**. The start page finds the address in the log, copies your key, and opens your house's setup page in a new tab. (Without the start page: copy the address from the log into your browser's address bar. It goes to the setup page.)
+6. **Click Copy build log** (top right of the log), **paste it into the start page's last box**, check the address it shows is your house's (it starts with `https://fmwax-house.`), and click **Copy my key and open my setup page**. The start page finds the address in the log, copies your key, and opens your house's setup page in a new tab. (Without the start page: copy the address from the log into your browser's address bar. It goes to the setup page.)
 
 If the build fails, see [If something goes wrong](docs/install/troubleshooting.md).
 
@@ -135,7 +135,8 @@ If the build fails, see [If something goes wrong](docs/install/troubleshooting.m
 Your house's setup page opens and asks for the setup key.
 
 1. **Paste your setup key** (the start page has just copied it for you) and click **Claim this house**. From now on, only a browser you have signed in can change your house's settings.
-2. You are shown a **recovery code**, once. Click **Save it in my passwords**: your browser offers to keep it, like any password. Or click **Copy the code** and paste it into your note. You need it to sign in on your phone or another browser.
+2. You are shown a **recovery code**, once. Click **Copy the code** and paste it into your note, beside the setup key: you need it in Step 4 to sign in on your phone, and a password saved in this browser may not be on your phone. **Save it in my passwords** keeps it in this browser too, like any password.
+3. **Bookmark this page.** Its address is your house's address with `/setup` at the end, and you come back to it for everything you add later. Your house's address without `/setup` says *not found*, on purpose: nothing is wrong.
 
 This browser stays signed in for a year.
 
@@ -150,9 +151,9 @@ Do the steps under **Level 1 · Ask a DJ** in order:
 1. **Spotify.** Your house needs its own free "app" entry in Spotify's developer website, so it can use your Spotify account. The page tells you exactly what to click and what to paste. At the end, you sign in to Spotify.
 2. **Speakers.** Your house finds your speakers through Spotify. Check which ones are WiiM speakers, then pick the one music plays on by default. If a WiiM shows up as a code instead of its name, click **Play on it** to hear which one it is, then name it. If no speaker shows up at all, play any song on your WiiM from the Spotify app (choose the WiiM as the speaker there), then click **find again** on the page.
 3. **Time zone.** Already set, from your browser, when you claimed your house. Change it here if it's wrong.
-4. **Claude or ChatGPT.** This step adds your house to Claude or ChatGPT, so you can ask the DJs. Do it in a web browser, at [claude.ai](https://claude.ai) or [chatgpt.com](https://chatgpt.com): a computer's or your phone's browser both work, but the phone *apps* can't add it. The page shows each click. In ChatGPT, set **Authentication** to **None**: your house's address already carries its key. Afterwards it works in the Claude or ChatGPT app on your phone too.
+4. **Claude or ChatGPT.** This step adds your house to Claude or ChatGPT, so you can ask the DJs. Do it in a web browser, at [claude.ai](https://claude.ai) or [chatgpt.com](https://chatgpt.com): a computer's or your phone's browser both work, but the phone *apps* can't add it. The page shows each click. In ChatGPT, set **Authentication** to **None**: your house's address already carries its key. Afterwards it works in the Claude or ChatGPT app on your phone too. The step ticks once you ask *"what is playing?"* in a new chat. **In ChatGPT, start that chat from the plugin:** open **Plugins**, pick **fmwax** and click **Try in chat**. A plain new chat in ChatGPT doesn't reach your house, and the step would wait.
 5. **On your phone.** Your house has an app of its own. It is a web app: you add it to your home screen, with no app store.
-   1. Get the setup page's address onto your phone. It is your house's address with `/setup` at the end, for example `https://fmwax-house.your-name.workers.dev/setup`. On the setup page on your computer, the **On your phone** row has it with a **Copy** button (*This page's address, for your phone*): copy it and send it to yourself, in a message or an email.
+   1. Get the setup page's address onto your phone. It is your house's address with `/setup` at the end, for example `https://fmwax-house.your-name.workers.dev/setup`. On the setup page on your computer, the **On your phone** row has it with a **Copy** button (*This page's address, for your phone*): copy it and send it to yourself, in a message or an email. On your phone, open it in **Safari** (iPhone) or **Chrome** (Android), not inside the mail or message app: copy the address and paste it into the browser. Only the browser can add it to your home screen.
    2. Open it on your phone, and sign in with the recovery code.
    3. Tap **Open the house**.
    4. Add it to your home screen. **iPhone:** in Safari, tap Share (the square with the arrow), then **Add to Home Screen**. **Android:** in Chrome, tap ⋮, then **Add to Home screen** or **Install app**.
@@ -177,8 +178,10 @@ Do this once on each WiiM. You never need to save that preset again: from then o
 
 Ask in the Claude app or ChatGPT, typed or spoken. Two good first asks:
 
-- **Quick:** *"Vibe, 20 minutes for a quiet morning, on my Requests preset."*
+- **Quick:** *"Vibe, play me 20 minutes for a quiet morning, on my Requests preset."*
 - **With notes to read:** *"Librarian, an introduction to Stax Records, and put it on my Requests preset."* This takes a few minutes, because the Librarian looks things up and writes notes before the songs are ready. Keep the chat open. The notes appear on your house's **Shelf**.
+
+The set is put on your Requests preset, and with "play" in the ask it starts on your default speaker. If the answer only says the set is ready, say *"play it"*, or press the preset.
 
 **In ChatGPT, start the chat from the plugin.** A plain new chat doesn't reach your house. Open **Plugins**, pick **fmwax** and click **Try in chat**: your message then starts with **@fmwax**. In Claude a new chat is enough.
 

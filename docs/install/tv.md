@@ -79,6 +79,6 @@ Every search in TV Bro then goes to your house, not to a search engine.
 - **The remote's own microphone button** belongs to the TV's assistant, not to fmwax: use Guide.
 - **Nothing is typed on the TV page.** A text box would trap the remote, so there is none: you choose from buttons, or speak.
 - **After an update of the house** the TV page loads itself again by itself.
-- **Song facts** come from MusicBrainz and Wikipedia, and from Genius if you add its key (see [Your keys](secrets.md)). They are looked up the first time a song plays while the TV page is open, then kept.
+- **Song facts** come from MusicBrainz and Wikipedia, and from Genius if you add its key (see [Your keys](secrets.md#not-installed-and-what-each-would-cost): the Genius part says where to get it, and the lines above it how to add it without a terminal). They are looked up the first time a song plays while the TV page is open, then kept.
 
 It has been tested on one TV so far. If it misbehaves on yours, please say so in an [issue](https://github.com/renedebos/fmwax/issues/new/choose): the TV's make, the app or TV Bro, and what happened.

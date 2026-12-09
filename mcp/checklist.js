@@ -248,7 +248,7 @@ export async function setupChecklist(env, owner, { base = null, origin = null, n
     : { title: "Claude or ChatGPT", state: "todo", href: "/setup/app", label: "Connect Claude or ChatGPT", copy,
       // The page ticks it by itself once the first call comes (setup-watch.js).
       wait: { app: false },
-      detail: "Not heard from yet: connect the one you use, then ask it what is playing in a new chat" });
+      detail: "Not heard from yet: connect the one you use, then ask it what is playing in a new chat (in ChatGPT: Plugins, fmwax, Try in chat)" });
   // THE HOUSE ON THE PHONE (the owner, 2026-10-17): its pages install like an
   // app. Not seen from here, so a "?" that counts neither way.
   if (base) {

@@ -6567,8 +6567,8 @@ function setupSpotifyAppHtml({ redirect, held, fromSecret }) {
     <h2 id="scard">The Spotify app<span class="usub">Once, in Spotify's developer dashboard</span></h2>
     <ol class="sgntext setsteps">
       <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">developer.spotify.com/dashboard</a>
-        (it opens in a new tab: keep this page open, you come back to it twice). Sign in with the house's Spotify
-        account, and press <b>Create app</b>.</li>
+        (it opens in a new tab: keep this page open, you come back to it twice). Sign in with your own Spotify
+        account, the Premium one your WiiM plays from (no new account is needed), and press <b>Create app</b>.</li>
       <li><b>App name:</b> <b>fmwax</b>. <b>App description:</b> <b>My fmwax house</b>. (Any words work: only you see
         them.) Under <b>Redirect URIs</b> (where Spotify sends you back after signing in), paste this address exactly:
         <code class="setval">${esc(redirect)}</code><button class="setcopy" type="button" data-copy="${esc(redirect)}" hidden>Copy</button>
@@ -6613,7 +6613,8 @@ function setupAppHtml({ address, heard = false }) {
       <li>In the box that opens, click <b>Connect</b> (it reads Connect fmwax, or the name you gave it).</li>
       <li>Nothing more: the plugin is in ChatGPT's phone app too.</li>
     </ol>
-    <p class="sgntext">Then, in a <b>new chat</b> on your phone, ask it what is playing. ${heard
+    <p class="sgntext">Then, in a <b>new chat</b> on your phone, ask it what is playing. In <b>ChatGPT</b>, start that
+      chat from the plugin: Plugins, <b>fmwax</b>, <b>Try in chat</b> (a plain new chat doesn't reach your house). ${heard
       ? "The house has heard from it: this step is done."
       : "Once the house hears from it, this page goes back to the checklist by itself, with the step ticked."}</p>
     <p class="unote">One music connector at a time: if Claude's own Spotify connector, or ChatGPT's Spotify app, is on,

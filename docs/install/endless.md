@@ -37,6 +37,6 @@ On the setup page, under **Endless**:
 
 ## Good to know
 
-- **No repeats.** An endless DJ doesn't play a song again until 150 of their other songs have played, and skips anything your house played in the last three hours.
+- **No repeats.** No DJ puts on a song your house's DJs played in the last 30 days, unless you ask for it by name. An endless DJ also doesn't play a song again until 150 of their other songs have played, and skips anything your house played in the last three hours.
 - **A DJ's page** in your house's app has Play, *More like this* and *Change it up* while they play, and sliders to tune them.
 - **"Waiting on the curator… its plan may have hit its limit":** something has waited over 20 minutes. Usually your Claude or ChatGPT plan's limit has run out for now. The curator carries on when the limit resets. The setup page's Curator row says when it last checked in.

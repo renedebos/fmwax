@@ -16,7 +16,8 @@ All of it sits in your Cloudflare account:
 
 - **Your Spotify sign-in,** so it can write playlists and start music.
 - **Your settings and keys:** speakers, presets, DJs, time zone.
-- **The songs played in the last 7 days,** and each endless DJ's last 150 songs, so DJs don't repeat themselves.
+- **The songs its DJs put on in the last 30 days,** and each endless DJ's last 150 songs, so DJs don't repeat themselves.
+- **The songs played, for good.** Your house keeps its own list of what played: every song your Spotify account played for 30 seconds or more, on any speaker or phone and not only from a DJ's set, as Spotify's own history of the account reports it. The **Songs played** card shows it (in your house's app: the **Speakers** tab, then **Use**). It stays until you remove your house.
 - **A copy of every playlist it rewrites,** for 90 days, so a set can be put back.
 - **What is asked of the DJs** on the DJ pages or by voice, in the asker's own words, and the sets written for it. An ask is kept up to 30 days while it waits, and 90 days more once it is answered or turned down.
 - **The pages on the Shelf** (the Librarian's and Gatefold's notes), until you take them off.
@@ -33,7 +34,7 @@ Your house only works by talking to other services. Each sees its own part:
 - **Spotify** sees the playlists and what plays, as with anything on your account. It also serves the album covers on your house's pages.
 - **Claude or ChatGPT** sees what you ask, and the songs and DJ notes your house hands back. That is covered by your account and privacy settings with Anthropic or OpenAI, not by fmwax. The same goes for the curator.
 - **OpenAI** hears your voice during a Talk conversation, under your own OpenAI API account. Only if you set up Talk.
-- **MusicBrainz and Wikipedia** (and Last.fm and Genius, if you add their keys) are asked about artists and songs by name: an artist a DJ looks up, and the song playing while the [TV page](tv.md) is open. They see the names, not who is asking.
+- **MusicBrainz and Wikipedia** (and Last.fm, Genius and the Guardian, if you add their keys) are asked about artists and songs by name: an artist a DJ looks up, and the song playing while the [TV page](tv.md) is open. They see the names, not who is asking.
 - **On a TV,** TV Bro's voice search uses the TV's own speech recognition (Google's, on a Google TV), as any voice search on that TV does. Your house gets the words it heard. Only if you set up voice on the TV.
 - **Google** serves the fonts of your house's pages, so it sees that a browser opened a page. It doesn't see what is on it.
 - **GitHub** is asked, now and then, whether a newer version of fmwax is out. A house from the Deploy button also has a copy of the code in your GitHub account (private, if you ticked that box on the form). It holds the code and no keys.
