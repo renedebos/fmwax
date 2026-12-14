@@ -91,7 +91,63 @@ const ON = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><
 // free to read and built for a phone; the TV reads them in place.
 // `find` (readfind.js): where the song stands with the curator's web search:
 // its pieces (each with its `line`), a search waiting, or the button.
-export function aboutView({ title, artist, stop = null, page = null, dj = null, ask, read = null, find = null }) {
+// SONG FACTS ON THE PHONE (2026-12-13, the owner: "Is the Wikipedia section
+// for 'about this song' not available on the phone but only on tv page?").
+// What the TV draws in its About this song (tv.js fillAbout), from the same
+// lookups (routes.js songInfo): the facts as rows, the song's Wikipedia
+// opening (else its album's, else Genius's words), Last.fm's and the
+// artist's when little is said, whose words each is, and More from Wikipedia
+// as a button the bar's script answers from the TV's own door.
+const names = (r) => !r?.top?.length ? "" :
+  r.top.map((x) => `“${x.t}”, ${x.a}${x.y ? ` (${x.y})` : ""}`).join("; ") + (r.n > r.top.length ? ` · ${r.n - r.top.length} more` : "");
+const wikiOf = (f) => f?.wiki?.text ? f.wiki : f?.albumWiki?.text ? f.albumWiki : null;
+export function factsView({ facts: f = null, genius: g = null, extra: x = null }) {
+  if (!f && !g && !x) return "";
+  const rows = [];
+  const row = (k, v) => { if (v) rows.push(`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`); };
+  row("Written by", ((f?.writers?.length ? f.writers : g?.writers) ?? []).join(", "));
+  if (f) {
+    // "1985-04-27 to 1986-02-10" said as years: "1985 to 1986".
+    const rec = f.recorded ? String(f.recorded).replace(/(\d{4})(-\d{2}){0,2}/g, "$1").replace(/^(\d{4}) to \1$/, "$1") : "";
+    row(f.live ? "Recorded live" : "Recorded", [rec, f.place].filter(Boolean).join(", "));
+    row("First released", f.released ? String(f.released) : "");
+    row("On the album", f.album?.title ? `${f.album.title}${f.album.year ? ` (${f.album.year})` : ""}` : "");
+  }
+  if (g) {
+    row("Produced by", (g.producers ?? []).join(", "));
+    row("A cover of", names(g.coverOf));
+    row("Samples", names(g.samples));
+    row("Sampled in", names(g.sampledIn));
+    row("Covered by", names(g.coveredBy));
+  }
+  const w = wikiOf(f), aw = !!w && w === f.albumWiki;
+  const gw = !w && g?.about ? String(g.about) : "";
+  const xs = x?.song?.text ? x.song : null, xa = x?.artist?.text ? x.artist : null;
+  // The article More from Wikipedia reads on: the song's or its album's,
+  // else the artist's (as the TV's moreOf).
+  const more = w ?? (xa?.wiki ? { title: xa.wiki, text: xa.from === "wikipedia" ? xa.text : "" } : null);
+  const moreBtn = more?.title ? `
+    <button type="button" class="nbabfind nbabmore" data-wikimore data-w="${esc(more.title)}" data-s="${esc(String(more.text ?? "").slice(0, 80))}">More from Wikipedia</button>
+    <div class="nbabwm" data-wikimore-box></div>` : "";
+  const block = (lbl, text, tail = "") => `
+    <p class="nbablbl">${esc(lbl)}</p>
+    <p class="nbabp">${esc(text)}</p>${tail}`;
+  const wiki = w || gw ? block(aw ? `From Wikipedia, about the album ${w.album || w.title}` : gw ? "From Genius" : "From Wikipedia", w ? w.text : gw, w ? moreBtn : "") : "";
+  const xsong = xs ? block("From Last.fm, about the song", xs.text) : "";
+  const xart = xa ? block(`About the artist${xa.name ? ` ${xa.name}` : ""}, from ${xa.from === "wikipedia" ? "Wikipedia" : "Last.fm"}`, xa.text, w ? "" : moreBtn) : "";
+  const xw = xa?.from === "wikipedia", xl = !!(xs || xa?.from === "lastfm");
+  const dbs = [f ? "MusicBrainz" : "", w || xw ? "Wikipedia" : ""].filter(Boolean).join(" and ");
+  const src = [dbs ? `From ${dbs}, open databases anyone can edit.` : "", g ? "From Genius, written by its readers." : "",
+    xl ? "From Last.fm, written by its listeners." : ""].filter(Boolean).join(" ");
+  return `
+  <section class="nbabf">
+    <p class="nbablbl">Song facts</p>${rows.length ? `
+    <dl class="nbabdl">${rows.join("")}</dl>` : ""}${wiki}${xsong}${xart}${src ? `
+    <p class="nbabnote">${esc(src)}</p>` : ""}
+  </section>`;
+}
+
+export function aboutView({ title, artist, stop = null, page = null, dj = null, ask, read = null, find = null, facts = null, genius = null, extra = null }) {
   const song = cleanSongTitle(title) || "This song";
   const words = stop ? `
   <section class="nbabw">
@@ -110,35 +166,42 @@ export function aboutView({ title, artist, stop = null, page = null, dj = null, 
     `<span class="nbabrm">${esc([it.kind, "The Guardian", it.year, it.min ? `${it.min} min` : ""].filter(Boolean).join(" · "))}</span></a></li>`).join("")}
     </ul>
   </section>` : "";
-  const pieces = find?.state === "found" ? (find.items ?? []).filter((it) => /^https:\/\/[a-z0-9.-]+\//i.test(String(it?.url ?? ""))) : [];
-  const web = pieces.length ? `
+  // The song's own pieces, then what another song's search found about its
+  // artist (`also`, readfind.js). Under them, where the song stands: the
+  // first button, a search waiting, nothing found, or FIND MORE (the owner,
+  // 2026-12-08): one more search for a song that has pieces.
+  const pieces = [...(find?.state === "found" ? find.items ?? [] : []), ...(find?.also ?? [])].filter((it) => /^https:\/\/[a-z0-9.-]+\//i.test(String(it?.url ?? "")));
+  const button = (label, note) => `
+    <button type="button" class="nbabfind" data-readfind data-t="${esc(title)}" data-a="${esc(artist)}" data-al="${esc(find.album ?? "")}">${label}</button>
+    <p class="nbabnote" data-readfind-say role="status">${note}</p>`;
+  const stands = find?.state === "asked" ? `
+    <p class="nbabnote" role="status">The curator is searching the web for this song. A few minutes: open About this song again.</p>`
+    : find?.state === "none" ? `
+    <p class="nbabnote">The curator searched the web for this song and found nothing more worth listing.</p>`
+    : find?.state === "ask" ? button("Find articles and interviews", "The curator searches the web for this song. It takes a few minutes, once.")
+    : find?.state !== "found" ? ""
+    : find.more === "ask" ? button("Find more", "The curator looks for what is left about the album and the artist. A few minutes.")
+    : find.more === "asked" ? `
+    <p class="nbabnote" role="status">The curator is searching for more. A few minutes: open About this song again.</p>`
+    : find.more === "all" ? `
+    <p class="nbabnote">That is all the curator found for this song.</p>`
+    : find.more === "full" ? `
+    <p class="nbabnote">Fifteen pieces is the most a song holds.</p>` : "";
+  const web = pieces.length || stands ? `
   <section class="nbabr">
-    <p class="nbablbl">More on the web</p>
+    <p class="nbablbl">More on the web</p>${pieces.length ? `
     <ul class="nbabrl">${pieces.map((it) => `
       <li><a class="nbabri" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">` +
     `<span class="nbabrt">${esc(it.title)}</span><span class="nbabrm">${esc(it.line ?? it.source ?? "")}</span></a></li>`).join("")}
     </ul>
-    <p class="nbabnote">Found by the house's curator searching the web. Each opens on its own site.</p>
-  </section>` : find?.state === "asked" ? `
-  <section class="nbabr">
-    <p class="nbablbl">More on the web</p>
-    <p class="nbabnote" role="status">The curator is searching the web for this song. A few minutes: open About this song again.</p>
-  </section>` : find?.state === "none" ? `
-  <section class="nbabr">
-    <p class="nbablbl">More on the web</p>
-    <p class="nbabnote">The curator searched the web for this song and found nothing more worth listing.</p>
-  </section>` : find?.state === "ask" ? `
-  <section class="nbabr">
-    <p class="nbablbl">More on the web</p>
-    <button type="button" class="nbabfind" data-readfind data-t="${esc(title)}" data-a="${esc(artist)}" data-al="${esc(find.album ?? "")}">Find articles and interviews</button>
-    <p class="nbabnote" data-readfind-say role="status">The curator searches the web for this song. It takes a few minutes, once.</p>
+    <p class="nbabnote">Found by the house's curator searching the web. Each opens on its own site.</p>` : ""}${stands}
   </section>` : "";
   // The song's key for the web search rides the view, so the panel knows
   // which search this view has shown (the dot, readfind.js).
   const mark = /^[a-z0-9][a-z0-9-]{2,79}$/.test(String(find?.slug ?? "")) ? `<span hidden data-find-slug="${esc(find.slug)}"></span>` : "";
   return `${mark}<div class="nbabhead"><button type="button" class="nbabback" data-ab-back aria-label="Back to the song">${BACK}</button>` +
     `<h2 class="nbabt">About this song</h2></div>
-  <div class="nbabsong"><p class="nbabs1">${esc(song)}</p>${artist ? `<p class="nbabs2">${esc(artist)}</p>` : ""}</div>${words}${more}${web}
+  <div class="nbabsong"><p class="nbabs1">${esc(song)}</p>${artist ? `<p class="nbabs2">${esc(artist)}</p>` : ""}</div>${words}${factsView({ facts, genius, extra })}${more}${web}
   <div class="nbabask">
     <a class="nbabgo" href="${esc(ask.href)}" target="_blank" rel="noopener noreferrer">${ASK}Ask ${esc(ask.name)} about this song${OUT}</a>
     <p class="nbabnote">${esc(ask.name)} opens with the question typed, for you to send.${ask.name === "Claude"

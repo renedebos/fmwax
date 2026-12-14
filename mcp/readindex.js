@@ -109,7 +109,8 @@ export async function indexFound(env, slug, rec) {
   try {
     const list = (await read(kv, WEB)) ?? [];
     if (!rec?.items?.length) { if (list.some((e) => e.slug === slug)) await kv.put(WEB, JSON.stringify(list.filter((e) => e.slug !== slug))); return; }
-    await put(kv, WEB, list, (e) => e.slug === slug, { slug, at: rec.at, song: rec.song, artist: rec.artist, items: rec.items });
+    await put(kv, WEB, list, (e) => e.slug === slug, { slug, at: rec.at, song: rec.song, artist: rec.artist, ...(rec.album ? { album: rec.album } : {}),
+      ...(rec.more_none_at ? { more_none_at: rec.more_none_at } : {}), items: rec.items });
     await learnDjs(env, kv, [artistKey(rec.artist)]);
   } catch { /* the page mends it */ }
 }
@@ -124,6 +125,24 @@ export async function indexGuardian(env, artist, name, items, at = new Date().to
     await put(kv, GUARDIAN, (await read(kv, GUARDIAN)) ?? [], (e) => e.key === key, { key, at, name: first(artist), guardian: name, items });
     await learnDjs(env, kv, [key]);
   } catch { /* listed next time */ }
+}
+
+// EVERYTHING HELD ABOUT ONE ARTIST (readfind.js, 2026-12-08): the web's
+// pieces by song and the Guardian's, from the two lists alone. A second
+// search, or a first one on another song of the artist, is told what is held
+// so it does not bring the same pieces again, and a song's own view shows
+// what another song's search found about its artist. `lists` is
+// readingLists' answer, read once for several artists.
+export async function readingLists(env, { guardian = true } = {}) {
+  const kv = programsKV(env);
+  const [web, g] = await Promise.all([read(kv, WEB), guardian ? read(kv, GUARDIAN) : null]);
+  return { web: web ?? [], guardian: g ?? [] };
+}
+export function artistReading(lists, artist, now = Date.now()) {
+  const key = artistKey(artist);
+  if (!key) return { web: [], guardian: [] };
+  return { web: (lists?.web ?? []).filter((e) => e?.slug && artistKey(e.artist) === key && Array.isArray(e.items)),
+    guardian: (lists?.guardian ?? []).filter((e) => e?.key === key && now - Date.parse(e?.at) <= GUARDIAN_DAYS * 86400_000).flatMap((e) => e.items ?? []) };
 }
 
 // The removed pieces, as a set; empty when the store does not answer.
@@ -162,7 +181,8 @@ async function mendWeb(kv, web, now) {
     const rec = await kv.get(FOUND + k.slug, { type: "json" });
     // A key with no time that holds nothing is remembered as an empty row,
     // so it is not read again each look.
-    next.push({ slug: k.slug, at: rec?.at ?? new Date(now).toISOString(), song: rec?.song ?? "", artist: rec?.artist ?? "", items: rec?.items ?? [] });
+    next.push({ slug: k.slug, at: rec?.at ?? new Date(now).toISOString(), song: rec?.song ?? "", artist: rec?.artist ?? "", ...(rec?.album ? { album: rec.album } : {}),
+      ...(rec?.more_none_at ? { more_none_at: rec.more_none_at } : {}), items: rec?.items ?? [] });
     changed = true;
   }
   if (changed || web === null) {
@@ -197,7 +217,11 @@ export async function readingIndex(env, now = Date.now()) {
     .map((it) => (keptBy.has(it.pk) ? { ...it, kept: true } : it));
   for (const e of web ?? []) {
     const items = take("web", e?.items);
-    if (items.length) artist(artistKey(e.artist), first(e.artist), e.at).blocks.push({ source: "web", slug: e.slug, song: e.song, at: e.at, items });
+    // `held` and `none_at` are for Find more on this page (readfind.js): how
+    // many pieces the song holds, removed ones too, and when a search for
+    // more last brought nothing.
+    if (items.length) artist(artistKey(e.artist), first(e.artist), e.at).blocks.push({ source: "web", slug: e.slug, song: e.song, at: e.at, items,
+      held: (e.items ?? []).length, ...(e.more_none_at ? { none_at: e.more_none_at } : {}) });
   }
   // The Guardian keeps a list thirty days; an older one is not shown (its kept pieces are).
   for (const e of guardian ?? []) {

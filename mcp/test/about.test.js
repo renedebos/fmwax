@@ -183,3 +183,69 @@ test("with no curator, the link asks the app that talks to the house", async () 
   assert.match(html, /Ask ChatGPT about this song/);
   assert.ok(!/caution note/.test(html), "ChatGPT shows none");
 });
+
+// SONG FACTS ON THE PHONE (2026-12-13, the owner: the Wikipedia part of About
+// this song showed on the TV only). The view draws what the TV draws.
+test("the phone's view draws the song facts, Wikipedia's opening and its More button, as text", () => {
+  const ask = askLink("claude", "Tired of Being Alone", "Al Green");
+  const facts = { writers: ["Al Green"], recorded: "1971-03-01 to 1971-03-01", place: "Royal Studios", live: false, released: 1971,
+    album: { title: "Al Green Gets Next to You", year: 1971 },
+    wiki: { title: "Tired of Being Alone", text: "\"Tired of Being Alone\" is a <soul> song.", url: "https://en.wikipedia.org/wiki/Tired_of_Being_Alone" } };
+  const genius = { producers: ["Willie Mitchell"], writers: [], samples: { n: 4, top: [{ t: "A", a: "B", y: 1970 }] }, sampledIn: null, coverOf: null, coveredBy: null, about: "" };
+  const html = aboutView({ title: "Tired of Being Alone", artist: "Al Green", ask, facts, genius });
+  assert.match(html, /<p class="nbablbl">Song facts<\/p>/);
+  assert.match(html, /<dt>Written by<\/dt><dd>Al Green<\/dd>/);
+  assert.match(html, /<dt>Recorded<\/dt><dd>1971, Royal Studios<\/dd>/);
+  assert.match(html, /<dt>On the album<\/dt><dd>Al Green Gets Next to You \(1971\)<\/dd>/);
+  assert.match(html, /<dt>Produced by<\/dt><dd>Willie Mitchell<\/dd>/);
+  assert.match(html, /<dt>Samples<\/dt><dd>“A”, B \(1970\) · 3 more<\/dd>/);
+  assert.match(html, /From Wikipedia<\/p>\s*<p class="nbabp">&quot;Tired of Being Alone&quot; is a &lt;soul&gt; song\.<\/p>/);
+  assert.match(html, /data-wikimore data-w="Tired of Being Alone"/);
+  assert.match(html, /From MusicBrainz and Wikipedia, open databases anyone can edit\. From Genius, written by its readers\./);
+  // The album's article says it is the album's; Genius's words when there is none.
+  assert.match(aboutView({ title: "x", artist: "y", ask, facts: { albumWiki: { title: "Gets Next", album: "Al Green Gets Next to You", text: "An album." } } }),
+    /From Wikipedia, about the album Al Green Gets Next to You/);
+  const gOnly = aboutView({ title: "x", artist: "y", ask, genius: { producers: [], writers: ["W"], about: "Genius says." } });
+  assert.match(gOnly, /From Genius<\/p>\s*<p class="nbabp">Genius says\./);
+  assert.doesNotMatch(gOnly, /data-wikimore/);
+  // The artist's Wikipedia story, when little is said of the song, carries the button.
+  const xa = aboutView({ title: "x", artist: "Ace", ask, extra: { artist: { name: "Ace", from: "wikipedia", wiki: "Ace (band)", text: "Ace were a band." } } });
+  assert.match(xa, /About the artist Ace, from Wikipedia/);
+  assert.match(xa, /data-w="Ace \(band\)"/);
+  // Nothing known: no facts section.
+  assert.doesNotMatch(aboutView({ title: "x", artist: "y", ask }), /Song facts/);
+});
+
+test("the phone's About route asks the song facts by the song's code, and the bar sends it", async () => {
+  const AL = "US2HK0914201", ALREC = "cfa318d3-d3ab-48e7-9b78-4f3383ed0ddd";
+  const e = await claimedHouse({ ARTIST_LOOKUP: "on", __mbSleep: async () => {} });
+  const below = globalThis.fetch, heard = [];
+  globalThis.fetch = async (u, init = {}) => {
+    const url = new URL(String(u));
+    if (url.hostname === "musicbrainz.org") {
+      heard.push(url.pathname);
+      if (url.pathname === `/ws/2/isrc/${AL}`) return Response.json({ recordings: [{ id: ALREC, length: 170560 }] });
+      if (url.pathname === `/ws/2/recording/${ALREC}`) return Response.json({ id: ALREC, title: "Tired of Being Alone", "first-release-date": "1971-08-14",
+        relations: [{ "target-type": "work", type: "performance", work: { title: "Tired of Being Alone", relations: [
+          { "target-type": "artist", type: "composer", artist: { name: "Al Green" } },
+          { "target-type": "url", type: "wikidata", url: { resource: "https://www.wikidata.org/wiki/Q7809188" } }] } }], releases: [] });
+      return Response.json({ error: "Not Found" }, { status: 404 });
+    }
+    if (url.hostname === "www.wikidata.org") return Response.json({ entities: { Q7809188: { sitelinks: { enwiki: { title: "Tired of Being Alone" } } } } });
+    if (url.hostname === "en.wikipedia.org") return Response.json({ type: "standard", title: "Tired of Being Alone",
+      extract: "\"Tired of Being Alone\" is a soul song written by American singer Al Green. It reached number 11 on the US Billboard Hot 100, and many more words besides so that it is long enough to need nothing else from anyone at all, which is the point here; three hundred letters is the line the house draws for a song with little said of it, and this sentence carries on past it.",
+      content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/Tired_of_Being_Alone" } } });
+    if (url.hostname === "api.genius.com" || url.hostname === "ws.audioscrobbler.com") return Response.json({}, { status: 404 });
+    return below(u, init);
+  };
+  try {
+    const html = await (await get(e, `${KEY}/about?t=Tired%20of%20Being%20Alone&a=Al%20Green&isrc=${AL}&ms=170000`)).text();
+    assert.match(html, /<dt>Written by<\/dt><dd>Al Green<\/dd>/);
+    assert.match(html, /is a soul song written by American singer Al Green/);
+    assert.match(html, /More from Wikipedia/);
+    assert.ok(heard.includes(`/ws/2/isrc/${AL}`));
+  } finally { globalThis.fetch = below; }
+  const page = await (await get(e, `${KEY}/soul`)).text();
+  assert.ok(page.includes('ab.setAttribute("data-isrc", o.isrc || "")'), "the chip carries the song's code");
+  assert.ok(page.includes('"/tv/song?more=1&w="'), "More from Wikipedia asks the TV's door");
+});

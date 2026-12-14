@@ -451,6 +451,7 @@ a.ritem{display:flex;align-items:center;gap:1.25rem;padding:.875rem 1.25rem;bord
 .ritem .rgo{font-size:.9375rem;font-weight:600;color:var(--ink-2);white-space:nowrap}
 .rfoot{margin:1.25rem 0 0;font-size:.875rem;color:var(--ink-3)}
 .rlist+.rlbl,.rlist+.rfoot+.rlbl{margin-top:1.5rem}
+.rlist+.rask,.rlist+.rwait{margin-top:1.25rem}
 .tvr a.ritem:focus{scroll-margin:7rem 0 2rem}
 .rchips{display:flex;flex-wrap:wrap;gap:.75rem;margin:0 0 1rem}
 .rchip b{font-weight:800;margin-left:.25rem}
@@ -472,7 +473,10 @@ a.ritem{display:flex;align-items:center;gap:1.25rem;padding:.875rem 1.25rem;bord
 // `song` and `songQ` (its query words) ride every link, so the list stays
 // the one for the song it was opened from. `find` is where the song stands
 // with the curator's web search (readfind.js): its pieces, each opening as a
-// code for a phone; a search waiting; or the button that asks.
+// code for a phone; a search waiting; or the button that asks. Under the
+// song's own pieces come those another song's search found about its artist
+// (`also`), each under the song it is kept with; and FIND MORE (2026-12-08),
+// one more search for a song that has pieces.
 export function renderTvRead({ base, room = null, name = "", items = [], song = null, songQ = "", find = null, said = "" }) {
   const rq = room ? `room=${encodeURIComponent(room.slug)}&` : "";
   const back = `${base}/tv?${rq}v=dis`;
@@ -484,29 +488,38 @@ export function renderTvRead({ base, room = null, name = "", items = [], song = 
     `<span class="rk">${esc(it.kind)}</span><span class="rw"><span class="rt">${esc(it.title)}</span>` +
     `<span class="rm">${esc(["The Guardian", it.year, it.min ? `${it.min} min` : ""].filter(Boolean).join(" · "))}</span></span><span class="rgo">Read ›</span></a>`;
   const web = (it, i) => `
-    <a class="ritem rweb" ${f()} href="${esc(`${at}&s=${encodeURIComponent(find.slug)}&x=${it.ix ?? i}`)}">` +
+    <a class="ritem rweb" ${f()} href="${esc(`${at}&s=${encodeURIComponent(it.slug ?? find.slug)}&x=${it.ix ?? i}`)}">` +
     `<span class="rk">${esc(it.kind)}</span><span class="rw"><span class="rt">${esc(it.title)}</span>` +
     `<span class="rm">${esc(it.line)}</span></span><span class="rgo">Phone ›</span></a>`;
   const guardian = items.length ? `
   <p class="rlbl">Read here on the TV</p>
   <div class="rlist">${items.map(row).join("")}
   </div>` : "";
-  const found = find?.state === "found" ? `
+  const pieces = [...(find?.state === "found" ? find.items ?? [] : []), ...(find?.also ?? [])];
+  const found = pieces.length ? `
   <p class="rlbl">On other sites · opens on your phone</p>
-  <div class="rlist">${find.items.map(web).join("")}
+  <div class="rlist">${pieces.map(web).join("")}
   </div>` : "";
-  const asked = find?.state === "asked" ? `
-  <p class="rlbl">On other sites</p>
-  <p class="rwait" data-wait>The curator is searching the web for ${esc(song?.title ? `“${song.title}”` : name)}. A few minutes: this page looks again by itself.</p>` : "";
-  const none = find?.state === "none" ? `
-  <p class="rfoot">The curator searched the web for this song and found nothing more worth listing.</p>` : "";
-  const ask = find?.state === "ask" && song?.title ? `
-  <p class="rlbl">On other sites</p>
+  const lbl = pieces.length ? "" : `
+  <p class="rlbl">On other sites</p>`;
+  const form = (label, hint) => `${lbl}
   <form class="rask" method="post" action="${esc(base)}/readfind"><input type="hidden" name="t" value="${esc(song.title)}">` +
     `<input type="hidden" name="a" value="${esc(song.artist)}"><input type="hidden" name="al" value="${esc(song.album ?? "")}">` +
     `<input type="hidden" name="room" value="${esc(room?.slug ?? "")}">` +
-    `<button type="submit" class="pill" ${f()}>Find articles and interviews</button>` +
-    `<span class="rhint">The curator searches the web for this song. It takes a few minutes, once.</span></form>` : "";
+    `<button type="submit" class="pill" ${f()}>${label}</button>` +
+    `<span class="rhint">${hint}</span></form>`;
+  const asked = find?.state === "asked" ? `${lbl}
+  <p class="rwait" data-wait>The curator is searching the web for ${esc(song?.title ? `“${song.title}”` : name)}. A few minutes: this page looks again by itself.</p>`
+    : find?.state === "found" && find.more === "asked" ? `
+  <p class="rwait" data-wait>The curator is searching for more about ${esc(song?.title ? `“${song.title}”` : name)}. A few minutes: this page looks again by itself.</p>` : "";
+  const none = find?.state === "none" ? `
+  <p class="rfoot">The curator searched the web for this song and found nothing more worth listing.</p>`
+    : find?.state === "found" && find.more === "all" ? `
+  <p class="rfoot">That is all the curator found for this song.</p>`
+    : find?.state === "found" && find.more === "full" ? `
+  <p class="rfoot">Fifteen pieces is the most a song holds.</p>` : "";
+  const ask = find?.state === "ask" && song?.title ? form("Find articles and interviews", "The curator searches the web for this song. It takes a few minutes, once.")
+    : find?.state === "found" && find.more === "ask" && song?.title ? form("Find more", "The curator looks for what is left about the album and the artist. A few minutes.") : "";
   return `${HEAD(`Read more about ${name}, on the TV`, READ_CSS)}
 <main class="tvr">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a><h1>Read more about ${esc(name)}</h1><span class="gap"></span>` +

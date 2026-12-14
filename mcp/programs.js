@@ -678,6 +678,7 @@ li.entry .open:hover{color:var(--mvt-1);text-decoration-color:var(--mvt-1)}
 .notes .rdsheet a.rdgo,.notes .rdsheet button{display:flex;align-items:center;width:100%;min-height:3rem;padding:0 .9rem;border-radius:12px;border:1.5px solid var(--q-ink);background:transparent;color:var(--q-ink);font:inherit;font-size:.9375rem;font-weight:600;text-align:left;text-decoration:none;cursor:pointer}
 .notes .rdsheet button.rdkeep{background:var(--q-deep);border-color:var(--q-deep);color:var(--q-on-deep)}
 .notes .rdsheet button.rdrm,.notes button.rdrmall{border-color:var(--mvt-1);color:var(--mvt-1)}
+.notes button.rdmore{appearance:none;-webkit-appearance:none;align-self:flex-start;margin:.5rem 0 0;min-height:2.75rem;padding:0 1.1rem;border:1.5px solid var(--q-ink);border-radius:999px;background:transparent;color:var(--q-ink);font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;cursor:pointer}
 .notes button.rdrmall{appearance:none;-webkit-appearance:none;margin:.4rem 0 0;min-height:2.75rem;padding:0;border:0;background:transparent;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;text-align:left;cursor:pointer}
 .notes .rdt{font-size:.9375rem;font-weight:600;line-height:1.3;color:var(--ink)}
 .notes .rdm{font-size:var(--fs-12);color:var(--ink-2)}
@@ -924,7 +925,7 @@ const READ_SAY = { kept: "Kept: it stays after its source runs out.", unkept: "N
   unsearched: "The search was removed. The song can be searched again from About this song.",
   gone: "That piece is no longer here.", failed: "That did not reach the house. Try again.",
   full: "The house holds as many kept or removed pieces as it can: nothing was changed. Stop keeping some first." };
-export function renderReading({ self, room = null, view = null, artist = null, dj = "", q = "", said = "", n = 0, unreadable = false,
+export function renderReading({ self, room = null, view = null, artist = null, dj = "", q = "", said = "", saidWords = "", n = 0, unreadable = false,
   owed = 0, talk = false, loaded = true, hmark = null, canAsk = false, djName = (k) => k } = {}) {
   const at = `${self}/reading`;
   const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, v); const s = p.toString(); return s ? `?${s}` : ""; };
@@ -939,6 +940,12 @@ export function renderReading({ self, room = null, view = null, artist = null, d
             ${it.kept ? act({ do: "unkeep", pk: it.pk, a: a.key, dj }, "Stop keeping it") : act({ do: "keep", pk: it.pk, a: a.key, dj }, "Keep it: it won't run out", "rdkeep")}
             ${act({ do: "remove", pk: it.pk, a: a.key, dj }, "Remove it", "rdrm")}
             <p class="rdm">A removed piece stays gone, even when the house looks the artist up again. Tap outside to close.</p></div></details></li>`;
+  // FIND MORE (readfind.js, 2026-12-08), under a song's search: the song is
+  // not playing here, so this is where more is asked for afterwards. `b.more`
+  // is where the song stands, as the route read it.
+  const findMore = (b) => (b.more === "ask" ? act({ do: "more", slug: b.slug, a: artist.key, dj }, "Find more", "rdmore")
+    : b.more === "asked" ? `<p class="rdm" role="status">The curator is searching for more. A few minutes: open this page again.</p>`
+    : b.more === "all" ? `<p class="rdm">That is all the curator found for this song.</p>` : "");
   const blockLabel = (b) => (b.source === "web" ? `${b.song || "A song"} · your search` : b.source === "guardian" ? "The Guardian · found by itself" : "Kept");
   const scope = dj === "none" ? "Not from a DJ" : dj ? djName(dj) : "All";
   let body = "";
@@ -948,11 +955,11 @@ export function renderReading({ self, room = null, view = null, artist = null, d
     body = `
   <a class="rdback" href="${esc(at + qs({ dj }))}">${icon("chevronLeft", 18)}${esc(scope)}</a>
   <h2 class="rdh">${esc(artist.name)}</h2>${played}${said ? `
-  <p class="rdsaid" role="status">${esc(READ_SAY[said] ?? "")}</p>` : ""}${artist.blocks.map((b) => `
+  <p class="rdsaid" role="status">${esc(READ_SAY[said] ?? saidWords ?? "")}</p>` : ""}${artist.blocks.map((b) => `
   <section class="rdblock">
     <p class="rdlbl">${esc(blockLabel(b))}</p>
     <ul class="rdlist">${b.items.map((it) => piece(it, artist)).join("")}
-    </ul>${b.source === "web" && b.slug ? act({ do: "unsearch", slug: b.slug, a: artist.key, dj }, "Remove this search, so the song can be searched again", "rdrmall") : ""}
+    </ul>${b.source === "web" && b.slug ? findMore(b) + act({ do: "unsearch", slug: b.slug, a: artist.key, dj }, "Remove this search, so the song can be searched again", "rdrmall") : ""}
   </section>`).join("")}`;
   } else if (view && q) {
     body = `
@@ -2093,6 +2100,17 @@ body:has(textarea:focus, input[type="text"]:focus, input[type="search"]:focus, i
 .nbab .nbabfind{appearance:none;-webkit-appearance:none;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:999px;
   border:1.5px solid var(--q-ink);background:transparent;color:var(--q-ink);font:inherit;font-size:.9375rem;font-weight:600;cursor:pointer}
 .nbab .nbabfind:disabled{opacity:.55;cursor:default}
+/* Song facts on the phone (2026-12-13): the TV's About this song, in the panel. */
+.nbab .nbabf{padding:16px 18px 6px;display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--rule-soft)}
+.nbab .nbabsong+.nbabf{border-top:0}
+.nbab .nbabf .nbablbl:not(:first-child){margin-top:6px}
+.nbab .nbabdl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;font-size:.9375rem;line-height:1.4}
+.nbab .nbabdl dt{color:var(--ink-3)}
+.nbab .nbabdl dd{margin:0;color:var(--ink)}
+.nbab .nbabmore{align-self:flex-start}
+.nbab .nbabwm{display:flex;flex-direction:column;gap:10px}
+.nbab .nbabwm:empty{display:none}
+.nbab .nbabwm h4{margin:6px 0 0;font-weight:700;font-size:var(--fs-14);color:var(--ink)}
 .nbab .nbabask{padding:10px 18px 22px;display:flex;flex-direction:column;gap:8px}
 .nbab .nbabgo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:999px;
   background:var(--q-deep);color:var(--q-on-deep);font-size:.9375rem;font-weight:600;text-decoration:none}
@@ -4635,6 +4653,7 @@ ${SHEET_JS}(function () {
     ab.hidden = !abOn;
     if (abOn) {
       ab.setAttribute("data-t", o.track); ab.setAttribute("data-a", o.artists || ""); ab.setAttribute("data-uri", o.uri || ""); ab.setAttribute("data-al", o.album || "");
+      ab.setAttribute("data-isrc", o.isrc || ""); ab.setAttribute("data-ms", o.pos && o.pos.of ? String(o.pos.of) : "");
       ab.setAttribute("data-slug", o.who && o.who.program ? o.who.program.slug : "");
     }
     /* STEER: an endless set (house DJs and the guest DJ), and since
@@ -4909,7 +4928,8 @@ ${SHEET_JS}(function () {
   function aboutOpen(e) {
     var c = e.currentTarget, panel = sheet && sheet.querySelector(".nbpanel"); if (!panel) return;
     var q = "?t=" + encodeURIComponent(c.getAttribute("data-t") || "") + "&a=" + encodeURIComponent(c.getAttribute("data-a") || "") +
-      "&uri=" + encodeURIComponent(c.getAttribute("data-uri") || "") + "&slug=" + encodeURIComponent(c.getAttribute("data-slug") || "") + "&al=" + encodeURIComponent(c.getAttribute("data-al") || "");
+      "&uri=" + encodeURIComponent(c.getAttribute("data-uri") || "") + "&slug=" + encodeURIComponent(c.getAttribute("data-slug") || "") + "&al=" + encodeURIComponent(c.getAttribute("data-al") || "") +
+      "&isrc=" + encodeURIComponent(c.getAttribute("data-isrc") || "") + "&ms=" + encodeURIComponent(c.getAttribute("data-ms") || "");
     note("");
     fetch(bar.getAttribute("data-base") + "/about" + q, { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("no view"); return r.text(); })
@@ -4929,6 +4949,26 @@ ${SHEET_JS}(function () {
         /* FIND MORE (the owner, 2026-11-22): the curator searches the web
            for this song; the answer is said in place, and the pieces are
            here the next time the view is opened. */
+        /* MORE FROM WIKIPEDIA (2026-12-13, as the TV's): the rest of the
+           article's story, from the TV's own door, asked only when pressed. */
+        var wb = box.querySelector("[data-wikimore]"), wbox = box.querySelector("[data-wikimore-box]");
+        if (wb && wbox) wb.addEventListener("click", function () {
+          if (wb.disabled) return; wb.disabled = true; wb.textContent = "Loading\u2026";
+          fetch(bar.getAttribute("data-base") + "/tv/song?more=1&w=" + encodeURIComponent(wb.getAttribute("data-w") || "") +
+            "&s=" + encodeURIComponent(wb.getAttribute("data-s") || ""), { cache: "no-store" })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (a) {
+              var m = a && a.more;
+              if (!(m && m.sections && m.sections.length)) { wb.textContent = "No more on Wikipedia"; return; }
+              wbox.textContent = "";
+              m.sections.forEach(function (sec) {
+                if (sec.h) { var h = document.createElement("h4"); h.textContent = sec.h; wbox.appendChild(h); }
+                (sec.p || []).forEach(function (t) { var p = document.createElement("p"); p.className = "nbabp"; p.textContent = t; wbox.appendChild(p); });
+              });
+              wb.hidden = true;
+            })
+            .catch(function () { wb.disabled = false; wb.textContent = "Try Wikipedia again"; });
+        });
         var fb = box.querySelector("[data-readfind]"), fsay = box.querySelector("[data-readfind-say]");
         if (fb) fb.addEventListener("click", function () {
           if (fb.disabled) return; fb.disabled = true;
@@ -4937,7 +4977,7 @@ ${SHEET_JS}(function () {
             .then(function (r) { return r.json().catch(function () { return null; }); })
             .then(function (a) {
               if (fsay) fsay.textContent = (a && a.say) || "That did not reach the house. Try again.";
-              if (a && (a.code === "asked" || a.code === "already" || a.code === "found")) fb.hidden = true; else fb.disabled = false;
+              if (a && (a.code === "asked" || a.code === "more" || a.code === "already" || a.code === "found" || a.code === "all")) fb.hidden = true; else fb.disabled = false;
             })
             .catch(function () { if (fsay) fsay.textContent = "That did not reach the house. Try again."; fb.disabled = false; });
         });

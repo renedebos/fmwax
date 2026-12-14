@@ -1258,13 +1258,13 @@ const TV_SCRIPT = `<script>
        this song count too; with none yet, the button says a search can be
        asked for, or that one is under way. */
     var rd = song.read, fd = song.find, rl = q(".aread");
-    var rn = (rd && rd.n ? rd.n : 0) + (fd && fd.state === "found" ? fd.n || 0 : 0);
+    var rn = (rd && rd.n ? rd.n : 0) + (fd ? fd.n || 0 : 0);
     /* "none" shows too (Codex): the page is where "the curator found
        nothing" is said. */
-    var rshow = !!(rn || (fd && (fd.state === "ask" || fd.state === "asked" || fd.state === "none")));
+    var rshow = !!(rn || (fd && (fd.state === "ask" || fd.state === "asked" || fd.state === "none" || (fd.state === "found" && fd.more))));
     show(rl, rshow);
     if (rshow) {
-      set(rl, rn ? "Read more \u00b7 " + rn : fd.state === "asked" ? "Searching\u2026" : fd.state === "none" ? "Read more" : "Find articles");
+      set(rl, rn ? "Read more \u00b7 " + rn : fd.state === "asked" ? "Searching\u2026" : fd.state === "ask" ? "Find articles" : "Read more");
       rl.setAttribute("href", base + "/tv/read?room=" + enc(room) + "&a=" + enc(b.artist || (rd && rd.name) || "") + "&t=" + enc(b.title || "") + "&al=" + enc(b.album || ""));
     }
     var s = b.song || {}, nl = q(".anotes");
@@ -1289,7 +1289,7 @@ const TV_SCRIPT = `<script>
   function newsTake(nw) {
     var was = news ? news.at : ""; news = nw || null;
     if (news && news.at !== was) readAgain();
-    else if (song.find && song.find.state === "asked" && Date.now() - (song.readGot || 0) > 60000) readAgain();
+    else if (song.find && (song.find.state === "asked" || song.find.more === "asked") && Date.now() - (song.readGot || 0) > 60000) readAgain();
     else if ((news ? news.at : "") !== was) drawSong();
   }
   function wikiOf(f) {

@@ -100,7 +100,8 @@ test("save_reading keeps what answers, drops what is gone, follows nothing, and 
   assert.deepEqual(await findJobs(env), []);
   await assert.rejects(() => saveFind(env, { job_id: slug, items: [] }), /No reading job/);
   await assert.rejects(() => saveFind(env, { job_id: "../x", items: [] }), /job_id/);
-  assert.equal((await fileFind(env, SONG)).code, "found");
+  // A song that has pieces may be asked for more (2026-12-08; readfind-more.test.js).
+  assert.equal((await fileFind(env, SONG)).code, "more");
 });
 
 test("every piece gone leaves the job open; an empty list is 'nothing found', kept and said", async () => {
@@ -114,6 +115,7 @@ test("every piece gone leaves the job open; an empty list is 'nothing found', ke
   assert.equal((await findState(env, SONG)).state, "asked");
   assert.equal((await saveFind(env, { job_id: slug, items: [] })).kept, 0);
   assert.equal((await findState(env, SONG)).state, "none");
+  assert.equal((await fileFind(env, SONG)).code, "found", "nothing found is not asked again inside its two weeks");
 });
 
 test("save_reading is the curator's only in a house with a curator", () => {
