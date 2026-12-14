@@ -634,9 +634,9 @@ main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
    buttons of their own until then); the words stay in their labels. */
 .iconbtn{box-sizing:border-box;width:3rem;height:3rem;border-radius:50%;border:.125rem solid var(--rule);padding:0;background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;text-decoration:none;cursor:pointer}
 .iconbtn .pi{width:1.5rem;height:1.5rem}
-/* A web search for this song came back (readfind.js): a dot on More, and
-   on the menu's About this song row. */
-.iconbtn.news,.pill.news,.orow.news{position:relative}.iconbtn.news::after,.pill.news::after,.orow.news::after{content:"";position:absolute;top:-.1875rem;right:-.1875rem;width:.875rem;height:.875rem;border-radius:50%;background:var(--focus);border:.1875rem solid var(--ground)}
+/* A web search for this song came back (readfind.js): a dot on More; the
+   menu's About this song row says it in words. */
+.iconbtn.news,.pill.news{position:relative}.iconbtn.news::after,.pill.news::after{content:"";position:absolute;top:-.1875rem;right:-.1875rem;width:.875rem;height:.875rem;border-radius:50%;background:var(--focus);border:.1875rem solid var(--ground)}
 .bicons{display:flex;align-items:center;gap:.5rem;flex:0 0 auto}
 .vdis{position:relative;overflow:hidden;background:#0B0C0E}
 .dbg{position:absolute;left:-12%;top:-22%;width:124%;height:144%;opacity:.36;transform:translateZ(0)}
@@ -717,6 +717,7 @@ html.scroll main.tv{width:100%;height:auto;min-height:100vh}
 .orow{box-sizing:border-box;min-height:4.75rem;border-radius:.875rem;border:.125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;font-size:1.375rem;font-weight:700;text-align:left;padding:.75rem 1.25rem;display:flex;align-items:center;gap:1.25rem;cursor:pointer;text-decoration:none;min-width:0}
 .orow b{font-weight:700;flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .orow small{margin-left:auto;font-size:.9375rem;font-weight:600;color:var(--ink-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orow.told small{color:var(--focus)}.orow.told:focus small{color:var(--on-focus)}
 .osay{margin:0;font-size:1.0625rem;line-height:1.4;color:var(--focus)}
 .aside p{margin:0}
 .a1{font-size:1.375rem;font-weight:800;line-height:1.15}
@@ -1157,7 +1158,11 @@ const TV_SCRIPT = `<script>
     /* Also for a search that found nothing (Codex, 2026-11-23): it came
        back, and the page behind the i says so, as the phone's line does. */
     var dot = !!(news && song.find && song.find.slug === news.slug && newsSeen() !== news.at);
-    all(".bmore,.dmore,.oabout").forEach(function (el) { el.classList.toggle("news", dot); });
+    all(".bmore,.dmore").forEach(function (el) { el.classList.toggle("news", dot); });
+    /* In the menu the row says it in words (the owner, 2026-12-13: "add the
+       articles are in words"): the row in hand is amber, and so is a dot. */
+    var ab = q(".oabout"); ab.classList.toggle("told", dot);
+    set(ab.querySelector("small"), dot ? (news.n ? "Articles are in" : "The search found nothing more") : "");
     show(q(".bicons"), !!(b.move || on));
     /* Not for the next song: the article open is the last song's, and stays. */
     if (view === "about" && !has && aboutKey === song.key) open("back");

@@ -155,6 +155,10 @@ test("the TV: one More button on the band and the display, and the song's menu a
   assert.ok(html.includes('if (v === "back") { v = backTo; if (v === "dis" && !look(band)) v = "ctl"; }'), "Back never lands on a song page that has gone");
   assert.ok(html.includes('body: "do=album&device=" + enc(dev) + "&album=" + enc(uri)'));
   assert.ok(html.includes('main.tv[data-view=more] .vmore{display:flex}'));
+  // A search that came back: the dot on More, and words on the About row
+  // (the owner, 2026-12-13: "add the articles are in words first").
+  assert.ok(html.includes('all(".bmore,.dmore").forEach(function (el) { el.classList.toggle("news", dot); });'));
+  assert.ok(html.includes('dot ? (news.n ? "Articles are in" : "The search found nothing more") : ""'));
   // With nothing the menu could show, the band's button waits hidden.
   assert.match(renderTv({ base: `/buttons/${KEY}`, rooms: [PRO], room: PRO, now: { state: "quiet" } }),
     /class="iconbtn bmore" data-f="more" data-open="more" aria-label="More for this song" hidden>/);
