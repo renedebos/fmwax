@@ -121,8 +121,8 @@ test("the Shelf page anchors each stop, and the bar's panel carries the chip, hi
   assert.match(html, /<section class="mvt mvt-3 bare" id="stop-3">/);
   const e = await claimedHouse();
   const page = await (await get(e, `${KEY}/soul`)).text();
-  assert.match(page, /<button type="button" class="nbabout" data-about hidden>/);
-  assert.match(page, /About this song<\/button>/);
+  // A row of the song's menu since 2026-12-13 (it was a chip in the panel).
+  assert.match(page, /<button type="button" class="nbmrow" data-about hidden><b>About this song<\/b>/);
 });
 
 // A request set kept as a page afterwards: its holder names the request, and

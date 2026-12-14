@@ -1902,9 +1902,7 @@ html.sheetlock,html.sheetlock body{overflow:hidden}
 .nbpanel .nbmain .nbplay{display:none}
 .nbpanel .nbmain.again .nbplay{display:block}.nbpanel .nbmain.again .nbpause{display:none}
 .nbpanel .nbdj{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:13px 18px;border-bottom:1px solid var(--rule-soft);color:var(--ink);text-decoration:none}
-/* What a set with no page is about, in its DJ's words, under the row (2026-12-05). */
-.nbpanel .nbset{flex:1 0 100%;margin-top:-3px;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2)}
-.nbpanel .nbset[hidden],.nbpanel .nbdj[hidden],.nbpanel .nbsteer[hidden],.nbpanel .nbwhy[hidden],.nbpanel .nbnote[hidden],.nbpanel .nbrow[hidden],.nbpanel .nbout[hidden],.nbpanel .nbs2[hidden]{display:none}
+.nbpanel .nbdj[hidden],.nbpanel .nbsteer[hidden],.nbpanel .nbwhy[hidden],.nbpanel .nbnote[hidden],.nbpanel .nbrow[hidden],.nbpanel .nbs2[hidden]{display:none}
 /* THE BIG SLEEVE (the owner, 2026-10-13, design A of docs/design/now-sleeve):
    while Spotify plays on the speaker, the sleeve across the top as WiiM Home
    draws it, the song in two lines under it, a progress line and bigger
@@ -1962,8 +1960,6 @@ html.sheetlock,html.sheetlock body{overflow:hidden}
 .nbpanel .nbspk[aria-expanded="true"] .nbspkc{transform:rotate(180deg)}
 .nbpanel .nbspk:disabled .nbspkc{display:none}
 .nbpanel .nbouts{display:flex;flex:0 0 auto}
-.nbpanel .nbout{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
-.nbpanel .nbout svg{width:28px;height:28px}
 .nbpanel a:focus-visible,.nbpanel button:focus-visible{outline:2px solid var(--q-ink);outline-offset:2px}
 .nowbar .nbart{flex:0 0 auto;width:38px;height:38px;border-radius:8px;display:flex;
   align-items:center;justify-content:center;background:var(--q-deep);color:var(--q-on-deep)}
@@ -2069,12 +2065,41 @@ body:has(textarea:focus, input[type="text"]:focus, input[type="search"]:focus, i
 .tv .tvapply:disabled{opacity:.5;cursor:default}
 .tv .tvfine{margin:8px 0 0;text-align:center;font-size:var(--fs-12);line-height:1.4;color:var(--ink-3)}
 .nbpanel.tuning>:not(.nbgrip):not(.nbtv){display:none!important}
-/* ABOUT THIS SONG (MC-43): the chip and its view, which takes the panel as Tune's does. */
+/* ABOUT THIS SONG (MC-43): its view, which takes the panel as Tune's does. */
 .nbpanel .nbouts{align-items:center;gap:6px}
-.nbpanel .nbabout{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;
-  border:1.5px solid var(--q-ink);border-radius:999px;background:transparent;font:inherit;font-size:var(--fs-14);font-weight:600;
-  color:var(--q-ink);white-space:nowrap;cursor:pointer;touch-action:manipulation}
-.nbpanel .nbabout[hidden]{display:none}
+/* THE SONG MENU (2026-12-13, design A of "The song menu"): whose set it is
+   as a line under the song, one round button beside the speaker, and its
+   menu as a second sheet over the panel. */
+.nbpanel .nbby{margin:3px 0 0;font-size:var(--fs-14);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* What a set with no page is about, in its DJ's words, under that line (2026-12-05). */
+.nbpanel .nbbyset{margin:2px 0 0;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2)}
+.nbpanel .nbby[hidden],.nbpanel .nbbyset[hidden]{display:none}
+.nbpanel .nbdots{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:44px;height:44px;border-radius:50%;border:1.5px solid var(--q-ink);
+  background:transparent;color:var(--q-ink);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;touch-action:manipulation}
+.nbpanel .nbdots[hidden]{display:none}
+.nbmenu{position:absolute;inset:0;z-index:2}
+.nbmenu[hidden]{display:none}
+.nbmscrim{position:absolute;inset:0;background:rgba(15,20,30,.38);opacity:0;transition:opacity .2s ease}
+.nbmenu .nbmbox{overscroll-behavior:contain;transform:translateY(100%);transition:transform .24s cubic-bezier(.2,.8,.25,1)}
+.nbmenu.on .nbmscrim{opacity:1}
+.nbmenu.on .nbmbox{transform:none}
+@media (prefers-reduced-motion:reduce){.nbmscrim,.nbmenu .nbmbox{transition:none}}
+.nbpanel .nbmcv{flex:0 0 auto;width:52px;height:52px;border-radius:8px;overflow:hidden;display:flex;align-items:center;
+  justify-content:center;background:var(--q-deep);color:var(--q-on-deep)}
+.nbpanel .nbmcv img{width:100%;height:100%;object-fit:cover;display:block}
+.nbpanel .nbm1{margin:0;font-weight:700;font-size:var(--fs-16);line-height:1.25;color:var(--ink)}
+.nbpanel .nbm2{margin:2px 0 0;font-size:var(--fs-14);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nbpanel .nbm2[hidden]{display:none}
+.nbpanel .nbmrow{appearance:none;-webkit-appearance:none;box-sizing:border-box;width:100%;display:flex;flex-wrap:nowrap;align-items:center;gap:8px;
+  min-height:52px;padding:13px 18px;border:0;border-bottom:1px solid var(--rule-soft);border-radius:0;background:transparent;color:var(--ink);
+  font:inherit;font-size:var(--fs-16);text-align:left;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.nbpanel .nbmrow[hidden]{display:none}
+.nbpanel .nbmrow b{font-weight:700;white-space:nowrap}
+.nbpanel .nbmrow i{font-style:normal;flex:1;min-width:0;color:var(--ink-2);font-size:var(--fs-14);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nbpanel .nbmrow .nbgo{display:flex;flex:0 0 auto}
+.nbpanel .nbmrow[aria-busy="true"]{opacity:.55}
+.nbpanel .nbmsay{margin:0;padding:12px 18px 0;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2)}
+.nbpanel .nbmsay[hidden]{display:none}
 .nbpanel.abouting>:not(.nbgrip):not(.nbab){display:none!important}
 .nbab .nbabhead{display:flex;align-items:center;gap:2px;padding:0 10px 0 6px}
 .nbab .nbabback{appearance:none;-webkit-appearance:none;width:44px;height:44px;border:0;background:transparent;border-radius:50%;
@@ -3971,15 +3996,16 @@ const NB_MORE = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="tr
 // Speakers tab row is gone: the tab bar has it.
 const NB_PREV = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"></path></svg>`;
 const NB_NEXT = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"></path></svg>`;
-// The services' own marks, unchanged (the owner, 2026-09-25): Spotify's
-// green disc with black waves, Tidal's four black diamonds.
-const NB_SPOTIFY = `<svg width="30" height="30" viewBox="0 0 24 24" role="img" aria-label="Spotify"><circle cx="12" cy="12" r="11" fill="#1ED760"></circle><path d="M6.5 9.3c3.8-1.1 7.9-.8 11.2 1M7.2 12.4c3.1-.9 6.4-.6 9.2.9M7.8 15.3c2.5-.7 5-.5 7.2.7" fill="none" stroke="#000" stroke-width="1.7" stroke-linecap="round"></path></svg>`;
-const NB_TIDAL = `<svg width="30" height="30" viewBox="0 0 24 24" role="img" aria-label="Tidal"><path d="M6 5l3.4 3.4L6 11.8 2.6 8.4zM12 5l3.4 3.4-3.4 3.4-3.4-3.4zM18 5l3.4 3.4-3.4 3.4-3.4-3.4zM12 11.8l3.4 3.4-3.4 3.4-3.4-3.4z" fill="#000"></path></svg>`;
+// The song menu's marks (2026-12-13): three dots for the button; on a row, an
+// arrow out for a link into another app and a play mark for a start.
+const NB_DOTS = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"></circle><circle cx="12" cy="12" r="2" fill="currentColor"></circle><circle cx="19" cy="12" r="2" fill="currentColor"></circle></svg>`;
+const NB_OUT = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7h8v8M17 7 7 17"></path></svg>`;
+const NB_ROWPLAY = `<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"></path></svg>`;
 const NB_MINUS = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"></path></svg>`;
 const NB_PLUS = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"></path></svg>`;
 const nbSheet = (base) => `<div class="nbsheet" id="nbsheet" hidden><div class="nbscrim" data-close></div>` +
   `<div class="nbpanel" role="dialog" aria-modal="true" aria-labelledby="nbs1" tabindex="-1"><div class="nbgrip" aria-hidden="true"></div>` +
-  `<div class="nbhead"><span class="nbcv" aria-hidden="true">${NB_NOTE}</span><div class="nbhw"><p class="nbs1" id="nbs1"></p><p class="nbal" hidden></p><p class="nbs2"></p><p class="nbq" hidden></p></div></div>` +
+  `<div class="nbhead"><span class="nbcv" aria-hidden="true">${NB_NOTE}</span><div class="nbhw"><p class="nbs1" id="nbs1"></p><p class="nbal" hidden></p><p class="nbby" hidden></p><p class="nbbyset" hidden></p><p class="nbs2"></p><p class="nbq" hidden></p></div></div>` +
   `<div class="nbprog" hidden><div class="nbpbar" aria-hidden="true"><i></i></div><p class="nbptime"><span class="nbp0"></span><span class="nbp1"></span></p></div>` +
   `<div class="nbtrans"><button type="button" class="nbtb nbprev" data-skip="prev" aria-label="Previous song" disabled>${NB_PREV}</button>` +
   `<button type="button" class="nbtb nbmain" aria-label="Pause" disabled>${NB_PAUSE}${NB_PLAY}</button>` +
@@ -3989,19 +4015,38 @@ const nbSheet = (base) => `<div class="nbsheet" id="nbsheet" hidden><div class="
   `<div class="nbvol" hidden><button type="button" class="nbvb" data-vol="down" aria-label="Quieter">${NB_MINUS}</button>` +
   `<p class="nbvl" aria-live="polite"></p><button type="button" class="nbvb" data-vol="up" aria-label="Louder">${NB_PLUS}</button></div>` +
   `<div class="nbrow" hidden><button type="button" class="nbspk" aria-expanded="false" aria-controls="nbpick">${icon("speaker", 18)}<span class="nbspkn"></span><span class="nbspkc">${icon("chevronDown", 16)}</span></button>` +
-  // ABOUT THIS SONG (MC-43, design C): one chip; its view opens in the panel.
-  `<span class="nbouts"><button type="button" class="nbabout" data-about hidden>${NB_ABOUT}About this song</button>` +
-  `<a class="nbout nblist" href="#" rel="noopener noreferrer" aria-label="Open the playlist in Spotify" hidden>${NB_SPOTIFY}</a>` +
-  `<a class="nbout nbtidal" href="#" rel="noopener noreferrer" aria-label="Open the playlist in Tidal" hidden>${NB_TIDAL}</a></span></div>` +
+  // THE SONG MENU (the owner, 2026-12-13, design A of the canvas "The song
+  // menu": "clean up the clutter overall and make it a menu option"): one
+  // round button beside the speaker. The About chip (MC-43), the service's
+  // mark and the DJ's row left the panel for its menu, below.
+  `<span class="nbouts"><button type="button" class="nbdots" data-menu aria-haspopup="dialog" aria-expanded="false" aria-controls="nbmenu" aria-label="More for this song" hidden>${NB_DOTS}</button></span></div>` +
   `<div class="nbpick" id="nbpick" hidden><p class="nblbl">Play on</p><div class="nbchips" role="group" aria-label="Speaker"></div></div>` +
-  `<a class="nbdj" href="#" hidden><span class="nbwho"></span><span class="nbfrom"></span><span class="nbgo" aria-hidden="true">${icon("chevron", 18)}</span><span class="nbset" hidden></span></a>` +
   `<div class="nbsteer" hidden><button type="button" data-steer="more">More like this</button><button type="button" data-steer="change">Change it up</button>` +
   // TUNE (MC-32 2b): the DJ's dials, opened in this panel from here.
   `<button type="button" class="nbtune" data-tune>${TV_SLIDERS}Tune</button>` +
   `<p class="nbsrest" hidden></p></div><div class="nbnear" hidden><p class="nbnlbl"></p><div class="nbnchips" role="group"></div></div><p class="nbwhy" hidden></p>` +
   `<button type="button" class="nbnews" data-news hidden></button>` +
   `<p class="nbnote" role="status" hidden></p>` +
-  `</div></div>`;
+  `</div>` +
+  // THE MENU: a second sheet over the panel, one row for each way on from
+  // the song. A row that cannot work for what plays is hidden, never dimmed.
+  // No row for the song itself in Spotify: that link restarts the song and
+  // loses an endless set (measured 2026-11-02). The album's and the artist's
+  // links only open their pages (the owner's phone, 2026-12-13).
+  `<div class="nbmenu" id="nbmenu" hidden><div class="nbmscrim" data-menu-close></div>` +
+  `<div class="nbpanel nbmbox" role="dialog" aria-modal="true" aria-label="More for this song" tabindex="-1"><div class="nbgrip" aria-hidden="true"></div>` +
+  `<div class="nbhead"><span class="nbmcv" aria-hidden="true">${NB_NOTE}</span><div class="nbhw"><p class="nbm1"></p><p class="nbm2" hidden></p></div></div>` +
+  `<button type="button" class="nbmrow" data-about hidden><b>About this song</b><i></i><span class="nbgo" aria-hidden="true">${icon("chevron", 18)}</span></button>` +
+  `<button type="button" class="nbmrow nbalbum" data-album hidden><b>Play the album</b><i></i><span class="nbgo" aria-hidden="true">${NB_ROWPLAY}</span></button>` +
+  `<a class="nbmrow nbalb" href="#" rel="noopener noreferrer" hidden><b>Album in Spotify</b><i></i><span class="nbgo" aria-hidden="true">${NB_OUT}</span></a>` +
+  `<a class="nbmrow nbart" href="#" rel="noopener noreferrer" hidden><b>Artist in Spotify</b><i></i><span class="nbgo" aria-hidden="true">${NB_OUT}</span></a>` +
+  `<a class="nbmrow nbdj" href="#" hidden><span class="nbwho"></span><span class="nbfrom"></span><span class="nbgo" aria-hidden="true">${icon("chevron", 18)}</span></a>` +
+  `<a class="nbmrow nblist" href="#" rel="noopener noreferrer" hidden><b>Playlist in Spotify</b><i></i><span class="nbgo" aria-hidden="true">${NB_OUT}</span></a>` +
+  // The Tidal row is named by the script, when it shows: a house with no
+  // Tidal is not told of it on any page.
+  `<a class="nbmrow nbtidal" href="#" rel="noopener noreferrer" hidden><b></b><i></i><span class="nbgo" aria-hidden="true">${NB_OUT}</span></a>` +
+  `<p class="nbmsay" role="status" hidden></p>` +
+  `</div></div></div>`;
 // A FUNCTION INLINED INTO A PAGE'S SCRIPT BY ITS SOURCE goes through here
 // (2026-10-12). The deploy bundles with esbuild's keepNames, wrangler's
 // default, which wraps a function defined inside another as __name(fn, "fn").
@@ -4137,7 +4182,6 @@ export function shelfPlayOf(o, base) {
     label: "Open " + title + (w.name ? ", " + w.name + "\u2019s set" : "") + " \u2014 playing from the Shelf" + (o.device ? " on the " + o.device : ""),
   };
 }
-const NB_ABOUT = `<svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M12 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="7.6" r="1.2" fill="currentColor"></circle></svg>`;
 const NB_NOTE = `<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="16.5" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>`;
 
 // WHAT THE BAR SAYS, from one answer of /buttons/<key>/playing (MC-21). The
@@ -4331,6 +4375,8 @@ const SHEET_JS = `window.houseSheet = function (m, onShut) {
     dy = e.touches[0].clientY - y0;
     if (Math.abs(dy) > 8) moved = true;
     var inPanel = p.contains(e.target);
+    /* The song's menu, a sheet over the bar's panel, scrolls by itself. */
+    if (!drag && e.target && e.target.closest && e.target.closest(".nbmbox")) return;
     /* A sheet taller than the screen scrolls itself, and only itself. */
     if (!drag && inPanel && p.scrollHeight > p.clientHeight + 1 && !(top && dy > 0)) return;
     if (e.cancelable) e.preventDefault();
@@ -4622,6 +4668,12 @@ ${SHEET_JS}(function () {
     var img = cv.querySelector("img");
     if (art) { if (!img) { img = document.createElement("img"); img.alt = ""; cv.textContent = ""; cv.appendChild(img); } if (img.getAttribute("src") !== art) img.setAttribute("src", art); }
     else if (img) { cv.innerHTML = cv.getAttribute("data-note") || ""; }
+    /* The menu's own head: the same song, small. */
+    sheet.querySelector(".nbm1").textContent = sheet.querySelector(".nbs1").textContent;
+    var m2 = sheet.querySelector(".nbm2"); m2.textContent = al.textContent || ""; m2.hidden = !m2.textContent;
+    var mcv = sheet.querySelector(".nbmcv"), mimg = mcv.querySelector("img");
+    if (art) { if (!mimg) { mimg = document.createElement("img"); mimg.alt = ""; mcv.textContent = ""; mcv.appendChild(mimg); } if (mimg.getAttribute("src") !== art) mimg.setAttribute("src", art); }
+    else if (mimg) { mcv.innerHTML = cv.getAttribute("data-note") || ""; }
     progress();
     /* TRANSPORT: skip is Spotify's, on the speaker the panel speaks for;
        the middle button is the bar's own disc, pressed for it. */
@@ -4629,20 +4681,23 @@ ${SHEET_JS}(function () {
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-skip]"), function (b) { b.disabled = !spot; b.setAttribute("data-device", spot); });
     var mb = sheet.querySelector(".nbmain");
     if (disc) { mb.disabled = disc.disabled; mb.classList.toggle("again", disc.classList.contains("again")); mb.setAttribute("aria-label", disc.getAttribute("aria-label") || "Pause"); }
-    /* THE DJ ROW: who, and where the set is from; it opens their page, or
-       the program's. */
+    /* THE DJ: who, and where the set is from, as a line under the song
+       (the song menu, 2026-12-13; it was a row of its own); the row that
+       opens their page, or the program's, is in the menu. */
     var who = (w.tone === "live" || w.tone === "held") && o.state === "playing" ? o.who
       : o.state === "lan" && o.who ? o.who : null, dj = sheet.querySelector(".nbdj");
-    dj.hidden = !who; s2.hidden = !!who;
+    var by = sheet.querySelector(".nbby"), byset = sheet.querySelector(".nbbyset");
+    dj.hidden = !who; s2.hidden = !!who; by.hidden = !who; byset.hidden = true;
     if (who) {
       var kind = who.kind, from = who.program ? "“" + who.program.title + "”"
         : who.set && who.set.title ? "“" + who.set.title + "”"
         : kind === "guest" ? "guest DJ on " + who.btn : kind === "house" ? "house DJ on " + who.btn
         : kind === "request" ? "request on " + who.btn : kind === "preset" ? "preset " + who.btn : "";
+      by.textContent = (who.name || "Program") + (from ? " · " + from : "");
+      var nset = !who.program && who.set && who.set.about ? String(who.set.about) : "";
+      byset.textContent = nset; byset.hidden = !nset;
       dj.querySelector(".nbwho").textContent = who.name || "Program";
-      dj.querySelector(".nbfrom").textContent = from ? "· " + from : "";
-      var nset = !who.program && who.set && who.set.about ? String(who.set.about) : "", nsl = dj.querySelector(".nbset");
-      nsl.textContent = nset; nsl.hidden = !nset;
+      dj.querySelector(".nbfrom").textContent = who.program ? "· the program’s page" : "· the DJ’s page";
       dj.setAttribute("href", who.program ? base + "/programs/" + encodeURIComponent(who.program.slug) + (who.dj ? "?from=" + encodeURIComponent(who.dj) : "")
         : who.dj ? base + "/" + encodeURIComponent(who.dj) : base);
       if (!who.dj && !who.program) dj.hidden = true;
@@ -4656,6 +4711,19 @@ ${SHEET_JS}(function () {
       ab.setAttribute("data-isrc", o.isrc || ""); ab.setAttribute("data-ms", o.pos && o.pos.of ? String(o.pos.of) : "");
       ab.setAttribute("data-slug", o.who && o.who.program ? o.who.program.slug : "");
     }
+    /* THE ALBUM AND THE ARTIST (the song menu, 2026-12-13): while Spotify
+       plays here. Play the album starts it at once on the speaker the panel
+       speaks for, and only for an album of more than one song; the two
+       pages open in the Spotify app, which leaves the music as it is. */
+    var onNow = w.tone === "live" && o.state === "playing";
+    var aid = onNow && o.albumUri ? String(o.albumUri).split(":")[2] || "" : "", rid = onNow && o.artistUri ? String(o.artistUri).split(":")[2] || "" : "";
+    var pa = sheet.querySelector("[data-album]"), la = sheet.querySelector(".nbalb"), lr = sheet.querySelector(".nbart");
+    pa.hidden = !(aid && spot && Number(o.albumN) > 1);
+    if (!pa.hidden) { pa.setAttribute("data-uri", o.albumUri); pa.setAttribute("data-device", spot); pa.querySelector("i").textContent = o.album ? "· " + o.album : ""; }
+    la.hidden = !aid;
+    if (aid) la.setAttribute("href", "https://open.spotify.com/album/" + encodeURIComponent(aid));
+    lr.hidden = !rid;
+    if (rid) { lr.setAttribute("href", "https://open.spotify.com/artist/" + encodeURIComponent(rid)); lr.querySelector("i").textContent = o.artistName ? "· " + o.artistName : ""; }
     /* STEER: an endless set (house DJs and the guest DJ), and since
        2026-09-27 a DJ's request set on the Spotify requests preset (the
        owner: a song in the Professor's Talk Talk set, "I like to hear more
@@ -4683,7 +4751,7 @@ ${SHEET_JS}(function () {
       });
     }
     if (noteFor && noteFor !== String(o.track || "")) note("");
-    /* THE LINKS: the service's own mark, then its buttons. */
+    /* THE LINKS: the playlist in its service's own app, rows of the menu. */
     var lst = listOf(o, w), lb = sheet.querySelector(".nblist");
     lb.hidden = !lst;
     if (lst) lb.setAttribute("href", lst.url);
@@ -4693,7 +4761,7 @@ ${SHEET_JS}(function () {
     var td = tidalOffer(o, last), tb = sheet.querySelector(".nbtidal");
     var showT = !!td;
     tb.hidden = !showT;
-    if (showT) { tb.setAttribute("href", td.url); tb.setAttribute("aria-label", "Open " + td.name + " in Tidal"); }
+    if (showT) { tb.setAttribute("href", td.url); tb.querySelector("b").textContent = "Playlist in Tidal"; tb.querySelector("i").textContent = td.name ? "· " + td.name : ""; }
     /* THE SPEAKERS: three, then the rest behind More (design A). A tap
        while Spotify plays moves the music, so the label says so. */
     /* The speaker the panel speaks for, which may be the one the bar
@@ -4708,7 +4776,11 @@ ${SHEET_JS}(function () {
     var names = rooms(), shown = names.filter(function (n, i) { return allRooms || i < 3 || n === cur; });
     /* THE ROW (Option 2): the speaker's name opens the buttons under it. */
     var spk = sheet.querySelector(".nbspk");
-    sheet.querySelector(".nbrow").hidden = !names.length && !lst && !showT;
+    /* The menu's button shows while the menu has a row to show. */
+    var rowsOn = Array.prototype.some.call(sheet.querySelectorAll(".nbmrow"), function (r) { return !r.hidden; });
+    sheet.querySelector(".nbdots").hidden = !rowsOn;
+    if (!rowsOn) menuShut(true);
+    sheet.querySelector(".nbrow").hidden = !names.length && !rowsOn;
     spk.hidden = !names.length; spk.disabled = names.length < 2;
     sheet.querySelector(".nbspkn").textContent = cur || "Choose a speaker";
     volFill(cur);
@@ -4922,7 +4994,51 @@ ${SHEET_JS}(function () {
     "saved-failed": "Tuned and kept, but the turn did not reach the DJ",
     store: "The house could not keep it \u2014 try again",
     failed: "That did not reach the house \u2014 try again" };
-  /* ABOUT THIS SONG (MC-43): the chip fetches its view and puts it in the
+  /* THE SONG MENU (the owner, 2026-12-13, design A of "The song menu"): the
+     round button beside the speaker opens a second sheet over the panel with
+     the ways on from the song. It shuts by its own scrim, a swipe down,
+     Escape, a row pressed, or the panel opening again. */
+  var menuTimer = null;
+  function menuEl() { return sheet ? sheet.querySelector(".nbmenu") : null; }
+  function menuIsOpen() { var m = menuEl(); return !!m && !m.hidden && m.classList.contains("on"); }
+  function msay(t) { var p = sheet && sheet.querySelector(".nbmsay"); if (p) { p.textContent = t || ""; p.hidden = !t; } }
+  function menuOpen(e) {
+    var m = menuEl(); if (!m) return;
+    clearTimeout(menuTimer); msay(""); m.hidden = false; void m.offsetHeight; m.classList.add("on");
+    sheet.querySelector(".nbdots").setAttribute("aria-expanded", "true");
+    var first = m.querySelector(".nbmrow:not([hidden])");
+    if (e && e.detail === 0 && first) first.focus({ preventScroll: true });
+    else m.querySelector(".nbmbox").focus({ preventScroll: true });
+  }
+  function menuShut(now, focus) {
+    var m = menuEl(); if (!m || m.hidden) return;
+    m.classList.remove("on"); clearTimeout(menuTimer);
+    var dots = sheet.querySelector(".nbdots"); dots.setAttribute("aria-expanded", "false");
+    if (now) m.hidden = true; else menuTimer = setTimeout(function () { m.hidden = true; }, 280);
+    if (focus && !dots.hidden) dots.focus({ preventScroll: true });
+  }
+  /* PLAY THE ALBUM: the playing song's own album, from its first song, on
+     the speaker the panel speaks for (the transport route's "album"). */
+  var SAY_ALBUM = { gone: "Spotify is not playing there any more \\u2014 nothing was started", asleep: "The speaker did not take it \u2014 it may have signed off Spotify. Press one of its Spotify presets, then try again",
+    stuck: "Spotify took it, but the album is not what plays there",
+    throttled: "Spotify\u2019s quota \u2014 the album was not started",
+    failed: "The album did not start \u2014 try again" };
+  function albumPlay(e) {
+    var b = e.currentTarget, uri = b.getAttribute("data-uri"), dev = b.getAttribute("data-device");
+    if (!uri || !dev || b.getAttribute("aria-busy") === "true") return;
+    b.setAttribute("aria-busy", "true"); msay("Starting the album\u2026");
+    var body = new URLSearchParams(); body.set("do", "album"); body.set("device", dev); body.set("album", uri);
+    fetch(bar.getAttribute("data-base") + "/wiim/transport", { method: "POST", body: body, cache: "no-store",
+      headers: { accept: "application/json" } })
+      .then(function (r) { return r.json().catch(function () { return { code: "failed" }; }); })
+      .then(function (a) {
+        b.removeAttribute("aria-busy");
+        if (a && a.ok) { msay(""); menuShut(false, true); recheck(1500); return; }
+        msay(SAY_ALBUM[a && a.code] || SAY_ALBUM.failed);
+      })
+      .catch(function () { b.removeAttribute("aria-busy"); msay("That did not reach the house \u2014 try again"); });
+  }
+  /* ABOUT THIS SONG (MC-43): its row fetches its view and puts it in the
      panel, as Tune does; back, or the panel opening again, takes it out. */
   var aboutShut = null;
   function aboutOpen(e) {
@@ -4939,7 +5055,7 @@ ${SHEET_JS}(function () {
         panel.appendChild(box); panel.classList.add("abouting"); panel.scrollTop = 0;
         aboutShut = function () { aboutShut = null; box.parentNode && box.parentNode.removeChild(box); panel.classList.remove("abouting"); };
         var back = box.querySelector("[data-ab-back]");
-        back.addEventListener("click", function () { if (aboutShut) aboutShut(); c.focus({ preventScroll: true }); });
+        back.addEventListener("click", function () { if (aboutShut) aboutShut(); (sheet.querySelector(".nbdots") || c).focus({ preventScroll: true }); });
         back.focus({ preventScroll: true });
         /* SEEN BY EITHER WAY IN (the owner, 2026-11-23: the dot stayed after
            the pieces were read from the About chip): this view is the
@@ -5033,7 +5149,20 @@ ${SHEET_JS}(function () {
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-vol]"), function (b) { b.addEventListener("click", vol); });
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-steer]"), function (b) { b.addEventListener("click", steer); });
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-tune]"), function (b) { b.addEventListener("click", tuneOpen); });
-    sheet.querySelector("[data-about]").addEventListener("click", aboutOpen);
+    /* A row pressed shuts the menu: About opens in the panel under it. */
+    sheet.querySelector("[data-about]").addEventListener("click", function (e) { menuShut(true); aboutOpen(e); });
+    sheet.querySelector("[data-menu]").addEventListener("click", menuOpen);
+    sheet.querySelector("[data-menu-close]").addEventListener("click", function () { menuShut(false, true); });
+    sheet.querySelector("[data-album]").addEventListener("click", albumPlay);
+    Array.prototype.forEach.call(sheet.querySelectorAll("a.nbmrow"), function (a) { a.addEventListener("click", function () { menuShut(); }); });
+    /* A swipe down on the menu puts it away, as on every sheet. */
+    var mbox = sheet.querySelector(".nbmbox"), my0 = null;
+    /* Only from its top: lower down, a finger moving down scrolls it back. */
+    mbox.addEventListener("touchstart", function (e) { my0 = e.touches.length === 1 && mbox.scrollTop <= 0 ? e.touches[0].clientY : null; }, { passive: true });
+    mbox.addEventListener("touchend", function (e) {
+      if (my0 !== null && e.changedTouches && e.changedTouches[0] && e.changedTouches[0].clientY - my0 > 60) menuShut(false, true);
+      my0 = null;
+    }, { passive: true });
     sheet.querySelector("[data-news]").addEventListener("click", newsOpen); newsDraw();
     sheet.querySelector(".nbmain").addEventListener("click", function () { if (disc && !disc.disabled) disc.click(); });
     sheet.querySelector(".nbspk").addEventListener("click", function () { pickOpen = !pickOpen; fill(); });
@@ -5107,12 +5236,14 @@ ${SHEET_JS}(function () {
   };
   function openSheet(e) {
     sheet = sheet || document.getElementById("nbsheet"); if (!sheet) return;
-    opener = e && e.currentTarget; wirePanel(); if (tuneShut) tuneShut(""); if (aboutShut) aboutShut(); pickOpen = false; fill();
+    opener = e && e.currentTarget; wirePanel(); if (tuneShut) tuneShut(""); if (aboutShut) aboutShut(); menuShut(true); pickOpen = false; fill();
     sheetCtl = sheetCtl || window.houseSheet(sheet, backToOpener); sheetCtl.open(); progress();
     /* A tap focuses the panel itself, so no row wears a ring (the owner,
        2026-09-24: two blue lines round the first row); Enter or Space on
        the button (a click with detail 0) goes to the first row. */
-    var first = sheet.querySelector(".nbtb:not(:disabled)") || sheet.querySelector(".nbdj:not([hidden])") || sheet.querySelector(".nbchips button") || sheet.querySelector("a:not([hidden])");
+    /* The first control in sight: one in a part not shown takes no focus. */
+    var first = null, cands = sheet.querySelectorAll(".nbtb:not(:disabled), .nbspk:not(:disabled), .nbdots:not([hidden])");
+    for (var fi = 0; fi < cands.length && !first; fi++) if (cands[fi].offsetParent !== null) first = cands[fi];
     if (e && e.detail === 0 && first) first.focus({ preventScroll: true });
     else sheet.querySelector(".nbpanel").focus({ preventScroll: true });
   }
@@ -5144,18 +5275,22 @@ ${SHEET_JS}(function () {
      brought back, and Escape closes it and returns to the button that
      opened it. */
   function inside() {
-    return Array.prototype.filter.call(sheet.querySelectorAll(".nbpanel a[href], .nbpanel button"), function (el) {
+    /* The song's menu holds the keyboard while it is open. */
+    return Array.prototype.filter.call(sheet.querySelectorAll(menuIsOpen() ? ".nbmbox a[href], .nbmbox button" : ".nbpanel a[href], .nbpanel button"), function (el) {
       return !el.hidden && !el.disabled && !el.closest("[hidden]") && el.offsetParent !== null;
     });
   }
   document.addEventListener("keydown", function (e) {
     if (!sheet || sheet.hidden) return;
-    if (e.key === "Escape") { closeSheet(true); return; }
+    if (e.key === "Escape") { if (menuIsOpen()) menuShut(false, true); else closeSheet(true); return; }
     if (e.key !== "Tab") return;
     var els = inside(); if (!els.length) return;
     var first = els[0], lastEl = els[els.length - 1], at = document.activeElement;
-    if (e.shiftKey && (at === first || !sheet.contains(at))) { e.preventDefault(); lastEl.focus({ preventScroll: true }); }
-    else if (!e.shiftKey && (at === lastEl || !sheet.contains(at))) { e.preventDefault(); first.focus({ preventScroll: true }); }
+    /* With the menu open, the panel behind it is out of reach too. */
+    var box = menuIsOpen() ? sheet.querySelector(".nbmbox") : null;
+    var out = !sheet.contains(at) || (!!box && (at === box || !box.contains(at)));
+    if (e.shiftKey && (at === first || out)) { e.preventDefault(); lastEl.focus({ preventScroll: true }); }
+    else if (!e.shiftKey && (at === lastEl || out)) { e.preventDefault(); first.focus({ preventScroll: true }); }
   });
   document.addEventListener("focusin", function (e) {
     if (!sheet || sheet.hidden || sheet.contains(e.target)) return;

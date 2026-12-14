@@ -11,7 +11,7 @@
 
 import { endlessAfterSkip, sleptThrough } from "./endless.js";
 import { dropPauseNote, nowAnswer, PAUSE_NOTE_KEY, PAUSE_NOTE_MS, readPauseNote, roomPlaying, shelfQueueFor } from "./now.js";
-import { startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
+import { startAlbumOnDevice, startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
 import { foldName, readReadings } from "./room.js";
 import { playerState, programsKV, resolveDevice, spotify, withBudget } from "./services.js";
 import { moveTo } from "./shelf.js";
@@ -38,6 +38,9 @@ async function notePause(env, st, deviceName, boxes) {
   const noted = {
     at: Date.now(), device: deviceName, track: p?.track ?? null, artists: p?.artists ?? null,
     uri: p?.uri ?? null, pid: p?.pid ?? null, positionMs: Number(st.progress_ms) || 0,
+    // An album playing as itself (Play the album, play now): its id, so the
+    // bar's play starts it again at this song (2026-12-13).
+    ...(/^spotify:album:[A-Za-z0-9]{22}$/.test(String(st.context?.uri ?? "")) ? { albumUri: st.context.uri } : {}),
     // The sleeve and the album, from the same read (the owner, 2026-11-02:
     // "why does the bar not show the cover" a few minutes into a pause).
     ...(p?.art ? { art: p.art } : {}), ...(p?.album ? { album: p.album } : {}),
@@ -61,8 +64,13 @@ async function notePause(env, st, deviceName, boxes) {
 export async function playAgainOn(env, box) {
   let code = "ok";
   const note = await readPauseNote(env);
-  if (!(note?.pid || note?.uris?.length) || fold(note.device) !== fold(box.name)) {
+  if (!(note?.pid || note?.uris?.length || note?.albumUri) || fold(note.device) !== fold(box.name)) {
     code = "expired";
+  } else if (!note.pid && !note.uris?.length) {
+    // An album: itself again, at the paused song and its place.
+    try { code = await startAlbumOnDevice(env, { uri: note.albumUri }, box.name, { remaining: 16 }, { uri: note.uri, positionMs: note.positionMs }); }
+    catch (e) { code = sleptThrough(e) ? "asleep" : "failed"; }
+    if (code === "ok" || code === "sent") await dropPauseNote(env);
   } else if (!note.pid) {
     // A Shelf program: the rest of its list, from the paused song.
     try {
@@ -138,6 +146,29 @@ export async function moveOn(env, box) {
   } catch (e) {
     code = sleptThrough(e) ? "asleep" : "failed";
   }
+  return { code };
+}
+
+// PLAY THE ALBUM of the song that plays (the song menu, 2026-12-13, the
+// owner: a good song from New Arrivals, and no way from it to its album). The
+// album as itself, from its first song, at once, on the speaker named: play
+// now's own start (startAlbumOnDevice). An endless DJ's unplayed songs wait
+// (endless.js keeps them), so a press of its key carries on. Answers "ok",
+// "sent" (taken, the read-back failed), "stuck" (taken, something else or
+// nothing plays there), "asleep" or "failed"; a `uri` that is not an album's
+// is "failed" and nothing is sent.
+// ONLY WHILE SPOTIFY PLAYS ON THAT SPEAKER, read fresh as the pause and the
+// skip read it ("gone" otherwise, nothing sent): a panel minutes old must
+// not take a speaker away from Tidal, the radio or the TV (the review,
+// 2026-12-13).
+export async function albumOn(env, box, uri) {
+  if (!/^spotify:album:[A-Za-z0-9]{22}$/.test(String(uri ?? ""))) return { code: "failed" };
+  let code;
+  try {
+    const st = await playerState(withBudget(env, { remaining: 3 }));
+    if (!st?.device?.id || st.is_playing !== true || fold(st.device.name) !== fold(box.name)) return { code: "gone" };
+    code = await startAlbumOnDevice(env, { uri: String(uri) }, box.name, { remaining: 10 });
+  } catch (e) { code = sleptThrough(e) ? "asleep" : "failed"; }
   return { code };
 }
 

@@ -636,8 +636,10 @@ test("the bar's panel carries an Open in Tidal row, shown only while the speaker
   try {
     const e = env();
     const html = await page(e, `/buttons/${KEY}/vibe`);
-    // Option 2 (2026-11-02): Tidal's own mark, at the right of the speaker's row.
-    assert.match(html, /<a class="nbout nbtidal" href="#"[^>]*aria-label="Open the playlist in Tidal" hidden><svg[^>]*aria-label="Tidal">/);
+    // A row of the song's menu since 2026-12-13 (it was Tidal's mark in the
+    // speaker's row), named by the script so a house with no Tidal reads no "Tidal".
+    assert.match(html, /<a class="nbmrow nbtidal" href="#" rel="noopener noreferrer" hidden><b><\/b><i><\/i>/);
+    assert.ok(html.includes('tb.querySelector("b").textContent = "Playlist in Tidal"'));
     assert.ok(html.includes(`var tidalOffer = ${inlineFn(tidalOffer)};`), "the bar runs the function tested below");
     assert.match(html, /var td = tidalOffer\(o, last\), tb = sheet\.querySelector\("\.nbtidal"\);\s*var showT = !!td;/);
   } finally { sp.restore(); }

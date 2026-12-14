@@ -107,7 +107,7 @@ export const STARTER_SONGS = ["spotify:track:4fQMGlCawbTkH9yPPZ49kP", "spotify:t
 import { sayExamples } from "./alexa-say.js";
 import { alexaAct, alexaActs } from "./alexa-act.js";
 import { talkMove, talkOwnKey, talkPressPreset, talkTransport, talkWiims } from "./talk-press.js";
-import { moveOn, pauseNoted, pauseOn, playAgainOn, skipOn } from "./transport.js";
+import { albumOn, moveOn, pauseNoted, pauseOn, playAgainOn, skipOn } from "./transport.js";
 
 // A song's web pieces as the pages show them: without the ones the owner
 // removed, its own by their place (`ix`), another song's (`also`) as kept.
@@ -1990,7 +1990,7 @@ export async function handleRequest(request, env, ctx) {
         // have taken the room away from Tidal and called that un-pausing.
         // "again" is a fresh start of the set the bar's pause wrote down —
         // what tapping that key does — and only from the bar's script.
-        if (verb !== "pause" && !((verb === "again" || verb === "move" || verb === "next" || verb === "prev" || verb === "hpause" || verb === "hplay" || verb === "hnext" || verb === "hprev" || verb === "hmove" || verb === "hkey" || verb === "vol") && json)) return refuse(400, "verb", "The form must say pause.");
+        if (verb !== "pause" && !((verb === "again" || verb === "move" || verb === "next" || verb === "prev" || verb === "hpause" || verb === "hplay" || verb === "hnext" || verb === "hprev" || verb === "hmove" || verb === "hkey" || verb === "vol" || verb === "album") && json)) return refuse(400, "verb", "The form must say pause.");
         const boxes = parseSpeakers(env);
         const wanted = String(form?.get("device") ?? "").trim();
         // A WiiM, or since 2026-09-23 any other speaker the play form may
@@ -2138,6 +2138,12 @@ export async function handleRequest(request, env, ctx) {
           ({ code } = await skipOn(env, ctx, box, verb));
         } else if (verb === "move") {
           ({ code } = await moveOn(env, box));
+        } else if (verb === "album") {
+          // PLAY THE ALBUM (the song menu, 2026-12-13): the playing song's
+          // album, named by the page from the house's own answer.
+          ({ code } = await albumOn(env, box, form?.get("album")));
+          return new Response(JSON.stringify({ ok: code === "ok" || code === "sent", code }), { status: 200, headers: {
+            "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
         } else {
           ({ code, noted } = await pauseOn(env, box, boxes));
         }

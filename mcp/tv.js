@@ -85,7 +85,7 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
   const v = tvNarrow(o, who, !!room?.other) || {};
   const w = barWords(v, o?.unseen);
   const band = { tone: w.tone === "live" ? "live" : "off", title: w.one, line2: w.two, line3: "", about: "", art: "", pos: null, quality: "", ctl: null, skip: "",
-    artist: "", album: "", move: "", tune: null, song: null };
+    artist: "", album: "", move: "", tune: null, more: null, song: null };
   const st = String(v.state ?? "");
   if (st === "playing") {
     band.title = v.track || "Something is playing";
@@ -107,6 +107,13 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     }
     const sv = steerOf(v);
     if (canTune && sv?.dj && dialsOf(sv.dj).length) band.tune = { dj: String(sv.dj), name: String(v.who?.name || "") };
+    // THE SONG'S MENU (2026-12-13, the owner: "Yes to A and the tv more
+    // button"): the album Spotify itself names for the song, where Spotify
+    // can be driven and the album has more than this one song, and the DJ
+    // whose screen the TV has. No Spotify pages: a TV has no Spotify app.
+    const alb = v.pausable && v.albumUri && Number(v.albumN) > 1 ? { uri: String(v.albumUri), name: String(v.album || ""), device: String(v.pausable) } : null;
+    const mdj = v.who?.dj ? { key: String(v.who.dj), name: String(v.who.name || "") } : null;
+    if (alb || mdj) band.more = { album: alb, dj: mdj };
     if (v.uri) band.song = { uri: String(v.uri), slug: String(v.who?.program?.slug || ""), btn: v.who?.endless && v.who.btn ? Number(v.who.btn) : 0,
       isrc: String(v.isrc || ""), ms: Number(v.pos?.of) || 0 };
   } else if (st === "lan") {
@@ -364,13 +371,12 @@ const I_PAUSE = `<svg class="ipause" viewBox="0 0 24 24" aria-hidden="true"><rec
 const I_PLAY = `<svg class="iplay" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"></path></svg>`;
 const I_SKIP = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M5 5l10 7-10 7z" fill="currentColor"></path></svg>`;
 const I_PREV = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path><path d="M19 5L9 12l10 7z" fill="currentColor"></path></svg>`;
-const I_INFO = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"></circle><path d="M12 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><circle cx="12" cy="7.6" r="1.2" fill="currentColor"></circle></svg>`;
 const I_MIC_BTN = `<svg class="notei" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>`;
 const I_NOTE_BTN = `<svg class="notei" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>`;
 const I_CHEV = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
 // Move: an arrow into a speaker, so it never reads as "the next song".
+const I_DOTS = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"></circle><circle cx="12" cy="12" r="2" fill="currentColor"></circle><circle cx="19" cy="12" r="2" fill="currentColor"></circle></svg>`;
 const I_MOVE = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h8M7.5 8.5l3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><rect x="13.5" y="3.5" width="8" height="17" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"></rect><circle cx="17.5" cy="14.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"></circle><circle cx="17.5" cy="7.6" r="1.1" fill="currentColor"></circle></svg>`;
-const I_SLIDERS = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>`;
 // WiiM'S OWN WORDMARK, on Move's tiles for the rooms that are WiiMs (the
 // owner, 2026-11-15: "i want the WiiM logo anyway", after the word alone was
 // advised). The shapes are WiiM's file as its own site serves it
@@ -530,7 +536,7 @@ export const TV_ARROWS_JS = `
 const TV_CSS = `${TV_BASE_CSS}
 main.tv{box-sizing:border-box;width:100vw;height:100vh;position:relative}
 .view{display:none;box-sizing:border-box;width:100%;height:100%}
-main.tv[data-view=ctl] .vctl,main.tv[data-view=move] .vmove,main.tv[data-view=rooms] .vrooms,main.tv[data-view=about] .vabout,main.tv[data-view=voice] .vvoice{display:flex}
+main.tv[data-view=ctl] .vctl,main.tv[data-view=move] .vmove,main.tv[data-view=rooms] .vrooms,main.tv[data-view=about] .vabout,main.tv[data-view=voice] .vvoice,main.tv[data-view=more] .vmore{display:flex}
 main.tv[data-view=dis] .vdis{display:block}
 .vctl{padding:1.125rem 1.75rem 1.25rem;flex-direction:column;gap:.875rem}
 .rooms{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .625rem;flex:0 0 auto}
@@ -620,15 +626,17 @@ main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
 .bprev{width:3.25rem;height:3.25rem}.bprev svg{width:1.375rem;height:1.375rem}
 .dctl .bmain{width:3.75rem;height:3.75rem}.dctl .bskip,.dctl .bprev{width:3rem;height:3rem}
 .bmain .ipause{display:none}main.tv[data-tone=live] .bmain .ipause{display:block}main.tv[data-tone=live] .bmain .iplay{display:none}
-[data-t][aria-busy=true],.mroom[aria-busy=true]{opacity:.55}
+[data-t][aria-busy=true],.mroom[aria-busy=true],.orow[aria-busy=true]{opacity:.55}
 
 /* ICONS, NOT WORDS (the owner, 2026-11-15: "the screens are becoming a bit
-   busy"): About this song is the circled i, Tune the sliders, each a round
-   button like Back and Skip; the words stay in their labels for a reader. */
+   busy"): Move is a round button like Back and Skip, and so is the "…" that
+   opens the song's menu (2026-12-13; About this song and Tune were round
+   buttons of their own until then); the words stay in their labels. */
 .iconbtn{box-sizing:border-box;width:3rem;height:3rem;border-radius:50%;border:.125rem solid var(--rule);padding:0;background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;text-decoration:none;cursor:pointer}
 .iconbtn .pi{width:1.5rem;height:1.5rem}
-/* A web search for this song came back (readfind.js): a dot on the i. */
-.iconbtn.news{position:relative}.iconbtn.news::after{content:"";position:absolute;top:-.1875rem;right:-.1875rem;width:.875rem;height:.875rem;border-radius:50%;background:var(--focus);border:.1875rem solid var(--ground)}
+/* A web search for this song came back (readfind.js): a dot on More, and
+   on the menu's About this song row. */
+.iconbtn.news,.pill.news,.orow.news{position:relative}.iconbtn.news::after,.pill.news::after,.orow.news::after{content:"";position:absolute;top:-.1875rem;right:-.1875rem;width:.875rem;height:.875rem;border-radius:50%;background:var(--focus);border:.1875rem solid var(--ground)}
 .bicons{display:flex;align-items:center;gap:.5rem;flex:0 0 auto}
 .vdis{position:relative;overflow:hidden;background:#0B0C0E}
 .dbg{position:absolute;left:-12%;top:-22%;width:124%;height:144%;opacity:.36;transform:translateZ(0)}
@@ -645,7 +653,7 @@ main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
 .dwm{font-size:1.0625rem;font-weight:800;letter-spacing:.01em;color:var(--ink-3)}
 .dmid{display:flex;align-items:center;gap:2.75rem;flex:1 1 auto;min-height:0}
 .dcover{width:21rem;height:21rem;border-radius:.875rem;background:var(--sleeve);color:var(--ink-3);overflow:hidden;flex:0 0 auto;display:flex;align-items:center;justify-content:center}
-.dcover img,.acover img{width:100%;height:100%;object-fit:cover;display:block}
+.dcover img,.acover img,.ocover img{width:100%;height:100%;object-fit:cover;display:block}
 .dcover svg{width:7rem;height:7rem}
 .dtext{flex:1 1 auto;min-width:0;height:21rem;display:flex;flex-direction:column;gap:.625rem}
 .d1{margin:0;font-size:2.875rem;font-weight:800;line-height:1.06;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
@@ -671,7 +679,7 @@ main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
 .dq span{font-size:1.0625rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dq span+span{font-size:.9375rem;color:var(--ink-3)}
 .dright{display:flex;align-items:center;justify-content:flex-end;gap:.625rem}
-.vmove,.vrooms,.vabout{padding:1.5rem 2.5rem;flex-direction:column;gap:1.25rem}
+.vmove,.vrooms,.vabout,.vmore{padding:1.5rem 2.5rem;flex-direction:column;gap:1.25rem}
 .vrooms .rver{margin:auto 0 0;font-size:.9375rem;line-height:1.4;color:var(--ink-3)}
 a.mroom{text-decoration:none}
 html.scroll,html.scroll body{height:auto;overflow:visible}
@@ -696,6 +704,20 @@ html.scroll main.tv{width:100%;height:auto;min-height:100vh}
    and the page jumped to the top). A fixed bar is always in view. */
 .acover{width:12.5rem;height:12.5rem;border-radius:.75rem;background:var(--sleeve);color:var(--ink-3);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:.375rem}
 .acover svg{width:3.5rem;height:3.5rem}
+/* THE SONG'S MENU (2026-12-13): the song beside a column of large rows, one
+   for each place the song leads to; a row with nowhere to go is not drawn. */
+.obody{display:flex;align-items:flex-start;gap:2.25rem}
+.oside{display:flex;flex-direction:column;gap:.5rem;width:12.5rem;flex:0 0 auto}
+.oside p{margin:0}
+.ocover{width:12.5rem;height:12.5rem;border-radius:.75rem;background:var(--sleeve);color:var(--ink-3);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:.375rem}
+.ocover svg{width:3.5rem;height:3.5rem}
+.o1{font-size:1.375rem;font-weight:800;line-height:1.15}
+.o2{font-size:1.0625rem;color:var(--ink-2)}
+.olist{display:flex;flex-direction:column;gap:.75rem;flex:1 1 auto;max-width:42rem;min-width:0}
+.orow{box-sizing:border-box;min-height:4.75rem;border-radius:.875rem;border:.125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;font-size:1.375rem;font-weight:700;text-align:left;padding:.75rem 1.25rem;display:flex;align-items:center;gap:1.25rem;cursor:pointer;text-decoration:none;min-width:0}
+.orow b{font-weight:700;flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orow small{margin-left:auto;font-size:.9375rem;font-weight:600;color:var(--ink-3);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.osay{margin:0;font-size:1.0625rem;line-height:1.4;color:var(--focus)}
 .aside p{margin:0}
 .a1{font-size:1.375rem;font-weight:800;line-height:1.15}
 .a2{font-size:1.0625rem;color:var(--ink-2)}
@@ -726,7 +748,7 @@ function transport(b, where) {
 
 // The band, drawn whole: every part is always there, hidden when it has
 // nothing to say, so the script fills the same places.
-function bandHtml(b, say, tuneHref) {
+function bandHtml(b, say) {
   const at = b.pos ? Math.max(0, Math.min(b.pos.of, b.pos.ms + b.pos.age)) : 0;
   return `
   <section class="band" aria-label="Now playing" data-tone="${esc(b.tone)}">
@@ -746,9 +768,8 @@ function bandHtml(b, say, tuneHref) {
     <div class="bctl"${b.ctl || b.skip ? "" : " hidden"}>
       ${transport(b, "")}
     </div>
-    <div class="bicons"${b.move || b.tune ? "" : " hidden"}><button type="button" class="iconbtn bmove" data-f="move" data-open="move" aria-label="Move the music"${b.move ? "" : " hidden"}>${I_MOVE}</button>` +
-      `<button type="button" class="iconbtn babout" data-f="about" data-open="about" aria-label="About this song" hidden>${I_INFO}</button>` +
-      `<a class="iconbtn btune" data-f="tune" href="${esc(tuneHref)}" aria-label="Tune ${esc(b.tune?.name || "the DJ")}"${b.tune ? "" : " hidden"}>${I_SLIDERS}</a></div>
+    <div class="bicons"${b.move || b.tune || b.more ? "" : " hidden"}><button type="button" class="iconbtn bmove" data-f="move" data-open="move" aria-label="Move the music"${b.move ? "" : " hidden"}>${I_MOVE}</button>` +
+      `<button type="button" class="iconbtn bmore" data-f="more" data-open="more" aria-label="More for this song"${b.tune || b.more ? "" : " hidden"}>${I_DOTS}</button></div>
   </section>`;
 }
 
@@ -772,8 +793,8 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
         <div class="dctl">
       ${transport(b, "d")}
         </div>
-        <div class="dright"><button type="button" class="iconbtn dmove" data-f="d-move" data-open="move" aria-label="Move the music" hidden>${I_MOVE}</button><button type="button" class="iconbtn dabout" data-f="d-about" data-open="about" aria-label="About this song" hidden>${I_INFO}</button>` +
-    `<a class="iconbtn dtune" data-f="d-tune" href="#" aria-label="Tune the DJ" hidden>${I_SLIDERS}</a><button type="button" class="pill dpre" data-f="d-presets" data-open="ctl">Home</button></div>
+        <div class="dright"><button type="button" class="iconbtn dmove" data-f="d-move" data-open="move" aria-label="Move the music" hidden>${I_MOVE}</button><button type="button" class="pill dmore" data-f="d-more" data-open="more" aria-label="More for this song" hidden>More</button>` +
+    `<button type="button" class="pill dpre" data-f="d-presets" data-open="ctl">Home</button></div>
       </div>
     </div>
   </div>
@@ -801,6 +822,19 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
         <li>Move the music to the ${esc(rooms.find((r) => r.slug !== room?.slug)?.name ?? "Ultra")}<span>Spotify, to another room</span></li>
       </ul>
       <p class="vfine">On a DJ's screen, just say what you'd like. The whole list is on the phone: Speakers, Voice on the TV.</p>
+    </div>
+  </div>
+  <div class="view vmore" aria-label="More for this song">
+    <div class="vhead"><button type="button" class="pill oback" data-open="back">${TV_I_BACK}Back</button><h1>This song</h1></div>
+    <div class="obody">
+      <div class="oside"><div class="ocover" data-note="${esc(I_NOTE)}">${I_NOTE}</div><p class="o1"></p><p class="o2"></p></div>
+      <div class="olist">
+        <button type="button" class="orow oabout" data-f="o-about" data-open="about" hidden><b>About this song</b><small></small></button>
+        <button type="button" class="orow oalbum" data-f="o-album" data-album hidden><b>Play the album</b><small></small></button>
+        <a class="orow odj" data-f="o-dj" href="#" hidden><b></b><small>The DJ’s screen</small></a>
+        <a class="orow otune" data-f="o-tune" href="#" hidden><b></b><small>The dials</small></a>
+        <p class="osay" role="status" hidden></p>
+      </div>
     </div>
   </div>
   <div class="view vabout" aria-label="About this song">
@@ -914,7 +948,6 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
       grid = tiles.join("");
     }
   }
-  const tuneHref = band.tune ? `${base}/tv/tune/${encodeURIComponent(band.tune.dj)}${rq}` : "#";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -932,7 +965,7 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
 <main class="tv${answer.hue ? " hued" : ""}"${answer.hue ? ` style="${esc(hueStyle(answer.hue))}"` : ""} data-build="${TV_BUILD}" data-base="${esc(base)}" data-room="${esc(room?.slug ?? "")}" data-sig="${esc(answer.sig)}"${answer.cheap ? ` data-cheap="1"` : ""}${answer.rest ? ` data-rest="1"` : ""}${hours24 ? ` data-hours="24"` : ""} data-band="${esc(JSON.stringify(band))}" data-view="ctl" data-tone="${esc(band.tone)}" data-room-name="${esc(room?.name ?? "")}" data-clock="${answer.clock ?? ""}">
 <div class="view vctl">${roomsRow}
   <section class="grid" aria-label="${esc(label)}">${grid}
-  </section>${bandHtml(band, say, tuneHref)}
+  </section>${bandHtml(band, say)}
 </div>${viewsHtml(band, rooms, room, answer.rooms, base, version)}
 </main>
 ${TV_SCRIPT}
@@ -978,12 +1011,18 @@ const TV_SCRIPT = `<script>
   var skipHold = null, pending = null, fails = 0, lostSaid = "";
   function songId(b) { return b ? ((b.song && b.song.uri) || b.title || "") : ""; }
   var c0 = main.getAttribute("data-clock"), clock = c0 ? { s: Number(c0), got: loadedAt } : null, H24 = main.getAttribute("data-hours") === "24";
-  var view = "ctl", backTo = "ctl", lastCtl = null, wantDis = false, offAt = 0, GAP = 45000, song = { key: "", next: [], about: null };
+  var view = "ctl", backTo = "ctl", moreFrom = "ctl", lastCtl = null, wantDis = false, offAt = 0, GAP = 45000, song = { key: "", next: [], about: null };
   /* ABOUT THIS SONG STAYS OPEN (the owner, 2026-11-18: it went back to the
      song page when the song changed, before the article was read). It closes
      only with Back, or ten minutes after the remote was last used. */
-  var aboutKey = "", aboutTouch = 0, ABOUT_HOLD = 10 * 60000;
-  setInterval(function () { if (view === "about" && Date.now() - aboutTouch > ABOUT_HOLD) open("back"); }, 30000);
+  var aboutKey = "", aboutTouch = 0, ABOUT_HOLD = 10 * 60000, MORE_HOLD = 2 * 60000;
+  /* The song's menu is a stop on the way, not a page to read: left alone for
+     two minutes it goes back to where it was opened from (and About, left
+     its ten, goes back through it). */
+  setInterval(function () {
+    if (view === "about" && Date.now() - aboutTouch > ABOUT_HOLD) open("back");
+    if (view === "more" && Date.now() - aboutTouch > MORE_HOLD) open("back");
+  }, 30000);
   var root = document.documentElement;
   function q(s) { return main.querySelector(s); }
   function all(s) { return Array.prototype.slice.call(main.querySelectorAll(s)); }
@@ -1007,6 +1046,7 @@ const TV_SCRIPT = `<script>
       : view === "move" ? first([q(".vmove .mroom:not([disabled])"), q(".mcancel")])
       : view === "rooms" ? first([q(".rroom.here"), q(".rroom"), q(".rcancel")])
       : view === "voice" ? q(".vclose")
+      : view === "more" ? first(all(".orow").concat([q(".oback")]))
       : view === "about" ? first([q('.apage[data-page="1"]'), q('.apage[data-page="-1"]'), q(".aback")]) : home();
     if (el) el.focus();
   }
@@ -1083,6 +1123,23 @@ const TV_SCRIPT = `<script>
   });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(tslides); else tslides();
   /* WHAT COMES NEXT, AND THE DJ'S WORDS: asked once a song. */
+  function songHas() { return !!(song.about || song.facts || song.genius || song.extra || song.read || song.find); }
+  /* What About this song opens for: the row shows only then. */
+  function aboutHas() { return !!(song.about || song.facts || song.genius || song.read || song.find); }
+  function moreOn() { var b = band || {}, m = b.more || {}; return !!(aboutHas() || b.tune || m.album || m.dj); }
+  /* THE SONG'S MENU, filled from the same answer the band shows. */
+  function fillMore() {
+    var b = band || {}, m = b.more || {};
+    set(q(".o1"), b.title || ""); set(q(".o2"), [b.artist, b.album].filter(Boolean).join(" \\u00b7 "));
+    pic(q(".ocover"), b.art);
+    show(q(".oabout"), aboutHas());
+    var al = q(".oalbum"); show(al, !!m.album);
+    if (m.album) { al.setAttribute("data-uri", m.album.uri); al.setAttribute("data-device", m.album.device); set(al.querySelector("small"), m.album.name || ""); }
+    var dj = q(".odj"); show(dj, !!m.dj);
+    if (m.dj) { dj.setAttribute("href", base + "/tv/dj/" + enc(m.dj.key) + "?room=" + enc(room)); set(dj.querySelector("b"), m.dj.name || "The DJ"); }
+    var tn = q(".otune"); show(tn, !!b.tune);
+    if (b.tune) { tn.setAttribute("href", base + "/tv/tune/" + enc(b.tune.dj) + "?room=" + enc(room)); set(tn.querySelector("b"), "Tune " + (b.tune.name || "the DJ")); }
+  }
   function drawSong() {
     var b = band || {};
     show(q(".dnext"), song.next.length > 0);
@@ -1090,17 +1147,21 @@ const TV_SCRIPT = `<script>
       var n = song.next[i]; show(el, !!n);
       if (n) { set(el.querySelector("b"), n.t); set(el.querySelector("i"), n.a ? " \\u00b7 " + n.a : ""); }
     });
-    var has = !!(song.about || song.facts || song.genius || song.extra || song.read || song.find);
-    show(q(".babout"), has); show(q(".dabout"), has);
+    var has = songHas(), on = moreOn();
+    /* ONE MORE BUTTON (2026-12-13, the owner: "Yes to A and the tv more
+       button"): About and Tune are rows of the song's menu, with Play the
+       album and the DJ's screen; the button shows while any row would. */
+    show(q(".bmore"), on); show(q(".dmore"), on);
     /* THE RESULTS ARE IN (the owner, 2026-11-22): a dot on the i while a
        web search for THIS song has come back and About was not opened since. */
     /* Also for a search that found nothing (Codex, 2026-11-23): it came
        back, and the page behind the i says so, as the phone's line does. */
     var dot = !!(news && song.find && song.find.slug === news.slug && newsSeen() !== news.at);
-    all(".babout,.dabout").forEach(function (el) { el.classList.toggle("news", dot); });
-    show(q(".bicons"), !!(b.move || b.tune || has));
+    all(".bmore,.dmore,.oabout").forEach(function (el) { el.classList.toggle("news", dot); });
+    show(q(".bicons"), !!(b.move || on));
     /* Not for the next song: the article open is the last song's, and stays. */
     if (view === "about" && !has && aboutKey === song.key) open("back");
+    if (view === "more") { if (on) { fillMore(); mend(); } else open("back"); }
     if (view === "move" && !b.move) open("ctl");
     /* The music is over: the buttons come back, and the display with the
        next music unless the remote is used meanwhile. */
@@ -1164,10 +1225,6 @@ const TV_SCRIPT = `<script>
     show(q(".bctl"), !!(c || b.skip));
     q(".sleeve").disabled = !look(b); show(q(".room.now"), look(b));
     show(q(".bmove"), !!b.move); show(q(".dmove"), !!b.move);
-    all(".btune,.dtune").forEach(function (tn) {
-      show(tn, !!b.tune);
-      if (b.tune) { tn.setAttribute("href", base + "/tv/tune/" + enc(b.tune.dj) + "?room=" + enc(room)); tn.setAttribute("aria-label", "Tune " + (b.tune.name || "the DJ")); }
-    });
     /* The room is said at the foot of the display, so not twice. */
     var from = b.line3 || "", lead = roomName + " \\u00b7 ";
     if (roomName && from.indexOf(lead) === 0) from = from.slice(lead.length);
@@ -1358,23 +1415,37 @@ const TV_SCRIPT = `<script>
     set(q(".msay"), ""); show(q(".msay"), false);
   }
   function open(v) {
-    if (v === "back") v = backTo;
+    /* Back to a song page that has nothing to show any more goes to the
+       buttons (the review, 2026-12-13: the menu, opened from the song page,
+       could not be left once the room went quiet). */
+    if (v === "back") { v = backTo; if (v === "dis" && !look(band)) v = "ctl"; }
     if (v === view) return;
     if (v === "dis" && !look(band)) return;
     /* Opens for whatever knows the song: the DJ's words, the open databases,
        or Genius alone (2026-11-16, the owner: the i did nothing for a song
        only Genius knew). */
-    if (v === "about") { if (!(song.about || song.facts || song.genius || song.read || song.find)) return;
+    if (v === "about") { if (!aboutHas()) return;
       if (news && song.find && song.find.slug === news.slug) { try { localStorage.setItem("tv:news", news.at); } catch (e) {} drawSong(); }
       fillAbout(); aboutKey = song.key; aboutTouch = Date.now(); }
     if (v === "move") { if (!band || !band.move) return; fillMove(); }
+    /* The menu remembers where it was opened from, so Back from About lands
+       on the menu and Back from the menu on the song or the buttons. Back
+       from an article whose song has gone, to a menu with no row left, goes
+       past the menu. */
+    if (v === "more" && !moreOn()) { if (view !== "about") return; v = moreFrom; if (v === "dis" && !look(band)) v = "ctl"; }
+    if (v === "more") {
+      if (view !== "about") { moreFrom = view === "dis" ? "dis" : "ctl"; set(q(".osay"), ""); show(q(".osay"), false); }
+      fillMore(); aboutTouch = Date.now(); }
+    var was = view;
     if (view === "ctl") { var a = document.activeElement; lastCtl = a && a !== document.body && main.contains(a) ? a : null; }
-    backTo = v === "about" || v === "move" || v === "rooms" || v === "voice" ? view : "ctl";
+    backTo = v === "more" ? moreFrom : v === "about" || v === "move" || v === "rooms" || v === "voice" ? view : "ctl";
     view = v; main.setAttribute("data-view", v); tvQuiet();
     root.classList.toggle("scroll", v === "about"); window.scrollTo(0, 0);
     dis.classList.remove("dimmed"); pages(); slides();
     if (v === "ctl" && seen(lastCtl)) lastCtl.focus();
-    else { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); mend(); }
+    else { if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      var to = was === "more" && v === "dis" ? q(".dmore") : was === "about" && v === "more" ? q(".oabout") : null;
+      if (seen(to)) to.focus(); else mend(); }
   }
   function remember() {
     var a = document.activeElement, f = a && a.getAttribute ? a.getAttribute("data-f") : null;
@@ -1391,7 +1462,7 @@ const TV_SCRIPT = `<script>
        the rooms): the next look after it closes asks. A browser that keeps
        nothing between pages gets no reload at all, and the page goes on
        being painted (the review, 2026-11-16: it stopped painting). */
-    var inView = view === "about" || view === "move" || view === "rooms" || view === "voice";
+    var inView = view === "about" || view === "move" || view === "rooms" || view === "voice" || view === "more";
     function again(key, mark) {
       var had = null; try { had = sessionStorage.getItem(key); } catch (e) { return false; }
       if (had === mark) return false;
@@ -1587,11 +1658,34 @@ const TV_SCRIPT = `<script>
       })
       .catch(function () { no("The house could not be reached. Try again."); });
   }
+  /* PLAY THE ALBUM (2026-12-13, the owner: a good song from New Arrivals,
+     "go to the whole album"): Spotify's own album for the song, from its
+     first song, on the speaker the song plays on; then back to where the
+     menu was opened from, where the album shows as soon as it plays. */
+  var NO_ALBUM = { asleep: "The speaker did not take it. It may have signed off Spotify: press one of its Spotify presets, then try again.",
+    stuck: "Spotify took it, but the album is not what plays there.", failed: "The album did not start. Try again." };
+  function albumPlay(btn) {
+    var uri = btn.getAttribute("data-uri"), dev = btn.getAttribute("data-device"), osay = q(".osay");
+    if (!uri || !dev || btn.getAttribute("aria-busy") === "true") return;
+    btn.setAttribute("aria-busy", "true"); set(osay, "Starting the album\\u2026"); show(osay, true);
+    function no(t) { btn.removeAttribute("aria-busy"); set(osay, t); show(osay, true); }
+    fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: "do=album&device=" + enc(dev) + "&album=" + enc(uri), headers: HEAD })
+      .then(function (r) { return r.json(); })
+      .then(function (out) {
+        if (!out || !out.ok) { no((out && (NO_ALBUM[out.code] || NO[out.code] || out.why)) || NO_ALBUM.failed); return; }
+        btn.removeAttribute("aria-busy"); show(osay, false);
+        if (view === "more") open("back");
+        setTimeout(function () { ask(true); }, 1500);
+        setTimeout(function () { ask(true); }, 4000);
+      })
+      .catch(function () { no("The house could not be reached. Try again."); });
+  }
   main.addEventListener("click", function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest("[data-t],[data-open],[data-page],[data-more],.mroom") : null;
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-t],[data-open],[data-page],[data-more],[data-album],.mroom") : null;
     if (!t || t.disabled) return;
     if (t.hasAttribute("data-page")) turn(Number(t.getAttribute("data-page")));
     else if (t.hasAttribute("data-more")) askMore(t);
+    else if (t.hasAttribute("data-album")) albumPlay(t);
     else if (t.hasAttribute("data-t")) send(t);
     else if (t.hasAttribute("data-open")) open(t.getAttribute("data-open"));
     else moveTo(t);
@@ -1629,7 +1723,7 @@ const TV_SCRIPT = `<script>
      Only the Talk screen reads the note, and only when it opened right after. */
   window.addEventListener("pagehide", function () {
     var a = document.activeElement, f = a && a.getAttribute ? a.getAttribute("data-f") : null;
-    var song = view === "dis" || (view !== "ctl" && backTo === "dis");
+    var song = view === "dis" || (view !== "ctl" && backTo === "dis") || (view === "about" && backTo === "more" && moreFrom === "dis");
     try { sessionStorage.setItem("tv:from", JSON.stringify({ v: song ? "dis" : "ctl", f: f, at: Date.now() })); } catch (e) {}
   });
   document.addEventListener("keydown", function (ev) {

@@ -218,7 +218,7 @@ test("the page: rooms, twelve tiles and the band; every control a button or a li
       assert.ok(!new RegExp(`\\bvar\\s+${name}\\b`).test(script), `"${name}" is a function and a variable`);
     }
     // About this song opens for a song only Genius knows (the owner, 2026-11-16).
-    assert.ok(script.includes('if (v === "about") { if (!(song.about || song.facts || song.genius || song.read || song.find)) return;'));
+    assert.ok(script.includes('function aboutHas() { return !!(song.about || song.facts || song.genius || song.read || song.find); }') && script.includes('if (v === "about") { if (!aboutHas()) return;'));
     // Without the helper's hands: Spotify keys start through Spotify, the rest are the remote's.
     delete e.STATION.endless.hands;
     const off = await (await call(e, `${KEY}/tv`)).text();
@@ -482,7 +482,7 @@ test("the page's other views: the display, Move and About this song are drawn in
     // The display keeps back, the round button and Skip, and Presets goes back.
     const dis = html.slice(html.indexOf('<div class="view vdis"'), html.indexOf('<div class="view vmove"'));
     for (const t of ["prev", "main", "skip"]) assert.ok(dis.includes(`data-t="${t}"`), t);
-    assert.ok(dis.includes('data-open="ctl">Home</button>') && dis.includes('<button type="button" class="iconbtn dabout" data-f="d-about" data-open="about" aria-label="About this song" hidden><svg') && dis.includes('<a class="iconbtn dtune" data-f="d-tune" href="#" aria-label="Tune the DJ" hidden><svg') && dis.includes('<p class="dnl">Up next</p>') && dis.includes('<span class="dclock" hidden>'));
+    assert.ok(dis.includes('data-open="ctl">Home</button>') && dis.includes('<button type="button" class="pill dmore" data-f="d-more" data-open="more" aria-label="More for this song" hidden>More</button>') && dis.includes('<p class="dnl">Up next</p>') && dis.includes('<span class="dclock" hidden>'));
     // Move: every room of the house as a tile.
     const mv = html.slice(html.indexOf('<div class="view vmove"'), html.indexOf('<div class="view vabout"'));
     assert.deepEqual([...mv.matchAll(/class="mroom" data-name="([^"]+)" data-slug="([^"]+)"/g)].map((m) => `${m[1]}=${m[2]}`), ["Pro Plus=pro-plus", "Ultra=ultra", "Living Room=living-room"]);

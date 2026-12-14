@@ -43,6 +43,16 @@ export function roomPlaying(st) {
     // panel's progress line. No extra call.
     sleeve: sleeveOf(st.item, 600),
     album: st.item.album?.name || null,
+    // THE SONG MENU (2026-12-13, the owner: a good song from New Arrivals,
+    // and no way from it to its album or its artist): the album's and the
+    // first artist's own ids, for Play the album and their pages in the
+    // Spotify app. Already in the read; a local file or an episode has none.
+    // `albumN` is how many songs the album holds: a one-song single is not
+    // offered as an album to play.
+    ...(/^spotify:album:[A-Za-z0-9]{22}$/.test(String(st.item.album?.uri ?? ""))
+      ? { albumUri: st.item.album.uri, albumN: Number(st.item.album.total_tracks) || 0 } : {}),
+    ...(/^spotify:artist:[A-Za-z0-9]{22}$/.test(String(st.item.artists?.[0]?.uri ?? ""))
+      ? { artistUri: st.item.artists[0].uri, artistName: String(st.item.artists[0].name ?? "").slice(0, 120) } : {}),
     // The device's own volume, as Spotify keeps it (2026-11-19): an Echo's
     // volume buttons. A device that says it takes none (an iPhone) has none.
     ...(st.device && st.device.supports_volume !== false && Number.isInteger(st.device.volume_percent)
@@ -560,6 +570,9 @@ export async function nowAnswer(env, request, p, { recs = {}, holders = null, no
     ...(/^spotify:track:[A-Za-z0-9]{22}$/.test(String(p.uri ?? "")) ? { uri: p.uri } : {}),
     // And its code, for the TV's song facts (MC-46).
     ...(p.isrc ? { isrc: p.isrc } : {}),
+    // The song menu's album and artist (2026-12-13), by their ids.
+    ...(p.albumUri ? { albumUri: p.albumUri, albumN: p.albumN || 0 } : {}),
+    ...(p.artistUri ? { artistUri: p.artistUri, artistName: p.artistName || "" } : {}),
     ...(p.art ? { art: p.art } : {}), ...(p.sleeve ? { sleeve: p.sleeve } : {}), ...(p.album ? { album: p.album } : {}),
     // As read, not moved on: two polls on one kept read give one answer
     // (MC-29). The page counts on from `at`.
@@ -636,7 +649,7 @@ export function pausedFor(env, note) {
     ...(note.album ? { album: String(note.album) } : {}),
     ...(listLink(note.pid) ? { list: listLink(note.pid) } : {}),
     ...(note.preset ? { preset: note.preset } : note.from ? { from: note.from } : {}),
-    again: !!((note.pid || note.uris?.length) && pausableSpeaker(env, note.device)) };
+    again: !!((note.pid || note.uris?.length || note.albumUri) && pausableSpeaker(env, note.device)) };
 }
 
 // The speaker the now bar's pause may name (MC-21): one the play form may

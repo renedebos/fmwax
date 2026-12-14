@@ -358,7 +358,9 @@ export async function startUrisOnDevice(env, uris, deviceName, budget, { positio
 // → "ok" (playing that album there), "sent" (taken, the read-back failed),
 // "stuck" (taken, but something else or nothing plays there). Throws what
 // playOnDevice throws (a speaker asleep: sleptThrough in endless.js).
-export async function startAlbumOnDevice(env, album, deviceName, budget) {
+// `from` (2026-12-13, the bar's play-again): the song of the album to start
+// at, and its place; the first song from its start otherwise.
+export async function startAlbumOnDevice(env, album, deviceName, budget, from = null) {
   env = withBudget(env, budget);
   const contextUri = String(album?.uri ?? "");
   if (!/^spotify:album:[A-Za-z0-9]+$/.test(contextUri)) throw new Error("not a Spotify album");
@@ -366,7 +368,9 @@ export async function startAlbumOnDevice(env, album, deviceName, budget) {
   for (const [path, state] of [["/me/player/shuffle", "false"], ["/me/player/repeat", "off"]]) {
     try { await spotify(env, "PUT", path, { params: { state, device_id: deviceId } }); } catch { /* read back below */ }
   }
-  await playOnDevice(env, deviceId, deviceName, { context_uri: contextUri, offset: { position: 0 }, position_ms: 0 });
+  const at = /^spotify:track:[A-Za-z0-9]{22}$/.test(String(from?.uri ?? "")) ? from : null;
+  await playOnDevice(env, deviceId, deviceName, { context_uri: contextUri, offset: at ? { uri: at.uri } : { position: 0 },
+    position_ms: at ? Math.max(0, Number(at.positionMs) || 0) : 0 });
   await new Promise((r) => setTimeout(r, env.__staleWaitsMs ? 0 : 1200));
   let st;
   try { st = await playerState(env); } catch { return "sent"; }

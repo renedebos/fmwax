@@ -120,8 +120,9 @@ async function barMatrix(withTalk) {
       assert.equal((barHtml.match(/<button/g) ?? []).length, 3, `${path}: three buttons in the bar`);
       // The panel after the tab bar, empty until opened (design A,
       // 2026-09-25; Option 2, 2026-11-02): skip either side of the pause, the
-      // speaker's row, then the DJ; no Speakers tab row, the tab bar has it.
-      assert.match(html, /<\/nav><div class="nbsheet" id="nbsheet" hidden>[\s\S]*?data-skip="prev"[\s\S]*?class="nbtb nbmain"[\s\S]*?data-skip="next"[\s\S]*?class="nbspk"[\s\S]*?class="nbchips"[\s\S]*?class="nbdj"/, `${path}: the panel`);
+      // speaker's row with the song menu's button, then the menu with the
+      // DJ's row (2026-12-13); no Speakers tab row, the tab bar has it.
+      assert.match(html, /<\/nav><div class="nbsheet" id="nbsheet" hidden>[\s\S]*?data-skip="prev"[\s\S]*?class="nbtb nbmain"[\s\S]*?data-skip="next"[\s\S]*?class="nbspk"[\s\S]*?class="nbdots" data-menu[\s\S]*?class="nbchips"[\s\S]*?class="nbmenu" id="nbmenu" hidden>[\s\S]*?class="nbmrow nbdj"/, `${path}: the panel`);
       assert.ok(!html.includes('<span>Speakers tab</span>'), `${path}: no Speakers tab row`);
       assert.match(barHtml, /<button type="button" class="nbdisc" data-pause="[^"]+\/wiim\/transport"/, `${path}: and it is the pause`);
       // And the drag hides it with the tab bar, or it would sit over the drop
@@ -558,7 +559,8 @@ test("the panel offers the playlist and never the song, in one row with the spea
   const html = P.renderDeck({ base: "/buttons/k", tiles: [], speakers: [] });
   assert.ok(!/nbspot|Open the song in Spotify|open\.spotify\.com\/track/.test(html), "no song link anywhere in the bar");
   assert.match(html, /<div class="nbrow" hidden><button type="button" class="nbspk" aria-expanded="false" aria-controls="nbpick">/);
-  assert.match(html, /<a class="nbout nblist" href="#"[^>]*aria-label="Open the playlist in Spotify" hidden>/);
+  // The playlist is a row of the song's menu since 2026-12-13.
+  assert.match(html, /<a class="nbmrow nblist" href="#" rel="noopener noreferrer" hidden><b>Playlist in Spotify<\/b>/);
   assert.match(html, /<div class="nbpick" id="nbpick" hidden>/, "the speakers stay folded until the row is tapped");
 });
 
