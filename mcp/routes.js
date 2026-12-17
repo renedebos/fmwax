@@ -84,7 +84,7 @@ import { activateProgram, emitRequestEvent, fireRoutine } from "./writes.js";
 import { aboutStop, aboutView, askLink, assistantOf } from "./about.js";
 import { LISTEN_CALLS, dropListen, listenId, listenable, makeListen, removeListen } from "./listen.js";
 import { inTvApp, renderTv, tvAnswer, tvFlashWords, tvReadSig, tvSong } from "./tv.js";
-import { renderTvAbout, renderTvCode, renderTvReading, renderTvReadingArtist, renderTvDj, renderTvDjs, renderTvNotes, renderTvPiece, renderTvRead, renderTvShelf, renderTvTalk, renderTvTune } from "./tvpages.js";
+import { renderTvAbout, renderTvCode, renderTvReading, renderTvReadingArtist, renderTvDj, renderTvDjs, renderTvFavorites, renderTvNotes, renderTvPiece, renderTvRead, renderTvShelf, renderTvTalk, renderTvTune } from "./tvpages.js";
 import { songFacts, wikiMore } from "./musicbrainz.js";
 import { geniusForTv, geniusSong } from "./genius.js";
 import { THIN, mainTextOf, songExtra } from "./songextra.js";
@@ -2299,7 +2299,7 @@ export async function handleRequest(request, env, ctx) {
             const hflash = helperKeyFlash(env, url);
             // What a program started from the TV's Shelf, or a turn of the
             // dials there, came to: a code of ours, said in the band.
-            const sp = /^(ok|jumbled|sent|asleep|failed|throttled|gone|no)$/.exec(url.searchParams.get("sp") ?? "")?.[0] ?? null;
+            const sp = /^(ok|jumbled|sent|asleep|failed|throttled|gone|no|fav-(?:ok|sent|asleep|failed|throttled))$/.exec(url.searchParams.get("sp") ?? "")?.[0] ?? null;
             const tn = /^(applied|saved|store|saved-[a-z-]{1,20})$/.exec(url.searchParams.get("tn") ?? "")?.[0] ?? null;
             // What was said to TV Bro's voice search, and what the house did.
             let voice = null;
@@ -2881,10 +2881,12 @@ export async function handleRequest(request, env, ctx) {
       }
     }
     // THE TV PAGE'S OTHER SCREENS (MC-46, tv.js and tvpages.js), all GET and
-    // all from what the house keeps: no Spotify call.
+    // all from what the house keeps: no Spotify call but Favorites' own.
     //   …/tv/song   once a song: what comes next and the DJ's words, as JSON
     //   …/tv/shelf  the Shelf's programs as covers; a press is the Shelf's own
     //               Play (/notes/<key>/play, `back=tv`)
+    //   …/tv/favorites  the hearted songs as covers; a press plays
+    //               (/notes/<key>/favorites/play, `back=tv`)
     //   …/tv/tune/<dj>  a DJ's dials as sliders; Apply is the Tune route's own
     //               POST (/<dj>/tune, `back=tv`)
     //   …/tv/notes/<slug>  a program's whole notes, for reading (tvpages.js)
@@ -2895,7 +2897,7 @@ export async function handleRequest(request, env, ctx) {
     //   …/tv/djs     every DJ, in three groups (tvdj.js, tvpages.js)
     //   …/tv/dj/<dj> one DJ's screen; a POST is a press on it
     //   …/tv/face/<dj>.jpg  a DJ's sleeve (art/covers, the COVERS binding)
-    const tvMore = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/tv\/(song|shelf|say|djs|talk|about|read|reading|tune\/([a-z0-9-]{1,40})|notes\/([a-z0-9-]{1,64})|dj\/([a-z0-9-]{1,40})|face\/([a-z0-9-]{1,40})\.jpg)$/);
+    const tvMore = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/tv\/(song|shelf|favorites|say|djs|talk|about|read|reading|tune\/([a-z0-9-]{1,40})|notes\/([a-z0-9-]{1,64})|dj\/([a-z0-9-]{1,40})|face\/([a-z0-9-]{1,40})\.jpg)$/);
     if (tvMore) {
       const key = env.PROGRAM_LIBRARY_KEY;
       if (!key || !sameSecret(tvMore[1], key)) return notFound();
@@ -3230,11 +3232,19 @@ export async function handleRequest(request, env, ctx) {
           play: canPlay ? { action: `/notes/${key}/play`, slug: tvMore[4] } : null, meta,
           noPlay: fromShelf && !canPlay ? (cat === "tidal" ? "A Tidal program plays on a WiiM, with the home helper on." : cat === "files" ? "An archive set starts from the archive preset." : null) : null }));
       }
+      // FAVORITES (favorites.js, 2026-12-16): the list read from Spotify as
+      // the phone's page reads it; a press is that page's own Play.
+      if (tvMore[2] === "favorites") {
+        if (!favsHere(env)) return new Response(null, { status: 303, headers: { location: `${base}/tv/shelf${room ? `?room=${room.slug}` : ""}`, "cache-control": "no-store" } });
+        const list = await favList(env);
+        return roomPage(renderTvFavorites({ base, room, play: `/notes/${key}/favorites/play`, all: q.get("all") === "1",
+          list: { ...list, songs: list.songs.map((s) => ({ ...s, who: findDj(env, s.dj)?.name ?? null })) } }));
+      }
       if (tvMore[2] === "shelf") {
         const { rows, unreadable } = await shelfState(env);
         let readingN = null;
         if (findOn(env) || guardianOn(env)) { try { readingN = { n: await readingCount(env) }; } catch { readingN = { n: null }; } }
-        return roomPage(renderTvShelf({ base, room, unreadable, reading: readingN,
+        return roomPage(renderTvShelf({ base, room, unreadable, reading: readingN, favorites: favsHere(env),
           rows: rows.map((r) => ({ id: r.id, title: r.title ?? r.id, dj: (r.dj && findDj(env, r.dj)?.name) || r.dj || null,
             runtime: r.runtime ?? null, catalog: r.catalog ?? null, image: r.image ?? null })) }));
       }
@@ -5600,8 +5610,14 @@ export async function handleRequest(request, env, ctx) {
         const rooms = parseRoomDevices(env), named = String(form?.get("device") ?? "").trim();
         const device = named || speakerFor(request, env) || fallbackDevice(env);
         if (!rooms.includes(device)) return roomRefuse(400, `"${device.slice(0, 60)}" is not one of the configured speakers. Nothing was played.`);
-        const kind = ["all", "shuffle", "song", "album"].includes(what) ? what : "all";
+        // A cover on the TV names its song and nothing else.
+        const kind = ["all", "shuffle", "song", "album"].includes(what) ? what : uri ? "song" : "all";
         const code = await favPlay(env, { what: kind, uri, album: String(form?.get("album") ?? ""), device });
+        // From the TV's Favorites: to the TV page, which says what came of it
+        // and shows the song as soon as it plays.
+        if (form?.get("back") === "tv") return new Response(null, { status: 303, headers: { "cache-control": "no-store",
+          location: `/buttons/${key}/tv?room=${encodeURIComponent(speakerSlug(device))}&sp=fav-${code === "stuck" ? "sent" : code === "limited" ? "throttled" : code}`,
+          ...(code === "ok" || code === "sent" ? { "set-cookie": pickCookie(device) } : {}) } });
         return back({ played: code, what: kind, on: device }, code === "ok" || code === "sent" ? { "set-cookie": pickCookie(device) } : {});
       }
       if (request.method !== "GET" && request.method !== "HEAD") return roomRefuse(405, "This page only answers GET.");

@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import realWorker from "../worker.js";
 import { FAV_LEASE_MS, FAV_MAX, favOf, favsStep } from "../favs.js";
 import { favList, favMend, favPlay, favTap, justPlayed } from "../favorites.js";
+import { tvBand } from "../tv.js";
 import { makeEnv, installFetch, fakeFavorites, buttons, withSheet } from "./harness.js";
 const worker = withSheet(realWorker);
 
@@ -264,5 +265,48 @@ test("Just played: Spotify's songs newest first, each once, with their hearts", 
       assert.match(html, /5 min ago/);
       assert.equal((html.match(/data-keep="spotify/g) ?? []).length, 2);
     } finally { globalThis.fetch = inner; }
+  });
+});
+
+test("the TV: a heart for a song whose mark is known, playing or paused, and none otherwise", () => {
+  const PRO = { name: "Pro Plus", slug: "pro-plus", wiim: true };
+  const o = { state: "playing", track: "A", artists: "B", device: "Pro Plus", pausable: "Pro Plus", uri: uri(1), fav: true, who: { dj: "hank", name: "Hank" } };
+  assert.deepEqual(tvBand(o, PRO).heart, { uri: uri(1), on: true, dj: "hank" });
+  assert.equal(tvBand({ ...o, fav: undefined }, PRO).heart, null);
+  assert.equal(tvBand(o, { name: "Ultra", slug: "ultra", wiim: true }).heart, null, "not for a song in another room");
+  const paused = { device: "Pro Plus", track: "A", again: true, uri: uri(2), fav: false, preset: { btn: 1, name: "Requests", dj: "Hank" } };
+  assert.deepEqual(tvBand({ state: "quiet", paused }, PRO).heart, { uri: uri(2), on: false, dj: "" });
+  const lan = { hands: true, at: 1, speakers: { "Pro Plus": { state: "play", source: "Tidal", track: "T", artists: "U", trackId: "5" } } };
+  assert.equal(tvBand({ state: "quiet", lan }, PRO).heart, null, "nothing from Tidal");
+});
+
+test("Favorites on the TV: covers that play in the room shown, the Shelf's way in, and what a press came to", async () => {
+  await house({ known: (x) => (x === id(2) ? { name: 'A "B" <i>', album: { name: "x", images: [{ url: "https://i.scdn.co/image/c", width: 300 }, { url: "https://evil.test/x", width: 200 }] } } : null) }, async (e, s) => {
+    const tv = `https://x.test/buttons/${KEY}/tv`;
+    const get = async (q) => (await worker.fetch(new Request(`${tv}/${q}`), e)).text();
+    assert.match(await get("shelf?room=ultra"), /data-f="favorites" href="[^"]+\/tv\/favorites\?room=ultra"/);
+    assert.match(await get("favorites?room=ultra"), /press the heart on the song page/);
+    for (const n of [1, 2]) await favTap(e, { uri: uri(n), on: true, dj: "hank" });
+    const html = await get("favorites?room=ultra");
+    assert.match(html, /2 songs · a press plays on the Ultra/);
+    assert.ok(html.includes(`action="/notes/${KEY}/favorites/play"`) && html.includes('name="device" value="Ultra"'));
+    assert.match(html, new RegExp(`name="uri" value="${uri(2)}" data-f="s:0" data-home`), "the newest first, in hand");
+    assert.ok(html.includes("A &quot;B&quot; &lt;i&gt;") && !html.includes('A "B" <i>') && !html.includes("evil.test"));
+    const press = (body) => worker.fetch(new Request(`https://x.test/notes/${KEY}/favorites/play`, { method: "POST", redirect: "manual", headers: { origin: "https://x.test" }, body: new URLSearchParams({ back: "tv", ...body }) }), e);
+    const inner = globalThis.fetch, sent = [];
+    globalThis.fetch = async (u, init = {}) => {
+      const url = new URL(String(u));
+      if (url.pathname === "/v1/me/player/play") { sent.push(JSON.parse(init.body)); return new Response(null, { status: 204 }); }
+      if (url.pathname === "/v1/me/player" && (init.method ?? "GET") === "GET" && sent.length) return Response.json({ is_playing: true, device: { id: "device-1", name: "Pro Plus" }, context: { uri: sent.at(-1).context_uri }, item: { id: id(1), uri: uri(1), name: "x", artists: [] } });
+      return inner(u, init);
+    };
+    try {
+      const r = await press({ device: "Pro Plus", uri: uri(1) });
+      assert.equal(r.status, 303); assert.equal(r.headers.get("location"), `/buttons/${KEY}/tv?room=pro-plus&sp=fav-ok`);
+      assert.deepEqual(sent[0].offset, { uri: uri(1) }, "a cover names its song, and the list goes on from there");
+    } finally { globalThis.fetch = inner; }
+    assert.match((await press({ device: "Ultra", do: "all" })).headers.get("location"), /sp=fav-(asleep|failed)$/, "a speaker Spotify does not list");
+    const said = await (await worker.fetch(new Request(`${tv}?room=pro-plus&sp=fav-asleep`), e)).text();
+    assert.match(said, /The Pro Plus is not in Spotify&#39;s list right now|The Pro Plus is not in Spotify's list right now/);
   });
 });

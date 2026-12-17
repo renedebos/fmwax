@@ -85,7 +85,7 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
   const v = tvNarrow(o, who, !!room?.other) || {};
   const w = barWords(v, o?.unseen);
   const band = { tone: w.tone === "live" ? "live" : "off", title: w.one, line2: w.two, line3: "", about: "", art: "", pos: null, quality: "", ctl: null, skip: "",
-    artist: "", album: "", move: "", tune: null, more: null, song: null };
+    artist: "", album: "", move: "", tune: null, more: null, song: null, heart: null };
   const st = String(v.state ?? "");
   if (st === "playing") {
     band.title = v.track || "Something is playing";
@@ -114,6 +114,10 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     const alb = v.pausable && v.albumUri && Number(v.albumN) > 1 ? { uri: String(v.albumUri), name: String(v.album || ""), device: String(v.pausable) } : null;
     const mdj = v.who?.dj ? { key: String(v.who.dj), name: String(v.who.name || "") } : null;
     if (alb || mdj) band.more = { album: alb, dj: mdj };
+    // THE HEART (2026-12-16, the owner: "use it on the tv page as the icon
+    // with heart symbol, no need to type out the text"): whether the song is
+    // in Favorites, where the house knows (now.js); no heart otherwise.
+    if (v.uri && typeof v.fav === "boolean") band.heart = { uri: String(v.uri), on: v.fav, dj: String(v.who?.dj || "") };
     if (v.uri) band.song = { uri: String(v.uri), slug: String(v.who?.program?.slug || ""), btn: v.who?.endless && v.who.btn ? Number(v.who.btn) : 0,
       isrc: String(v.isrc || ""), ms: Number(v.pos?.of) || 0 };
   } else if (st === "lan") {
@@ -164,6 +168,7 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     band.artist = String(p.artists || ""); band.album = String(p.album || "");
     band.line3 = `Paused · ${w.two}`;
     band.art = String(p.art || "");
+    if (p.uri && typeof p.fav === "boolean") band.heart = { uri: String(p.uri), on: p.fav, dj: String((p.preset?.endless && p.preset.dj) || "") };
     if (p.again) { band.tone = "held"; band.ctl = { do: "again", device: String(p.device), label: `Play it again on the ${p.device}` }; }
   } else if (st === "quiet") {
     band.title = v.known ? `Nothing is playing on the ${who}` : `Nothing on Spotify on the ${who}`;
@@ -339,6 +344,11 @@ const SHELF_SAY = {
   gone: () => "That program is not on the Shelf any more. Nothing was started.",
   no: () => "That program cannot be started from here. Nothing was started.",
   helper: () => "The home helper couldn't press the Tidal preset's key on the speaker. Try again.",
+  // A press on the TV's Favorites (tvpages.js, 2026-12-16).
+  "fav-sent": (on) => `Spotify took it, but the ${on} is not playing it yet. Press a preset on its remote, then try again.`,
+  "fav-asleep": (on) => `The ${on} is not in Spotify's list right now, most likely asleep. Press a preset on its remote, then choose the song again.`,
+  "fav-failed": () => "Spotify refused to start it, so nothing changed.",
+  "fav-throttled": () => "Spotify is limiting the house for a while, so nothing was started.",
   "tidal-busy": () => "The Tidal requests preset is holding a set that is still being made, so this program wasn't put on. Try again once it's ready.",
 };
 const TUNE_SAY = {
@@ -351,7 +361,7 @@ const TUNE_SAY = {
 export function tvFlashWords({ hflash = null, flash = null, shelf = null, tune = null, voice = null } = {}) {
   // What TV Bro's voice search heard, and what the house did (tvsay.js).
   if (voice && (voice.said || voice.heard)) return `${voice.heard ? `“${String(voice.heard).slice(0, 120)}”: ` : ""}${String(voice.said ?? "").slice(0, 400)}`;
-  if (shelf) return shelf.code === "ok" ? "" : (SHELF_SAY[shelf.code] ?? SHELF_SAY.failed)(shelf.on || "speaker");
+  if (shelf) return shelf.code === "ok" || shelf.code === "fav-ok" ? "" : (SHELF_SAY[shelf.code] ?? SHELF_SAY.failed)(shelf.on || "speaker");
   if (tune) return TUNE_SAY[tune] ?? (/^saved-/.test(tune) ? "Tuned and kept, but the turn did not reach the DJ." : "");
   if (hflash) return helperKeyWords(hflash);
   if (!flash || flash.code === "ok") return "";
@@ -376,6 +386,7 @@ const I_NOTE_BTN = `<svg class="notei" viewBox="0 0 24 24" aria-hidden="true"><p
 const I_CHEV = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
 // Move: an arrow into a speaker, so it never reads as "the next song".
 const I_DOTS = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2" fill="currentColor"></circle><circle cx="12" cy="12" r="2" fill="currentColor"></circle><circle cx="19" cy="12" r="2" fill="currentColor"></circle></svg>`;
+const I_HEART = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3S3.4 15.4 3.4 9.2A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.6 2.6c0 6.2-8.6 11.1-8.6 11.1z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path></svg>`;
 const I_MOVE = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12h8M7.5 8.5l3.5 3.5-3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><rect x="13.5" y="3.5" width="8" height="17" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"></rect><circle cx="17.5" cy="14.5" r="2.4" fill="none" stroke="currentColor" stroke-width="1.6"></circle><circle cx="17.5" cy="7.6" r="1.1" fill="currentColor"></circle></svg>`;
 // WiiM'S OWN WORDMARK, on Move's tiles for the rooms that are WiiMs (the
 // owner, 2026-11-15: "i want the WiiM logo anyway", after the word alone was
@@ -634,6 +645,8 @@ main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
    buttons of their own until then); the words stay in their labels. */
 .iconbtn{box-sizing:border-box;width:3rem;height:3rem;border-radius:50%;border:.125rem solid var(--rule);padding:0;background:transparent;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;text-decoration:none;cursor:pointer}
 .iconbtn .pi{width:1.5rem;height:1.5rem}
+/* The heart on the song page: an outline, filled when the song is in Favorites. */
+.dheart path{fill:none}.dheart[aria-pressed="true"] path{fill:currentColor}
 /* A web search for this song came back (readfind.js): a dot on More; the
    menu's About this song row says it in words. */
 .iconbtn.news,.pill.news{position:relative}.iconbtn.news::after,.pill.news::after{content:"";position:absolute;top:-.1875rem;right:-.1875rem;width:.875rem;height:.875rem;border-radius:50%;background:var(--focus);border:.1875rem solid var(--ground)}
@@ -794,7 +807,7 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
         <div class="dctl">
       ${transport(b, "d")}
         </div>
-        <div class="dright"><button type="button" class="iconbtn dmove" data-f="d-move" data-open="move" aria-label="Move the music" hidden>${I_MOVE}</button><button type="button" class="pill dmore" data-f="d-more" data-open="more" aria-label="More for this song" hidden>More</button>` +
+        <div class="dright"><button type="button" class="iconbtn dheart" data-f="d-heart" data-heart aria-pressed="false" aria-label="Favorite" hidden>${I_HEART}</button><button type="button" class="iconbtn dmove" data-f="d-move" data-open="move" aria-label="Move the music" hidden>${I_MOVE}</button><button type="button" class="pill dmore" data-f="d-more" data-open="more" aria-label="More for this song" hidden>More</button>` +
     `<button type="button" class="pill dpre" data-f="d-presets" data-open="ctl">Home</button></div>
       </div>
     </div>
@@ -1229,7 +1242,7 @@ const TV_SCRIPT = `<script>
     });
     show(q(".bctl"), !!(c || b.skip));
     q(".sleeve").disabled = !look(b); show(q(".room.now"), look(b));
-    show(q(".bmove"), !!b.move); show(q(".dmove"), !!b.move);
+    show(q(".bmove"), !!b.move); show(q(".dmove"), !!b.move); heartDraw();
     /* The room is said at the foot of the display, so not twice. */
     var from = b.line3 || "", lead = roomName + " \\u00b7 ";
     if (roomName && from.indexOf(lead) === 0) from = from.slice(lead.length);
@@ -1685,7 +1698,44 @@ const TV_SCRIPT = `<script>
       })
       .catch(function () { no("The house could not be reached. Try again."); });
   }
+  /* THE HEART (2026-12-16): the song on the screen into Favorites or out
+     again (favorites.js). The icon alone answers; words only when something
+     was not as asked. Shown at once; a second press while the first is on
+     its way waits for it, so the last one is what holds; and for twenty
+     seconds this screen's own press is the word over a look that set out
+     before it. */
+  var favMine = {}, favWay = {};
+  var FAV_SAYS = { full: "Favorites is full: take some songs out first, on the phone.", "no-song": "That song cannot be kept." };
+  function heartDraw() {
+    var h = band && band.heart, b = q(".dheart"), m = h && favMine[h.uri];
+    if (m && Date.now() - m.at < 20000) h.on = m.on;
+    show(b, !!h); if (!h) return;
+    b.setAttribute("aria-pressed", h.on ? "true" : "false"); b.setAttribute("aria-label", "Favorite: " + (band.title || "this song"));
+  }
+  function heartPress() {
+    var h = band && band.heart; if (!h) return;
+    var uri = h.uri, w = favWay[uri] || (favWay[uri] = {});
+    function mark(on) { favMine[uri] = { on: on, at: Date.now() }; heartDraw(); }
+    w.want = !h.on; mark(w.want); if (w.busy) return;
+    w.busy = true; say("");
+    (function go() {
+      var sent = w.want;
+      fetch(base.replace("/buttons/", "/notes/") + "/favorites/tap", { method: "POST", cache: "no-store", keepalive: true, headers: HEAD,
+        body: "uri=" + enc(uri) + "&on=" + (sent ? "1" : "0") + "&dj=" + enc(h.dj) })
+        .then(function (r) { return r.json(); }).catch(function () { return null; })
+        .then(function (a) {
+          if (w.want !== sent) { go(); return; }
+          w.busy = false;
+          var c = a && a.code, took = c === "ok" || c === "waiting";
+          mark(took ? sent : !sent);
+          if (c === "waiting") say((sent ? "Kept" : "Taken out") + ". Spotify follows " + (a.mins ? "when its limit ends." : "later."));
+          else if (!took) say(FAV_SAYS[c] || "That did not reach the house. Try again.");
+        });
+    })();
+  }
   main.addEventListener("click", function (ev) {
+    var hb = ev.target && ev.target.closest ? ev.target.closest("[data-heart]") : null;
+    if (hb) { heartPress(); return; }
     var t = ev.target && ev.target.closest ? ev.target.closest("[data-t],[data-open],[data-page],[data-more],[data-album],.mroom") : null;
     if (!t || t.disabled) return;
     if (t.hasAttribute("data-page")) turn(Number(t.getAttribute("data-page")));
@@ -1734,6 +1784,8 @@ const TV_SCRIPT = `<script>
   document.addEventListener("keydown", function (ev) {
     aboutTouch = Date.now();
     var mb = first(all("[data-t=main]")), sb = first(all("[data-t=skip]"));
+    /* OK held down repeats its press: one press of a heart is one. */
+    if (ev.repeat && ev.key === "Enter" && document.activeElement === q(".dheart")) { ev.preventDefault(); return; }
     if (ev.key === "MediaPlayPause" || ev.key === "MediaPlay" || ev.key === "MediaPause") { if (mb) send(mb); return; }
     if (ev.key === "MediaTrackNext") { if (sb) send(sb); return; }
     if (ev.key === "Escape" && view !== "ctl") { touched = Date.now(); open(view === "dis" ? "ctl" : "back"); return; }
@@ -1778,7 +1830,7 @@ const TV_SCRIPT = `<script>
     /* A PRESS THAT WENT THROUGH, NOT YET HEARD (the review, 2026-11-16: the
        old song showed as if the press had failed): a line says it is on its
        way until the song changes, or 25 seconds, and the page looks every 3. */
-    var started = sayEl.hidden ? (k ? "Starting preset " + k + "\u2026" : /[?&]sp=(ok|sent)(?:&|$)/.test(qs) ? "Starting the program\u2026" : /[?&]mv=/.test(qs) ? "Moving the music here\u2026" : "") : "";
+    var started = sayEl.hidden ? (k ? "Starting preset " + k + "\u2026" : /[?&]sp=(ok|sent)(?:&|$)/.test(qs) ? "Starting the program\u2026" : /[?&]sp=fav-ok(?:&|$)/.test(qs) ? "Starting your Favorites\u2026" : /[?&]mv=/.test(qs) ? "Moving the music here\u2026" : "") : "";
     if (started) { pending = { until: Date.now() + 25000, id: songId(band), text: started }; say(started, true); }
     /* The address without the press's outcome, so a reload does not say it twice. */
     if (/[?&](hk|kp|sp|mv|tn|v|vs|vx)=/.test(qs) && window.history && history.replaceState) history.replaceState(null, "", base + "/tv?room=" + encodeURIComponent(room));

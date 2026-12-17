@@ -68,7 +68,7 @@ div.prog{cursor:default;opacity:.5}
 // OPENS the program (its notes, with Play on them: the owner, 2026-11-16,
 // "what if I want to listen to other music while reading programs?"), so
 // nothing on the Shelf starts music. `action` is unused since then.
-export function renderTvShelf({ base, room = null, rows = [], unreadable = false, reading = null }) {
+export function renderTvShelf({ base, room = null, rows = [], unreadable = false, reading = null, favorites = false }) {
   const back = `${base}/tv${room ? `?room=${encodeURIComponent(room.slug)}` : ""}`;
   // Every cover is asked for at once, none "lazy": on the Bravia the lazy
   // ones stayed blank (the owner's photo, 2026-11-15; not seen in a desktop
@@ -85,9 +85,11 @@ export function renderTvShelf({ base, room = null, rows = [], unreadable = false
   return `${HEAD("The Shelf, on the TV", SHELF_CSS)}
 <main class="tvs">
   <header class="shead" data-bar><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Home</a><h1>The Shelf</h1><span class="gap"></span>` +
-    `<p class="snote">${n} program${n === 1 ? "" : "s"}, newest first · a press opens one</p>` +
+    `<p class="snote">${n} program${n === 1 ? "" : "s"}${favorites ? "" : ", newest first"} · a press opens one</p>` +
     // THE READING (readindex.js): the Shelf's other list, as on the phone.
-    `${reading ? `<a class="pill" data-f="reading" href="${esc(base)}/tv/reading${room ? `?room=${esc(encodeURIComponent(room.slug))}` : ""}">Reading${reading.n ? ` · ${reading.n}` : ""}</a>` : ""}</header>
+    `${reading ? `<a class="pill" data-f="reading" href="${esc(base)}/tv/reading${room ? `?room=${esc(encodeURIComponent(room.slug))}` : ""}">Reading${reading.n ? ` · ${reading.n}` : ""}</a>` : ""}` +
+    // FAVORITES (favorites.js): the Shelf's third list, as on the phone.
+    `${favorites ? `<a class="pill" data-f="favorites" href="${esc(base)}/tv/favorites${room ? `?room=${esc(encodeURIComponent(room.slug))}` : ""}">Favorites</a>` : ""}</header>
   ${unreadable ? `<p class="gnote">The Shelf could not be read just now. Try again in a moment.</p>`
     : n ? `<section class="sgrid" aria-label="Programs">${rows.map(tile).join("")}
   </section>` : `<p class="gnote">Nothing is on the Shelf yet. A set a DJ makes and you keep lands here.</p>`}
@@ -101,6 +103,77 @@ export function renderTvShelf({ base, room = null, rows = [], unreadable = false
     var dir = TV_DIRS[ev.key]; if (!dir || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     var was = document.activeElement;
     setTimeout(function () { if (document.activeElement === was) tvMove(main, dir, home); }, 0);
+  });
+  var el = home(); if (el) el.focus();
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+// FAVORITES ON THE TV (the owner, 2026-12-16: "why not have the favorites on
+// the shelf on the tv app?", then "build it"): the hearted songs as covers,
+// newest first. Unlike a program's, a cover's press PLAYS: that song, then on
+// down the list, in the room the TV shows; Play all and Shuffle beside the
+// name. Taking one out is the heart on the song page while it plays.
+// `list` is favList's answer, each song with its DJ's name (`who`).
+export const TV_FAV_SHOWN = 60; // ten rows: every cover is asked for at once
+const FAV_CSS = `${SHELF_CSS}
+.prog.busy .ps{color:var(--focus)}.prog.busy:focus .ps{color:var(--on-focus)}
+.pill .pi{margin-right:.125rem}
+.prog .pt{min-height:0;-webkit-line-clamp:2}.prog .ps+.ps{margin-top:-.1875rem;color:var(--q-ink)}
+.smore{display:flex;justify-content:center;padding:1.25rem 0 .5rem}`;
+export function renderTvFavorites({ base, play, room = null, list, all = false }) {
+  const rq = room ? `?room=${esc(encodeURIComponent(room.slug))}` : "";
+  const songs = list.songs ?? [], shown = all ? songs : songs.slice(0, TV_FAV_SHOWN), n = songs.length;
+  const PLAY_I = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"></path></svg>`;
+  const tile = (s, i) => `
+    <button type="submit" form="fvp" class="prog" name="uri" value="${esc(s.uri)}" data-f="s:${i}"${i === 0 ? " data-home" : ""}><span class="pcover">${/^https:\/\/i\.scdn\.co\//.test(String(s.art ?? "")) ? `<img src="${esc(s.art)}" alt="" decoding="async">` : ""}</span>` +
+    `<span class="pt">${esc(s.title)}</span><span class="ps">${esc(s.artists)}</span>${s.who ? `<span class="ps">${esc(s.who)}</span>` : ""}</button>`;
+  const kept = list.n ? ` Your ${list.n} song${list.n === 1 ? " is" : "s are"} kept.` : "";
+  const note = {
+    none: "Nothing here yet. When you hear a song you want to keep, press the heart on the song page.",
+    emptied: `The Favorites playlist in Spotify is empty, and the house remembers ${list.n} songs. Open Favorites on the phone to put them back.`,
+    limited: `Spotify is limiting the house for about ${list.mins} more minute${list.mins === 1 ? "" : "s"}, and the songs' names come from there.${kept}`,
+  }[list.state] ?? `Spotify did not answer just now.${kept} Open this page again in a moment.`;
+  return `${HEAD("Favorites, on the TV", FAV_CSS)}
+<main class="tvs">
+  <header class="shead" data-bar><a class="pill" data-f="back" href="${esc(base)}/tv/shelf${rq}">${TV_I_BACK}Shelf</a><h1>Favorites</h1><span class="gap"></span>` +
+    `${n ? `<p class="snote">${n} song${n === 1 ? "" : "s"} · a press plays${room ? ` on the ${esc(room.name)}` : ""}</p><button type="submit" form="fvp" class="pill" name="do" value="all" data-f="all">${PLAY_I}Play all</button>` +
+      `<button type="submit" form="fvp" class="pill" name="do" value="shuffle" data-f="shuffle">Shuffle</button>` : ""}</header>${n ? `
+  <form id="fvp" method="post" action="${esc(play)}"><input type="hidden" name="back" value="tv"><input type="hidden" name="device" value="${esc(room?.name ?? "")}"></form>
+  <section class="sgrid" aria-label="Favorites">${shown.map(tile).join("")}
+  </section>${shown.length < n ? `
+  <p class="smore"><a class="pill" data-f="more" href="${esc(base)}/tv/favorites${rq ? `${rq}&amp;` : "?"}all=1">Show all ${n}</a></p>` : ""}${list.long ? `
+  <p class="gnote">The playlist holds more than these in Spotify. The first ${n} are here.</p>` : ""}` : `
+  <p class="gnote">${esc(note)}</p>`}
+</main>
+<script>
+(function () {
+  var main = document.querySelector("main.tvs"); if (!main) return;
+  ${TV_ARROWS_JS}
+  var born = Date.now(), form = document.getElementById("fvp"), hit = null, was = "";
+  function home() { return main.querySelector("[data-home]") || main.querySelector("a.pill"); }
+  document.addEventListener("keydown", function (ev) {
+    /* The OK that opened this page, still held down, is not a press on the
+       first song: here a press starts music. */
+    if (ev.key === "Enter" && ev.repeat) { ev.preventDefault(); return; }
+    var dir = TV_DIRS[ev.key]; if (!dir || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    var at = document.activeElement;
+    setTimeout(function () { if (document.activeElement === at) tvMove(main, dir, home); }, 0);
+  });
+  main.addEventListener("click", function (ev) { hit = ev.target && ev.target.closest ? ev.target.closest("button") : null; });
+  /* Sent once, and said on the button pressed. */
+  if (form) form.addEventListener("submit", function (ev) {
+    if (form.getAttribute("data-sent") || Date.now() - born < 500) { ev.preventDefault(); return; }
+    form.setAttribute("data-sent", "1"); if (!hit) return;
+    var w = hit.querySelector(".ps") || hit.lastChild; was = w.textContent; w.textContent = "Starting\u2026"; hit.classList.add("busy");
+  });
+  window.addEventListener("pageshow", function (ev) {
+    if (!ev.persisted || !form) return;
+    form.removeAttribute("data-sent");
+    if (hit && was) { (hit.querySelector(".ps") || hit.lastChild).textContent = was; hit.classList.remove("busy"); }
   });
   var el = home(); if (el) el.focus();
 })();

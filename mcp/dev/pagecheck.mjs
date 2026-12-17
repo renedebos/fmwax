@@ -87,7 +87,7 @@ const PAGES = [
   ["the TV page", `${ROOM}/tv`], ["the TV page, an Echo", `${ROOM}/tv?room=living-room`],
   // And its Shelf (tvpages.js). The dials' page needs the settings store,
   // which this check has none of: test/tv.test.js draws it.
-  ["the TV's Shelf", `${ROOM}/tv/shelf?room=pro-plus`],
+  ["the TV's Shelf", `${ROOM}/tv/shelf?room=pro-plus`], ["the TV's Favorites", `${ROOM}/tv/favorites?room=pro-plus`],
   // The DJs on the TV (tvdj.js): the list, a writer's screen and a guest's.
   ["the TV's DJs", `${ROOM}/tv/djs?room=pro-plus`], ["the TV, the Librarian", `${ROOM}/tv/dj/the-librarian?room=pro-plus`],
   ["the TV, Genre", `${ROOM}/tv/dj/genre?room=pro-plus`],

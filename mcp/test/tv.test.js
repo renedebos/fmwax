@@ -536,7 +536,7 @@ test("the Shelf on the TV: a press opens the program, Play is on its page and co
     assert.equal(r.status, 200);
     const html = await r.text();
     assert.ok(html.includes(`<a class="pill" data-f="back" href="/buttons/${KEY}/tv?room=ultra">`), "back to the room it came from");
-    assert.match(html, /2 programs, newest first · a press opens one/);
+    assert.match(html, /2 programs · a press opens one/);
     assert.ok(html.includes(`<a class="prog" href="/buttons/${KEY}/tv/notes/cramps?room=ultra&amp;from=shelf" data-f="p:cramps"><span class="pcover"><img src="https://i.scdn.co/image/c1" alt="" decoding="async"></span>`), "a press opens it");
     assert.ok(html.includes('<span class="ps">The Librarian · 1 h 09</span>'));
     assert.match(html, /data-f="p:rooms"><span class="pcover"><\/span><span class="pt">Big Choruses, Smaller Rooms<\/span><span class="ps">Tidal · from the phone<\/span>/);
