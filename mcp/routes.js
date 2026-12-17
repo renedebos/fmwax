@@ -98,6 +98,8 @@ import { ARCHIVE } from "./archive-identity.js";
 import { ALEXA_BODY_MAX, alexaBox, alexaDoor, alexaHeard, alexaPlayNow } from "./alexa.js";
 import { playNowMode } from "./playnow.js";
 import { fallenToLossy, liftFallen } from "./lossless.js";
+import { favList, favMend, favPlay, favTap, favsHere, justPlayed } from "./favorites.js";
+import { favPlayedWords, renderFavorites, renderJustPlayed } from "./favpages.js";
 import { logPlays, playsFile, playsStats, tidalHeard } from "./plays.js";
 // The Requests playlist's first songs (the setup page's maker, below): Green
 // Onions (Booker T. & the M.G.'s), Lovely Day (Bill Withers) and Roxette
@@ -5530,6 +5532,7 @@ export async function handleRequest(request, env, ctx) {
       const said = /^(kept|unkept|removed|unsearched|full|gone|failed|find-(asked|more|already|found|all|full|cap|no-curator|no-song|failed))$/.exec(url.searchParams.get("said") ?? "")?.[0] ?? "";
       return new Response(renderReading({ self: `/notes/${key}`, room: `/buttons/${key}`, view: r.view, artist: r.artist, dj: r.dj, q: r.q, said,
         saidWords: said.startsWith("find-") ? FIND_SAY[said.slice(5)] ?? "" : "",
+        favorites: favsHere(env) ? `/notes/${key}/favorites` : null,
         n: r.n, unreadable: r.unreadable, djName: r.djName, canAsk: findOn(env), ...(await tabState(env)), hmark: await helperView(env) }), { headers: {
         "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer", "x-robots-tag": "noindex, nofollow",
@@ -5561,6 +5564,67 @@ export async function handleRequest(request, env, ctx) {
       const p = new URLSearchParams();
       if (a) p.set("a", a); if (dj) p.set("dj", dj); p.set("said", code);
       return new Response(null, { status: 303, headers: { location: `/notes/${key}/reading?${p}`, "cache-control": "no-store" } });
+    }
+    // FAVORITES AND JUST PLAYED (favorites.js, favpages.js; the owner,
+    // 2026-12-16). Two pages, and three doors: a heart (`tap`, the pages'
+    // script, JSON), a form that changes the list (`act`) and a Play.
+    const libFav = url.pathname.match(/^\/notes\/([A-Za-z0-9_-]{8,128})\/favorites(?:\/(just|tap|act|play))?$/);
+    if (libFav) {
+      const key = env.PROGRAM_LIBRARY_KEY, sub = libFav[2] ?? "";
+      if (!key || !sameSecret(libFav[1], key) || !favsHere(env)) return notFound();
+      const self = `/notes/${key}`, at = `${self}/favorites`;
+      const toJson = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+      if (sub === "tap" || sub === "act" || sub === "play") {
+        if (request.method !== "POST") return roomRefuse(405, "This takes a POST, from the house's own pages.");
+        const origin = request.headers.get("origin");
+        if (sub === "tap" ? origin !== url.origin : origin && origin !== "null" && origin !== url.origin) return roomRefuse(403, "Not from this house's own page.");
+        let form = null;
+        try { form = await request.formData(); } catch { form = null; }
+        const uri = String(form?.get("uri") ?? ""), what = String(form?.get("do") ?? "");
+        if (sub === "tap") return toJson(await favTap(env, { uri, on: form?.get("on") === "1", dj: String(form?.get("dj") ?? "") || null }));
+        const back = (q, extra = {}) => new Response(null, { status: 303, headers: { location: `${at}${q ? `?${new URLSearchParams(q)}` : ""}`, "cache-control": "no-store", ...extra } });
+        const pos = /^\d{1,4}$/.test(String(form?.get("pos") ?? "")) ? Number(form.get("pos")) : null;
+        if (sub === "act") {
+          if (what === "drop") {
+            const out = await favTap(env, { uri, on: false });
+            return out.code === "ok" || out.code === "waiting"
+              ? back({ out: uri, pos: String(pos ?? 0), t: String(form?.get("t") ?? "").slice(0, 120) }) : back({ said: "failed" });
+          }
+          if (what === "undo") {
+            const out = await favTap(env, { uri, on: true, pos });
+            return back({ said: out.code === "ok" ? "undone" : out.code === "waiting" || out.code === "full" ? out.code : "failed" });
+          }
+          return back({ said: ["library", "empty", "refill"].includes(what) ? await favMend(env, what) : "failed" });
+        }
+        const rooms = parseRoomDevices(env), named = String(form?.get("device") ?? "").trim();
+        const device = named || speakerFor(request, env) || fallbackDevice(env);
+        if (!rooms.includes(device)) return roomRefuse(400, `"${device.slice(0, 60)}" is not one of the configured speakers. Nothing was played.`);
+        const kind = ["all", "shuffle", "song", "album"].includes(what) ? what : "all";
+        const code = await favPlay(env, { what: kind, uri, album: String(form?.get("album") ?? ""), device });
+        return back({ played: code, what: kind, on: device }, code === "ok" || code === "sent" ? { "set-cookie": pickCookie(device) } : {});
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") return roomRefuse(405, "This page only answers GET.");
+      const now = Date.now(), q = url.searchParams;
+      const who = (dj) => findDj(env, dj)?.name ?? null;
+      const tabsP = Promise.all([tabState(env), helperView(env),
+        findOn(env) || guardianOn(env) ? readingCount(env).then((n) => ({ href: `${self}/reading`, n }), () => ({ href: `${self}/reading`, n: null })) : null]);
+      if (sub === "just") {
+        const [just, [tabs, hmark, reading]] = await Promise.all([justPlayed(env), tabsP]);
+        const ago = (t) => { const m = Math.max(0, Math.round((now - t) / 60000)); return m < 2 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} hr ago` : houseClockWords(env, new Date(t).toISOString(), now)?.day ?? ""; };
+        return roomPage(renderJustPlayed({ self, room: `/buttons/${key}`, just: { ...just, songs: just.songs.map((s) => ({ ...s, who: who(s.dj), when: ago(s.at) })) },
+          reading: reading?.href ?? null, n: reading?.n ?? null, hmark, ...tabs }));
+      }
+      const [list, picked, [tabs, hmark, reading]] = await Promise.all([favList(env, now), pickCheap(env, request), tabsP]);
+      const rooms = parseRoomDevices(env), on = String(q.get("on") ?? "");
+      const day = (t) => { const w = houseClockWords(env, new Date(t).toISOString(), now); return w ? w.day ?? "today" : ""; };
+      const outUri = /^spotify:track:[A-Za-z0-9]{22}$/.exec(q.get("out") ?? "")?.[0] ?? null;
+      return roomPage(renderFavorites({ self, room: `/buttons/${key}`, speakers: rooms, device: rooms.includes(picked?.name) ? picked.name : speakerFor(request, env) ?? "",
+        list: { ...list, songs: list.songs.map((s) => ({ ...s, who: who(s.dj), when: day(s.at) })) },
+        out: outUri && !list.songs.some((s) => s.uri === outUri) ? { uri: outUri, pos: /^\d{1,4}$/.exec(q.get("pos") ?? "")?.[0] ?? "0", title: String(q.get("t") ?? "").slice(0, 120) } : null,
+        said: String(q.get("said") ?? ""), all: q.get("all") === "1",
+        played: rooms.includes(on) && q.get("played") ? favPlayedWords(String(q.get("played")), String(q.get("what") ?? ""), on, speakerKind(env, on)) : "",
+        reading: reading?.href ?? null, n: reading?.n ?? null, hmark, ...tabs }));
     }
     const lib = url.pathname.match(/^\/(notes)\/([A-Za-z0-9_-]{8,128})$/);
     if (lib) {
@@ -5623,6 +5687,7 @@ export async function handleRequest(request, env, ctx) {
         // everything rather than being refused.
         dj: url.searchParams.get("dj"), svc: url.searchParams.get("svc"), q: url.searchParams.get("q"), self: base,
         room: `/buttons/${key}`, unreadable, asksOn: env.REQUESTS_ENABLED === "true", ...(await tabState(env)),
+        favorites: favsHere(env) ? `${base}/favorites` : null,
         // The Shelf's other list (readindex.js): shown where there is reading, or a way to ask for some.
         reading: await (async () => {
           if (!findOn(env) && !guardianOn(env)) return null;

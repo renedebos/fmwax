@@ -72,7 +72,8 @@ const slug = PROGRAMS[4].slug;
 const PAGES = [
   ["Loaded", ROOM], ["DJs", `${ROOM}/djs`], ["Which DJ?", `${ROOM}/djs/map`], ["Speakers", `${ROOM}/wiim`],
   ["Talk", `${ROOM}/talk`], ["Use", `${ROOM}/use`], ["Spotify", `${ROOM}/spotify`], ["House rules", `${ROOM}/rules`], ["Readings", `${ROOM}/readings`],
-  ["Shelf", `/notes/${KEY}`], ["a programme, keyed", `${ROOM}/programs/${slug}`], ["a programme, public", `/programs/${slug}`],
+  ["Shelf", `/notes/${KEY}`], ["Favorites", `/notes/${KEY}/favorites`], ["Just played", `/notes/${KEY}/favorites/just`],
+  ["a programme, keyed", `${ROOM}/programs/${slug}`], ["a programme, public", `/programs/${slug}`],
   // Soul on 8 since the Selector was cut (2026-10-15). The optional words
   // box beside Play endless (the merges, 2026-10-13) had Soul's page; Vibe
   // and Soul both hold a house preset now, where a page draws no box, so

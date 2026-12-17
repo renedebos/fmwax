@@ -680,6 +680,38 @@ li.entry .open:hover{color:var(--mvt-1);text-decoration-color:var(--mvt-1)}
 .notes .rdsheet button.rdrm,.notes button.rdrmall{border-color:var(--mvt-1);color:var(--mvt-1)}
 .notes button.rdmore{appearance:none;-webkit-appearance:none;align-self:flex-start;margin:.5rem 0 0;min-height:2.75rem;padding:0 1.1rem;border:1.5px solid var(--q-ink);border-radius:999px;background:transparent;color:var(--q-ink);font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;cursor:pointer}
 .notes button.rdrmall{appearance:none;-webkit-appearance:none;margin:.4rem 0 0;min-height:2.75rem;padding:0;border:0;background:transparent;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;text-align:left;cursor:pointer}
+/* FAVORITES and JUST PLAYED (favpages.js, 2026-12-16): one row a song. */
+.notes .shswitch{overflow-x:auto;scrollbar-width:none}
+@media (max-width:400px){.notes .shswitch{gap:.4rem}.notes .shswitch .chip{padding:0 .85rem}}
+.notes .shswitch .chip{flex:none}
+.notes .fvtop{display:flex;flex-wrap:wrap;gap:.2rem .5rem;align-items:center;margin:.9rem 0 0;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);color:var(--ink-2)}
+.notes .fvtop b{color:var(--ink);font-weight:600}
+.notes .fvplay{display:flex;gap:.5rem;margin:.8rem 0 0}
+.notes .fvbtn{appearance:none;-webkit-appearance:none;box-sizing:border-box;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;min-height:2.75rem;padding:0 1.1rem;border:1.5px solid var(--q-deep);
+  border-radius:999px;background:transparent;color:var(--q-ink);font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;text-decoration:none;cursor:pointer;touch-action:manipulation}
+.notes .fvbtn.fill{background:var(--q-deep);color:var(--q-on-deep)}
+.notes .fvbtn.small{flex:none}
+.notes a.fvjust{display:flex;align-items:center;gap:.5rem;min-height:3rem;margin:.8rem 0 0;padding:0 .6rem 0 .9rem;border-radius:12px;background:var(--q-tint);color:var(--q-ink);
+  font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;text-decoration:none}
+.notes a.fvjust span{flex:1;min-width:0;font-weight:400;color:var(--ink-2)}
+.notes .fvsay{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.4rem .8rem;margin:.8rem 0 0;padding:.6rem .9rem;border-radius:12px;border:1.5px solid var(--q-ink);color:var(--q-ink);
+  font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);line-height:1.4}
+.notes .fvsay[hidden]{display:none}
+.notes .fvsay form{margin:0}
+.notes .fvsay button{appearance:none;-webkit-appearance:none;min-height:2.75rem;margin:-.6rem 0;padding:0 .2rem;border:0;background:transparent;color:inherit;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.notes .fvlist{list-style:none;margin:.9rem 0 0;padding:0;border-top:1px solid var(--rule);font-family:"Archivo","Helvetica Neue",Arial,sans-serif}
+.notes .fvlist li{display:flex;align-items:center;gap:.75rem;padding:.6rem 0;border-bottom:1px solid var(--rule)}
+.notes .fvcv{flex:none;width:52px;height:52px;border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:var(--q-tint);color:var(--ink-3)}
+.notes .fvcv img{width:100%;height:100%;object-fit:cover;display:block}
+.notes .fvtx{flex:1;min-width:0;display:flex;flex-direction:column;gap:.12rem}
+.notes .fvtx>*{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.notes .fvtx b{font-size:var(--fs-16);font-weight:700;color:var(--ink)}
+.notes .fvtx span{font-size:var(--fs-14);color:var(--ink-2)}
+.notes .fvtx small{font-size:var(--fs-12);color:var(--ink-2)}
+.notes .fvdots{flex:none;appearance:none;-webkit-appearance:none;width:44px;height:44px;margin-right:-.5rem;padding:0;border:0;border-radius:12px;background:transparent;color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.notes .fvlist .nbheart{margin-right:-.5rem}
+.nbpanel .nbmrow.fvout{color:var(--mvt-1);border-bottom:0}
+.nbpanel form{margin:0}
 .notes .rdt{font-size:.9375rem;font-weight:600;line-height:1.3;color:var(--ink)}
 .notes .rdm{font-size:var(--fs-12);color:var(--ink-2)}
 .notes .shtop details.filter{position:static}
@@ -700,7 +732,7 @@ li.entry .open:hover{color:var(--mvt-1);text-decoration-color:var(--mvt-1)}
 .notes .shfind .shclear{position:absolute;right:.35rem;top:50%;transform:translateY(-50%);width:36px;height:36px;display:flex;
   align-items:center;justify-content:center;border-radius:999px;color:var(--ink-2);text-decoration:none;font-size:var(--fs-20)}
 .notes .shsub .playbar label{font-size:var(--fs-14);color:var(--ink-3)}
-.notes .shsub .devsel{height:auto;min-height:0;padding:0 1.1rem 0 0;border:0;border-radius:0;background-color:transparent;
+.notes .shsub .devsel,.notes .fvtop .devsel{height:auto;min-height:0;padding:0 1.1rem 0 0;border:0;border-radius:0;background-color:transparent;
   font-family:"Archivo","Helvetica Neue",Arial,sans-serif;font-size:var(--fs-14);font-weight:600;color:var(--ink);
   text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px;width:auto;min-width:0;max-width:11rem;field-sizing:content;
   background-position:right 0 center;background-size:.7rem}
@@ -760,7 +792,7 @@ li.entry .open:hover{color:var(--mvt-1);text-decoration-color:var(--mvt-1)}
 
 // Both pages share one head and one stylesheet. Split, they drift — and the
 // notes page is meant to read as the same object as the things it lists.
-function head(title, description, extra = "", metaExtra = "", htmlAttrs = "") {
+export function head(title, description, extra = "", metaExtra = "", htmlAttrs = "") {
   return `<!doctype html>
 <html lang="en"${htmlAttrs}>
 <head>
@@ -901,12 +933,13 @@ export function shelfControls(r, { live = false, play = null, open = null, archi
   return { playBtn, put, removeForm, onair };
 }
 
-// The Shelf's two lists, as two chips: Programs and Reading.
-function shelfSwitch({ programs, reading, n = null, on }) {
+// The Shelf's lists, as chips: Programs, Reading and, since 2026-12-16,
+// Favorites (favpages.js). Each only where the house has it.
+export function shelfSwitch({ programs, reading, n = null, favorites = null, on }) {
   const chip = (id, href, label) => (on === id ? `<span class="chip" aria-current="page">${label}</span>` : `<a class="chip" href="${esc(href)}">${label}</a>`);
   return `
     <nav class="shswitch" aria-label="The Shelf's lists">${chip("programs", programs, "Programs")}${
-      chip("reading", reading, `Reading${n ? `<b class="n">${n}</b>` : ""}`)}</nav>`;
+      reading ? chip("reading", reading, `Reading${n ? `<b class="n">${n}</b>` : ""}`) : ""}${favorites ? chip("favorites", favorites, "Favorites") : ""}</nav>`;
 }
 
 // THE SHELF'S READING, BY DJ (readindex.js; the owner, 2026-11-23, the
@@ -926,7 +959,7 @@ const READ_SAY = { kept: "Kept: it stays after its source runs out.", unkept: "N
   gone: "That piece is no longer here.", failed: "That did not reach the house. Try again.",
   full: "The house holds as many kept or removed pieces as it can: nothing was changed. Stop keeping some first." };
 export function renderReading({ self, room = null, view = null, artist = null, dj = "", q = "", said = "", saidWords = "", n = 0, unreadable = false,
-  owed = 0, talk = false, loaded = true, hmark = null, canAsk = false, djName = (k) => k } = {}) {
+  owed = 0, talk = false, loaded = true, hmark = null, canAsk = false, djName = (k) => k, favorites = null } = {}) {
   const at = `${self}/reading`;
   const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, v); const s = p.toString(); return s ? `?${s}` : ""; };
   const open = (it) => `<a class="rditem" href="${esc(it.href)}" target="_blank" rel="noopener noreferrer"><span class="rdt">${esc(it.title)}</span><span class="rdm">${esc(it.line)}</span></a>`;
@@ -996,7 +1029,7 @@ export function renderReading({ self, room = null, view = null, artist = null, d
       <p>Every article and interview the house holds, by the DJ who played the artist. An artist two DJs played is under both; one no DJ played (an album, the Spotify app, Talk) is under <b>Not from a DJ</b>.</p>
       <p><b>The Guardian's</b> pieces are found by themselves when an artist plays, and kept a month. <b>Your searches</b> come from <b>Find articles and interviews</b> in About this song, and are kept about six months.</p>
       <p>The <b>…</b> beside a piece keeps it (it stays after its source runs out) or removes it (it won't come back).</p>
-    `)}</span></div>${shelfSwitch({ programs: self, reading: at, n, on: "reading" })}${n && !artist ? `
+    `)}</span></div>${shelfSwitch({ programs: self, reading: at, n, favorites, on: "reading" })}${n && !artist ? `
     <form class="shfind" role="search" method="get" action="${esc(at)}">
       <input type="search" name="q" value="${esc(q)}" placeholder="Search artists, songs, titles, sites" aria-label="Search the reading" enterkeyhint="search" autocomplete="off">
     </form>` : ""}
@@ -1014,8 +1047,9 @@ export function renderLibrary(rows, {
   // How long Spotify's block has left, in words: this page has no bar to say it.
   blocked = null,
   room = null, unreadable = false, remove = null,
-  // THE READING (readindex.js): { href, n } draws the switch under the name.
-  reading = null,
+  // THE READING (readindex.js): { href, n } draws the switch under the name;
+  // so does the address of Favorites (favorites.js).
+  reading = null, favorites = null,
   // The house mark's answer (helperView): this page runs no script, so the
   // route says whether the home helper is on (2026-10-22).
   hmark = null,
@@ -1239,7 +1273,7 @@ export function renderLibrary(rows, {
       <p><b>Tap a cover</b> for its page: the tracklist and notes, <b>Load</b>,
         which puts it back on its preset, and <b>Delete</b>.</p>
     `)}</span></div>
-${reading ? shelfSwitch({ programs: self, reading: reading.href, n: reading.n, on: "programs" }) : ""}
+${reading || favorites ? shelfSwitch({ programs: self, reading: reading?.href ?? null, n: reading?.n, favorites, on: "programs" }) : ""}
     <div class="shsub"><span><b>${n}</b> ${n === 1 ? "program" : "programs"}${
       activeSvc ? ` on ${svcWord[activeSvc]}` : ""}${active ? ` by ${esc(active.name)}` : ""}${
       find ? ` matching “${esc(find)}”` : ""}</span>${playBar}</div>${self && (rows.length > 12 || find) ? `
@@ -1981,6 +2015,20 @@ html.sheetlock,html.sheetlock body{overflow:hidden}
   width:44px;height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;
   background:var(--q-deep);color:var(--q-on-deep);cursor:pointer;
   touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* The heart (Favorites, 2026-12-16): an outline, filled when the song is in. */
+.nbheart{flex:0 0 auto;appearance:none;-webkit-appearance:none;border:0;background:transparent;padding:0;margin:0;width:44px;height:44px;border-radius:999px;
+  display:flex;align-items:center;justify-content:center;color:var(--q-ink);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.nbheart[hidden]{display:none}
+.nbheart svg path{fill:none}
+.nbheart[aria-pressed="true"] svg path{fill:currentColor}
+.nbheart:focus-visible{outline:2px solid var(--q-ink);outline-offset:2px}
+.nowbar .nbheart{margin:0 -5px 0 -9px}
+.nbpanel .nbhw:has(>.nbheart){flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-content:center}
+.nbpanel .nbhw:has(>.nbheart)>p{grid-column:1}
+.nbpanel .nbhw>.nbheart{grid-column:2;grid-row:1/span 2;align-self:start;width:48px;height:48px;margin:-8px -10px -8px 0}
+.nbpanel .nbhw>.nbheart svg{width:28px;height:28px}
+.nbpanel .nbfsay{margin:3px 0 0;font-size:var(--fs-14);font-weight:600;color:var(--q-ink)}
+.nbpanel .nbfsay[hidden]{display:none}
 .nowbar .nbdisc:disabled{background:var(--q-tint);color:var(--ink-3);opacity:.55;cursor:default}
 .nowbar .nbdisc:focus-visible{outline:2px solid var(--q-ink);outline-offset:2px}
 /* After the bar's own pause the disc is a play: it starts the set again
@@ -2143,7 +2191,7 @@ body:has(textarea:focus, input[type="text"]:focus, input[type="search"]:focus, i
 .nbpanel .nbsteer .nbtune{display:inline-flex;align-items:center;justify-content:center;gap:6px}
 `;
 
-const ROOM_CSS = `
+export const ROOM_CSS = `
 /* hidden means hidden, whatever display a class gives (2026-09-23: the
    page pickers stay in the DOM for their forms but are no longer shown). */
 [hidden]{display:none!important}
@@ -3995,6 +4043,8 @@ const NB_MORE = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="tr
 // and the rest behind More; then the service's own mark and its links. The
 // Speakers tab row is gone: the tab bar has it.
 const NB_PREV = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"></path></svg>`;
+// The heart (Favorites, 2026-12-16): one drawing, filled when the song is in.
+export const NB_HEART = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3S3.4 15.4 3.4 9.2A4.7 4.7 0 0 1 12 6.6a4.7 4.7 0 0 1 8.6 2.6c0 6.2-8.6 11.1-8.6 11.1z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path></svg>`;
 const NB_NEXT = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"></path></svg>`;
 // The song menu's marks (2026-12-13): three dots for the button; on a row, an
 // arrow out for a link into another app and a play mark for a start.
@@ -4005,7 +4055,8 @@ const NB_MINUS = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="t
 const NB_PLUS = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"></path></svg>`;
 const nbSheet = (base) => `<div class="nbsheet" id="nbsheet" hidden><div class="nbscrim" data-close></div>` +
   `<div class="nbpanel" role="dialog" aria-modal="true" aria-labelledby="nbs1" tabindex="-1"><div class="nbgrip" aria-hidden="true"></div>` +
-  `<div class="nbhead"><span class="nbcv" aria-hidden="true">${NB_NOTE}</span><div class="nbhw"><p class="nbs1" id="nbs1"></p><p class="nbal" hidden></p><p class="nbby" hidden></p><p class="nbbyset" hidden></p><p class="nbs2"></p><p class="nbq" hidden></p></div></div>` +
+  `<div class="nbhead"><span class="nbcv" aria-hidden="true">${NB_NOTE}</span><div class="nbhw"><p class="nbs1" id="nbs1"></p><p class="nbal" hidden></p><p class="nbby" hidden></p><p class="nbfsay" role="status" hidden></p><p class="nbbyset" hidden></p><p class="nbs2"></p><p class="nbq" hidden></p>` +
+  `<button type="button" class="nbheart" data-heart aria-pressed="false" aria-label="Favorite" hidden>${NB_HEART}</button></div></div>` +
   `<div class="nbprog" hidden><div class="nbpbar" aria-hidden="true"><i></i></div><p class="nbptime"><span class="nbp0"></span><span class="nbp1"></span></p></div>` +
   `<div class="nbtrans"><button type="button" class="nbtb nbprev" data-skip="prev" aria-label="Previous song" disabled>${NB_PREV}</button>` +
   `<button type="button" class="nbtb nbmain" aria-label="Pause" disabled>${NB_PAUSE}${NB_PLAY}</button>` +
@@ -4045,6 +4096,9 @@ const nbSheet = (base) => `<div class="nbsheet" id="nbsheet" hidden><div class="
   // The Tidal row is named by the script, when it shows: a house with no
   // Tidal is not told of it on any page.
   `<a class="nbmrow nbtidal" href="#" rel="noopener noreferrer" hidden><b></b><i></i><span class="nbgo" aria-hidden="true">${NB_OUT}</span></a>` +
+  // JUST PLAYED (favorites.js, 2026-12-16): the song that ended before the
+  // phone was in hand. Last, and not a reason by itself for the menu.
+  `<a class="nbmrow nbjust" href="${esc(notesFor(base))}/favorites/just" hidden><b>Just played</b><i>catch a song you missed</i><span class="nbgo" aria-hidden="true">${icon("chevron", 18)}</span></a>` +
   `<p class="nbmsay" role="status" hidden></p>` +
   `</div></div></div>`;
 // A FUNCTION INLINED INTO A PAGE'S SCRIPT BY ITS SOURCE goes through here
@@ -4322,6 +4376,10 @@ export function nowBar({ base, now = undefined, script = true }) {
     `<span class="nbart" aria-hidden="true">${NB_NOTE}</span>` +
     `<span class="nbwords"><span class="nb1">${esc(one)}</span><span class="nb2">${esc(two)}</span></span>` +
     `</button><button type="button" class="nbmore" aria-haspopup="dialog" aria-controls="nbsheet" aria-label="Speaker, Spotify and more">${NB_MORE}</button>` +
+    // THE HEART (the owner, 2026-12-16: "option B but make it a heart"): the
+    // song this bar names, into Favorites or out again. Drawn by the script,
+    // and only for a song Spotify can keep.
+    `<button type="button" class="nbheart" data-heart aria-pressed="false" aria-label="Favorite" hidden>${NB_HEART}</button>` +
     `<button type="button" class="nbdisc${again ? " again" : ""}" data-pause="${esc(base)}/wiim/transport" data-device="${esc(target)}" data-do="${again ? "again" : "pause"}"${
       again ? ` aria-label="Play it again on the ${esc(again)}"` : target ? ` aria-label="Pause the ${esc(target)}"`
         : ` aria-label="Nothing here to pause" disabled`}>${NB_PAUSE}${NB_PLAY}</button>` +
@@ -4526,8 +4584,70 @@ ${SHEET_JS}(function () {
     try { localStorage.setItem("house:news", b.getAttribute("data-at") || ""); } catch (x) {}
     aboutOpen(e); newsDraw();
   }
+  /* THE HEART (Favorites, 2026-12-16): of the song the bar names, which a
+     look brings as fav. A tap shows at once and is sent; a second tap while
+     the first is on its way waits for it, so the last one is what holds. A
+     look that set out before the tap may land after it: for twenty seconds
+     this phone's own tap is the word. */
+  var favMine = {}, favWay = {}, favLine = null;
+  function heartOf(o) {
+    if (o && o.state === "playing" && o.uri && typeof o.fav === "boolean") return { uri: o.uri, on: o.fav, t: o.track || "this song", dj: (o.who && o.who.dj) || "" };
+    var p = o && o.state === "quiet" ? o.paused : null;
+    return p && p.uri && typeof p.fav === "boolean" ? { uri: p.uri, on: p.fav, t: p.track || "this song", dj: (p.preset && p.preset.endless && p.preset.dj) || "" } : null;
+  }
+  function favPatch(o) {
+    [o, o && o.paused].forEach(function (x) {
+      var m = x && x.uri && typeof x.fav === "boolean" ? favMine[x.uri] : null;
+      if (m && Date.now() - m.at < 20000) x.fav = m.on;
+    });
+  }
+  function heartDraw() {
+    var h = heartOf(view(last));
+    Array.prototype.forEach.call(document.querySelectorAll("[data-heart]"), function (b) {
+      b.hidden = !h; if (!h) return;
+      b.setAttribute("aria-pressed", h.on ? "true" : "false"); b.setAttribute("aria-label", "Favorite: " + h.t);
+    });
+  }
+  var FAV_SAYS = { full: "Favorites is full: take some songs out first.", failed: "That did not reach the house \u2014 try again", "no-song": "That song cannot be kept" };
+  function favSay(uri, a, on) {
+    var t = a.code === "ok" ? (on ? "In your Favorites, on the Shelf." : "Out of your Favorites.")
+      : a.code === "waiting" ? (on ? "Kept" : "Taken out") + ". Spotify follows " + (a.mins ? "when its limit ends." : "later.") : FAV_SAYS[a.code] || FAV_SAYS.failed;
+    var line = favLine = { uri: uri, t: t };
+    if (sheet && !sheet.hidden) fill(); else if (a.code !== "ok") two.textContent = t;
+    setTimeout(function () { if (favLine === line) { favLine = null; if (sheet && !sheet.hidden) fill(); } }, 6000);
+  }
+  function favHold(uri, on) {
+    favMine[uri] = { on: on, at: Date.now() }; favPatch(last); heartDraw();
+    try { document.dispatchEvent(new CustomEvent("house:fav", { detail: { uri: uri, on: on } })); } catch (e) {}
+  }
+  function favSend(uri, on, dj, then) {
+    var q = favWay[uri] || (favWay[uri] = {});
+    q.want = on; q.dj = dj; q.then = then; favHold(uri, on);
+    if (q.busy) return;
+    q.busy = true;
+    (function go() {
+      var sent = q.want, body = new URLSearchParams();
+      body.set("uri", uri); body.set("on", sent ? "1" : "0"); if (q.dj) body.set("dj", q.dj);
+      fetch((bar.getAttribute("data-base") || "").replace("/buttons/", "/notes/") + "/favorites/tap", { method: "POST", body: body, cache: "no-store", keepalive: true, headers: { accept: "application/json" } })
+        .then(function (r) { return r.json(); }).catch(function () { return { code: "failed" }; })
+        .then(function (a) {
+          if (q.want !== sent) { go(); return; }
+          q.busy = false;
+          var took = a && (a.code === "ok" || a.code === "waiting");
+          favHold(uri, took ? sent : !sent);
+          if (took) { try { document.dispatchEvent(new CustomEvent("house:favdone")); } catch (e) {} }
+          if (q.then) q.then(a || { code: "failed" }, sent);
+        });
+    })();
+  }
+  window.houseFav = { send: favSend, says: FAV_SAYS };
+  function heartTap() {
+    var h = heartOf(view(last)); if (!h) return;
+    favSend(h.uri, !h.on, h.dj, function (a, on) { favSay(h.uri, a, on); });
+  }
+  Array.prototype.forEach.call(bar.querySelectorAll("[data-heart]"), function (b) { b.addEventListener("click", heartTap); });
   function paint(raw) {
-    last = raw; newsDraw();
+    favPatch(raw); last = raw; newsDraw();
     /* THE PICK FOLLOWS THE MUSIC (MC-28): a speaker the server followed the
        music to is written to the phone unstamped, so every picker on the
        page follows and a tap still outranks it. */
@@ -4557,6 +4677,7 @@ ${SHEET_JS}(function () {
     var o = view(raw);
     var w = words(o || {}, raw && raw.unseen);
     one.textContent = w.one; two.textContent = w.two;
+    heartDraw();
     if (sheet && !sheet.hidden) fill();
     if (w.tone === "off") bar.classList.add("off"); else bar.classList.remove("off");
     var again = w.tone === "held" && o.paused && o.paused.again ? String(o.paused.device) : "";
@@ -4702,6 +4823,11 @@ ${SHEET_JS}(function () {
         : who.dj ? base + "/" + encodeURIComponent(who.dj) : base);
       if (!who.dj && !who.program) dj.hidden = true;
     }
+    /* What the heart just did, in the DJ's line for a moment. */
+    var fs = sheet.querySelector(".nbfsay"), hrt = heartOf(o);
+    fs.hidden = !(favLine && hrt && favLine.uri === hrt.uri);
+    if (!fs.hidden) { fs.textContent = favLine.t; by.hidden = true; s2.hidden = true; }
+    sheet.querySelector(".nbjust").hidden = !(last && last.favs);
     /* ABOUT THIS SONG (MC-43): while Spotify plays here and the song is
        known; its Shelf page, when the bar knows one, for the DJ's words. */
     var ab = sheet.querySelector("[data-about]"), abOn = w.tone === "live" && o.state === "playing" && !!o.track;
@@ -4777,7 +4903,7 @@ ${SHEET_JS}(function () {
     /* THE ROW (Option 2): the speaker's name opens the buttons under it. */
     var spk = sheet.querySelector(".nbspk");
     /* The menu's button shows while the menu has a row to show. */
-    var rowsOn = Array.prototype.some.call(sheet.querySelectorAll(".nbmrow"), function (r) { return !r.hidden; });
+    var rowsOn = Array.prototype.some.call(sheet.querySelectorAll(".nbmrow:not(.nbjust)"), function (r) { return !r.hidden; });
     sheet.querySelector(".nbdots").hidden = !rowsOn;
     if (!rowsOn) menuShut(true);
     sheet.querySelector(".nbrow").hidden = !names.length && !rowsOn;
@@ -5055,7 +5181,8 @@ ${SHEET_JS}(function () {
         panel.appendChild(box); panel.classList.add("abouting"); panel.scrollTop = 0;
         aboutShut = function () { aboutShut = null; box.parentNode && box.parentNode.removeChild(box); panel.classList.remove("abouting"); };
         var back = box.querySelector("[data-ab-back]");
-        back.addEventListener("click", function () { if (aboutShut) aboutShut(); (sheet.querySelector(".nbdots") || c).focus({ preventScroll: true }); });
+        /* Opened from a page's own song (Favorites), Back goes to the page. */
+        back.addEventListener("click", function () { if (c.hasAttribute("data-about-out")) { closeSheet(); return; } if (aboutShut) aboutShut(); (sheet.querySelector(".nbdots") || c).focus({ preventScroll: true }); });
         back.focus({ preventScroll: true });
         /* SEEN BY EITHER WAY IN (the owner, 2026-11-23: the dot stayed after
            the pieces were read from the About chip): this view is the
@@ -5152,6 +5279,7 @@ ${SHEET_JS}(function () {
     /* A row pressed shuts the menu: About opens in the panel under it. */
     sheet.querySelector("[data-about]").addEventListener("click", function (e) { menuShut(true); aboutOpen(e); });
     sheet.querySelector("[data-menu]").addEventListener("click", menuOpen);
+    sheet.querySelector("[data-heart]").addEventListener("click", heartTap);
     sheet.querySelector("[data-menu-close]").addEventListener("click", function () { menuShut(false, true); });
     sheet.querySelector("[data-album]").addEventListener("click", albumPlay);
     Array.prototype.forEach.call(sheet.querySelectorAll("a.nbmrow"), function (a) { a.addEventListener("click", function () { menuShut(); }); });
@@ -5247,6 +5375,8 @@ ${SHEET_JS}(function () {
     if (e && e.detail === 0 && first) first.focus({ preventScroll: true });
     else sheet.querySelector(".nbpanel").focus({ preventScroll: true });
   }
+  /* About a song that is not the one playing, from a page's own button. */
+  window.houseAbout = function (b) { openSheet({ currentTarget: b }); aboutOpen({ currentTarget: b }); };
   /* SWIPE DOWN TO CLOSE (the owner, 2026-09-24), sliding in and out and
      the page held still (2026-10-24): SHEET_JS, as every sheet. */
   var sheetCtl = null, byKeyNow = false;
@@ -5698,7 +5828,7 @@ ${liveGuests.length ? `
 // The wall's own faces. Only the buttons page loads them — the DJ page and
 // the programmes keep Newsreader and Plex — so they ride in head()'s extra
 // slot rather than the shared link.
-const WALL_FONTS = `
+export const WALL_FONTS = `
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;700&display=swap">`;
 
 // THE SPEAKER. One select in the masthead says where Play goes for every

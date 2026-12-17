@@ -948,7 +948,7 @@ test("/playing names a live guest's band by its number, and a quick player light
     assert.deepEqual(got.unseen, { or: "Tidal, the radio or the archive", and: "Tidal, the radio and the archive", tidal: true });
     delete got.unseen;
     assert.deepEqual(got,
-      { state: "playing", dj: null, btn: 1, guest: true,
+      { state: "playing", favs: true, dj: null, btn: 1, guest: true,
         // MC-21: one preset field carrying the NAME too, so a page that knows
         // nothing of the roster — the now bar, on every tab — can print
         // "preset 1, DJ Guest" without reassembling it from a DJ key.

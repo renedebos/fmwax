@@ -862,4 +862,25 @@ describe("maple crate's requests, once each, against the real binding", () => {
     expect((await call("voice-forget-key", {})).gone).toBe(true);
     expect((await call("voice-forget-key", {})).gone).toBe(true);
   });
+
+  // FAVORITES (favs.js): taps at the same moment, one writer, and the book
+  // read back by the next call.
+  test("hearts tapped at once are all kept, one writer has the playlist, and a look reads the mark", async () => {
+    const call = ledger();
+    const id = (n) => `S${n}`.padEnd(22, "x");
+    await Promise.all([1, 2, 3, 4, 5, 6].map((n) => call("fav-set", { id: id(n), on: true, dj: "hank" })));
+    const leases = await Promise.all(["a", "b"].map((token) => call("fav-lease", { token })));
+    expect(leases.filter((x) => x.busy)).toHaveLength(1);
+    const token = leases[0].busy ? "b" : "a", owed = leases.find((x) => !x.busy).owed;
+    expect(owed).toHaveLength(6);
+    await call("fav-pid", { token, pid: "P".repeat(22) });
+    await call("fav-set", { id: id(6), on: false });
+    const out = await call("fav-settle", { token, done: owed });
+    expect(out.owed.map((x) => [x.id, x.s])).toEqual([[id(6), "drop"]]);
+    const book = await call("fav-read");
+    expect(book.n).toBe(5);
+    expect(book.pid).toBe("P".repeat(22));
+    expect((await call("fav-has", { uri: `spotify:track:${id(1)}` })).on).toBe(true);
+    expect((await call("fav-has", { uri: `spotify:track:${id(6)}` })).on).toBe(false);
+  });
 });

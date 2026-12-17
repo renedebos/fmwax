@@ -14,6 +14,7 @@ import { advance, decideSubmit, prunable, decideClaim, destinationHolder, waitin
 import { APP_CSS } from "../programs.js";
 import { endlessPeekOf } from "../endless.js";
 import { arrivalsOp } from "../arrivals.js";
+import { favOf, favsStep } from "../favs.js";
 
 export function makeKV(initial = {}) {
   const store = new Map(Object.entries(initial));
@@ -73,6 +74,61 @@ export function track(id, name = `Track ${id}`, artist = "Someone") {
 // to api.openai.com (MC-15). Without one, such a call answers 500 in words,
 // so a test that reaches OpenAI by accident fails loudly rather than getting
 // the Spotify fake's empty object.
+// ONE PLAYLIST AS SPOTIFY KEEPS IT (Favorites, 2026-12-16), over the fetch
+// already there: made, added to at a place, taken from, read with its dates,
+// and taken out of the library, which deletes nothing. `songs` is what it
+// holds, top first. `fail["DELETE items"] = 500` (or a function of the count)
+// refuses a call; `gone` is a playlist Spotify no longer knows.
+export function fakeFavorites({ id = "FavPlaylist00000000001", songs = [], now = () => Date.now(), known = () => null } = {}) {
+  const inner = globalThis.fetch;
+  const s = { id, made: 0, songs: [...songs], library: true, gone: false, calls: [], fail: {}, others: [], before: null };
+  const uriOf = (x) => `spotify:track:${x.id}`;
+  // A call given up on (its signal) still runs to its end, as it may at Spotify.
+  globalThis.fetch = (url, init = {}) => {
+    const run = answer(url, init), sig = init.signal;
+    if (!sig) return run;
+    run.catch(() => {});
+    return Promise.race([run, new Promise((_, no) => { if (sig.aborted) no(sig.reason); else sig.addEventListener("abort", () => no(sig.reason), { once: true }); })]);
+  };
+  const answer = async (url, init) => {
+    const u = new URL(String(url)), method = init.method ?? "GET", path = u.pathname.replace(/^\/v1/, "");
+    if (u.hostname !== "api.spotify.com") return inner(url, init);
+    const items = path === `/playlists/${s.id}/items`;
+    const what = `${method} ${items ? "items" : path}`;
+    const mine = items || ["POST /me/playlists", "GET /me/playlists", "DELETE /me/library", "PUT /me/library"].includes(what);
+    if (!mine) return inner(url, init);
+    s.calls.push(what);
+    if (s.before) await s.before(what);
+    const bad = typeof s.fail[what] === "function" ? s.fail[what]() : s.fail[what];
+    if (bad) return new Response("no", { status: bad, headers: bad === 429 ? { "retry-after": "600" } : {} });
+    if (what === "POST /me/playlists") {
+      if (s.made++) { s.id = s.id.slice(0, -1) + (s.made % 10); s.songs = []; }
+      s.gone = false; s.library = true; s.body = JSON.parse(init.body);
+      if (s.lostAnswer) { s.lostAnswer = false; throw new TypeError("network connection lost"); }
+      return Response.json({ id: s.id, name: s.body.name }, { status: 201 });
+    }
+    if (what === "GET /me/playlists") return Response.json({ total: 1, items: s.made && s.library && !s.gone ? [{ id: s.id, name: "Favorites", description: s.body.description, items: { total: s.songs.length } }]
+      : [{ id: "0".repeat(22), name: "Favorites", description: "my own", items: { total: 1 } }] });
+    if (path === "/me/library") { s.library = method === "PUT"; return new Response(null, { status: 200 }); }
+    if (s.gone) return new Response("gone", { status: 404 });
+    if (method === "GET") {
+      const offset = Number(u.searchParams.get("offset") || 0), limit = Number(u.searchParams.get("limit") || 100);
+      return Response.json({ total: s.songs.length, items: s.songs.slice(offset, offset + limit).map((x) => ({ added_at: new Date(x.at).toISOString(),
+        item: { name: `Song ${x.id.replace(/x+$/, "")}`, duration_ms: 200_000, external_ids: {}, artists: [{ name: "Somebody" }], album: { name: "An album", uri: `spotify:album:${"A".repeat(22)}`, total_tracks: 10, images: [] },
+          ...(known(x.id) ?? {}), uri: uriOf(x) } })) });
+    }
+    const body = JSON.parse(init.body);
+    if (method === "DELETE") { const out = new Set(body.items.map((x) => x.uri)); s.songs = s.songs.filter((x) => !out.has(uriOf(x))); }
+    else {
+      if (body.position > s.songs.length) return new Response("bad position", { status: 400 });
+      s.songs.splice(body.position ?? s.songs.length, 0, ...body.uris.map((uri) => ({ id: uri.split(":")[2], at: now() })));
+    }
+    return Response.json({ snapshot_id: "s" });
+  };
+  s.restore = () => { globalThis.fetch = inner; };
+  return s;
+}
+
 export function installFetch({ contents = [], fail = {}, artists = {}, openai = null } = {}) {
   const calls = [];
   const state = { contents: [...contents], description: null };
@@ -513,8 +569,21 @@ export function makeStation() {
       }
       return { ok: true };
     }
-    if (op === "helper-get") return { ok: true, doc: endless.helper ? JSON.parse(endless.helper) : null, hands: !!endless.hands,
-      player: keptPlayerOut(endless.player ? JSON.parse(endless.player) : null) };
+    if (op === "helper-get") {
+      const player = keptPlayerOut(endless.player ? JSON.parse(endless.player) : null);
+      return { ok: true, doc: endless.helper ? JSON.parse(endless.helper) : null, hands: !!endless.hands, player,
+        fav: favOf(endless.favs ? JSON.parse(endless.favs) : null, player?.st?.item?.uri) };
+    }
+    // Favorites (favs.js), the real object's own function.
+    if (String(op).startsWith("fav-")) {
+      const { doc, out } = favsStep(endless.favs ? JSON.parse(endless.favs) : null, op, args, now);
+      if (doc) endless.favs = JSON.stringify(doc);
+      return out;
+    }
+    if (op === "plays-who") {
+      return { ok: true, who: (args.pairs ?? []).map(([uri, pid]) => week.filter((w) => w.uri === uri && pid && w.playlist === pid && w.dj)
+        .sort((a, b) => b.at - a.at)[0]?.dj ?? null) };
+    }
     if (op === "helper-forget") { delete endless.helper; return { ok: true }; }
     if (op === "helper-drop") { const n = endless.hands ? 1 : 0; endless.hands = null; endless.dropped = (endless.dropped ?? 0) + n; return { ok: true, dropped: n }; }
     // The kept Spotify answer (MC-29), on the object's own rules.

@@ -1,6 +1,7 @@
 import { timed } from "./timing.js";
 import { endlessPeekOf } from "./endless.js";
 import { arrivalsOp } from "./arrivals.js";
+import { favOf, favsStep } from "./favs.js";
 
 // The station ledger: who may touch a request, and what is true of it.
 //
@@ -1569,6 +1570,15 @@ export class StationLedger {
       }
       return Response.json({ ok: true, added });
     }
+    // WHO WROTE THESE SONGS ON THESE PLAYLISTS ([uri, playlist id] each), by
+    // the week's own writes: Just played names the DJ of a song Spotify's
+    // history has and the list of plays does not yet (favorites.js).
+    if (op === "plays-who") {
+      const who = (Array.isArray(args.pairs) ? args.pairs : []).slice(0, 50).map(([uri, pid]) => (pid ? this.sql.exec(
+        "SELECT dj FROM played_week WHERE uri = ? AND playlist = ? AND dj IS NOT NULL ORDER BY at DESC LIMIT 1",
+        String(uri), String(pid)).toArray()[0]?.dj ?? null : null));
+      return Response.json({ ok: true, who });
+    }
     // How long the list is, and from when to when.
     if (op === "plays-stats") {
       const s = this.sql.exec("SELECT COUNT(*) AS n, MIN(at) AS first, MAX(at) AS last FROM plays").toArray()[0];
@@ -1746,8 +1756,16 @@ export class StationLedger {
     // The helper's word, and with it the house's kept Spotify answer (MC-29),
     // so a page's poll asks the ledger once for both.
     if (op === "helper-get") {
-      return Response.json({ ok: true, doc: this.#stateDoc("helper"), hands: !!this.#helperSocket(),
-        player: keptPlayerOut(this.#stateDoc("player")) });
+      // And whether the song it kept is hearted (favs.js), for the same look.
+      const player = keptPlayerOut(this.#stateDoc("player"));
+      return Response.json({ ok: true, doc: this.#stateDoc("helper"), hands: !!this.#helperSocket(), player,
+        fav: favOf(this.#stateDoc("favs"), player?.st?.item?.uri) });
+    }
+    // FAVORITES (favs.js): every step of the list's bookkeeping, one at a time.
+    if (typeof op === "string" && op.startsWith("fav-")) {
+      const { doc, out } = favsStep(this.#stateDoc("favs"), op, args, now);
+      if (doc) this.sql.exec("INSERT OR REPLACE INTO endless_state (k, doc) VALUES ('favs', ?)", JSON.stringify(doc));
+      return Response.json(out);
     }
     // The helper's key made new (the locks review, 2026-10-25): its line,
     // opened with the old one, is closed; it comes back only with the new.

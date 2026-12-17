@@ -1099,6 +1099,8 @@ export async function recentPlaysAll(env) {
       artists: (it?.track?.artists ?? []).map((a) => a?.name).filter(Boolean).join(", ") || null,
       album: it?.track?.album?.name ? String(it.track.album.name) : null,
       len: Number(it?.track?.duration_ms) || null,
+      // For Just played's rows (favorites.js), never kept: the sleeve.
+      art: (it?.track?.album?.images ?? []).map((i) => String(i?.url ?? "")).filter((u) => /^https:\/\/i\.scdn\.co\//.test(u)).at(-2) ?? null,
     })).filter((x) => /^spotify:track:/.test(x.uri) && x.at);
   } catch { return null; }
 }

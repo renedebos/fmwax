@@ -38,7 +38,7 @@ test("the panel has the big sleeve's parts, and the script draws them only while
   const f = installFetch();
   try {
     const html = await (await worker.fetch(new Request("https://x.test/buttons/abcdefabcdefabcdefabcdef/wiim"), e)).text();
-    assert.match(html, /<p class="nbs1" id="nbs1"><\/p><p class="nbal" hidden><\/p><p class="nbby" hidden><\/p><p class="nbbyset" hidden><\/p><p class="nbs2"><\/p>/, "the artist and album line, then whose set it is, under the song");
+    assert.match(html, /<p class="nbs1" id="nbs1"><\/p><p class="nbal" hidden><\/p><p class="nbby" hidden><\/p><p class="nbfsay" role="status" hidden><\/p><p class="nbbyset" hidden><\/p><p class="nbs2"><\/p>/, "the artist and album line, then whose set it is, under the song");
     assert.match(html, /<div class="nbprog" hidden><div class="nbpbar" aria-hidden="true"><i><\/i><\/div><p class="nbptime">/, "the progress line");
     assert.ok(html.includes('var big = w.tone === "live" && o.sleeve ? String(o.sleeve) : ""'), "big only while Spotify plays here");
     assert.ok(html.includes('classList.toggle("big", !!big)'));

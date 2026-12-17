@@ -9,6 +9,7 @@ import { askSet } from "./setwords.js";
 import {
   atWords, endlessNamed, findDj, guestFor, guestHolders, houseClockWords, ownPresetKeys, playingFromWords, speakerPresetFor, unseenWords,
 } from "./house.js";
+import { favMark, favsHere } from "./favorites.js";
 import { foldName, parseRoomDevices, parseSpeakers, readReadings, roomRoster, speakerSlug, wiimNames } from "./room.js";
 import {
   PLAYER_SAVED, SIGNED_OUT_WORDS, fold, forgetPlayer, minutesLeft, parseAliases, playerState, programsKV, recalledPlayer,
@@ -515,14 +516,19 @@ export async function presetOfList(env, p, recs = {}) {
 // `note` the bar's own pause (pauseNoteBeside); `throttle` the time Spotify's
 // limit ends. With a `request`, `pick` is the one speaker every page names
 // (pickFor). KV and the ledger only: Spotify was read by the caller.
-export async function nowAnswer(env, request, p, { recs = {}, holders = null, note = null, throttle = 0, hv = null } = {}) {
+export async function nowAnswer(env, request, p, { recs = {}, holders = null, note = null, throttle = 0, hv = null, got = null } = {}) {
+  // THE HEART (favorites.js, 2026-12-16): whether the song playing, or the
+  // one the bar's pause holds, is in Favorites. In the look's own ledger
+  // answer (`got`) for the song the house kept; asked beside the rest
+  // otherwise. Nothing is said when it cannot be known: no heart is drawn.
+  const favP = request && !throttle ? favMark(env, p ? p.uri : note?.uri, got) : null;
   hv = await lanNamed(env, hv ?? await helperView(env), recs);
   if (hv.lan && !holders) holders = await guestHolders(env);
   const lanBand = hv.lan ? await lanOnGuest(env, hv.lan, holders) : null;
   // A web search that came back in the last half hour (readfind.js): the dot.
   let news = null;
   try { news = await findNews(env); } catch { news = null; }
-  const also = { ...barSpeakers(env), ...hv, ...(lanBand ? { lanBand } : {}), ...(news ? { news } : {}),
+  const also = { ...barSpeakers(env), ...(favsHere(env) ? { favs: true } : {}), ...hv, ...(lanBand ? { lanBand } : {}), ...(news ? { news } : {}),
     ...(request ? { pick: pickFor(env, request, throttle ? { unknown: true } : p, hv.lan) } : {}) };
   if (throttle) {
     const mins = minutesLeft(throttle);
@@ -547,8 +553,8 @@ export async function nowAnswer(env, request, p, { recs = {}, holders = null, no
       "unknown from here, which is not the same as quiet" };
   }
   if (!p) {
-    const paused = pausedFor(env, note);
-    return { ...also, state: "quiet", ...(paused ? { paused } : {}) };
+    const paused = pausedFor(env, note), mark = paused ? await favP : null;
+    return { ...also, state: "quiet", ...(paused ? { paused: { ...paused, ...(mark ? { uri: note.uri, fav: mark.on } : {}) } } : {}) };
   }
   const { band, guestBand, preset } = await presetOfList(env, p, recs);
   const rooms = parseRoomDevices(env);
@@ -557,6 +563,7 @@ export async function nowAnswer(env, request, p, { recs = {}, holders = null, no
     ...(preset.autoplay ? { autoplay: true } : {}), ...(preset.lane ? { lane: true } : {}),
     ...(preset.endless ? { endless: true } : {}) } : null;
   const who = await playingWho(env, p, preset, band ?? guestBand, holders);
+  const mark = await favP;
   return { ...also, state: "playing", dj: band?.key ?? null, btn: band?.btn ?? guestBand?.btn ?? null,
     ...(guestBand ? { guest: true } : {}),
     // The guest DJ on 3 (MC-27; 7 until 2026-09-30): the Loaded tab lights its band by this.
@@ -564,10 +571,11 @@ export async function nowAnswer(env, request, p, { recs = {}, holders = null, no
     ...(speakerPreset ? { speakerPreset } : {}),
     ...(preset ? { preset } : {}),
     // Music on none of the bands says where it is from (2026-09-13).
-    ...(band || guestBand ? {} : { from: await playingFromFor(env, p) }),
+    ...(band || guestBand ? {} : { from: p.pid && p.pid === mark?.list ? "Favorites" : await playingFromFor(env, p) }),
     track: p.track ?? null, artists: p.artists || null, device: p.device ?? null,
     // The track's own id (MC-43): the About view finds the song on its Shelf page by it.
     ...(/^spotify:track:[A-Za-z0-9]{22}$/.test(String(p.uri ?? "")) ? { uri: p.uri } : {}),
+    ...(mark ? { fav: mark.on } : {}),
     // And its code, for the TV's song facts (MC-46).
     ...(p.isrc ? { isrc: p.isrc } : {}),
     // The song menu's album and artist (2026-12-13), by their ids.

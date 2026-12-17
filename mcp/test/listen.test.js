@@ -40,10 +40,10 @@ function fakeSpotify({ fail = {}, noUnfollow = false } = {}) {
       made.push(body);
       return new Response(JSON.stringify({ id: OWN, name: body.name }), { status: 201, headers: { "content-type": "application/json" } });
     }
-    if (method === "DELETE" && /^\/playlists\/[^/]+\/followers$/.test(path)) {
+    if (method === "DELETE" && path === "/me/library") {
       f.calls.push(`${method} ${path}`);
       if (noUnfollow) return new Response("no", { status: 500 });
-      dropped.push(path.split("/")[2]);
+      dropped.push(u.searchParams.get("uris").split(":")[2]);
       return new Response("", { status: 200 });
     }
     return inner(url, init);

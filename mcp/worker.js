@@ -9,6 +9,7 @@
  * Transport: MCP Streamable HTTP (JSON-RPC 2.0 over POST). No dependencies.
  */
 
+import { favTap } from "./favorites.js";
 import { houseDay } from "./voice.js";
 import { ARCHIVE_WINDOW, STATION_KEY, stationWindow } from "./archive.js";
 import {
@@ -73,6 +74,7 @@ export { HouseSettings } from "./settings.js";
 // leaving the destructive-write path, which exists specifically to survive
 // failures, tested only by hand against live playlists.
 export const __test = {
+  favTap,
   getAccessToken,
   // A fresh isolate, for the token tests: nothing cached in memory.
   forgetAccessTokens: () => { for (const k of Object.keys(cachedAccess)) delete cachedAccess[k]; for (const k of Object.keys(refusedAccess)) delete refusedAccess[k]; },

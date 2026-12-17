@@ -58,7 +58,7 @@ export async function answerLook(request, env, url, m) {
     { fresh: url.searchParams.get("fresh") === "1", deadlineMs: PLAYER_DEADLINE_MS, got })
     .then(roomPlaying).catch(() => ({ unknown: true }));
   env.__watch?.lap("player");
-  const answer = await nowAnswer(env, request, p, { recs, holders, throttle, hv: helperViewOf(env, got),
+  const answer = await nowAnswer(env, request, p, { recs, holders, throttle, hv: helperViewOf(env, got), got,
     note: throttle ? null : await pauseNoteBeside(env, p) });
   env.__watch?.lap("answer");
   if (m[2] !== "playing") {

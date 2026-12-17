@@ -103,6 +103,11 @@
 //                                 leaves the account's library and profile.
 //                                 Spotify deletes nothing, so a link already
 //                                 held still opens it
+//   follow(id), insertItems(id, uris, position), removeItems(id, uris),
+//   dated(id, cursor)             Spotify's alone (favorites.js): back into
+//                                 the library, songs in at a place, songs out
+//                                 (every copy), and the items with the day
+//                                 each was added
 //   track(id)                     → Track. Throws with .status.
 //   search(query, limit)          → Track[]
 //   byIsrc(isrc)                  → Track[], the pressings the service returns

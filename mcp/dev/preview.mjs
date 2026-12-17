@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 import worker from "../worker.js";
 import { TEMPLATE_VERSION } from "../programs.js";
-import { makeEnv, installFetch, track } from "../test/harness.js";
+import { fakeFavorites, makeEnv, installFetch, track } from "../test/harness.js";
 import { ARCHIVE } from "../archive-identity.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -139,6 +139,14 @@ export const player = {
         // screenshot script serves them, offline they draw nothing.
         images: [640, 300, 64].map((w) => ({ url: `https://i.scdn.co/image/preview-${w}`, width: w, height: w })) } } },
 };
+// FAVORITES (2026-12-16): three songs of the programs above, hearted, on a
+// playlist the fake Spotify holds; a heart in the preview works like one.
+const SONGS = PROGRAMS.flatMap((p) => p.tracks);
+export const favorites = { box: null };
+async function seedFavorites(env, mod) {
+  const { __test } = mod ?? await import("../worker.js");
+  for (const [n, dj] of [[10, "deep-dive"], [6, "hank"], [7, null]]) await __test.favTap(env, { uri: SONGS[n].uri, on: true, dj });
+}
 export function fakeSpotify() {
   installFetch({ contents: PROGRAMS[4].tracks.map((x, i) => ({ ...track(`e${i + 1}`, x.title, x.artist), duration_ms: x.duration_ms })) });
   const inner = globalThis.fetch;
@@ -150,8 +158,15 @@ export function fakeSpotify() {
     if (url.hostname === "api.spotify.com" && url.pathname.startsWith("/v1/me/player") && init.method && init.method !== "GET") {
       return new Response(null, { status: 204 });
     }
+    if (url.hostname === "api.spotify.com" && url.pathname === "/v1/me/player/recently-played") {
+      return Response.json({ items: SONGS.slice(5, 15).map((x, i) => ({ played_at: new Date(Date.now() - (i + 1) * 240e3).toISOString(),
+        context: { uri: `spotify:playlist:${REQUESTS_PL}` }, track: { ...song(x), uri: x.uri } })) });
+    }
     return inner(u, init);
   };
+  const song = (x) => ({ name: x.title, duration_ms: x.duration_ms, artists: [{ name: x.artist }],
+    album: { name: x.album, uri: `spotify:album:${"A".repeat(22)}`, total_tracks: 10, images: [300, 64].map((w) => ({ url: `https://i.scdn.co/image/${x.uri.split(":")[2]}-${w}`, width: w, height: w })) } });
+  favorites.box = fakeFavorites({ known: (id) => { const x = SONGS.find((s) => s.uri.endsWith(id)); return x ? song(x) : null; } });
 }
 
 // The whole preview house: config, programs, the player, the helper's word.
@@ -163,6 +178,7 @@ export async function makePreview({ vars = {}, base = BASE, helper = null, mod =
   }, vars);
   fakeSpotify();
   await seed(env, mod);
+  await seedFavorites(env, mod);
   // The helper, reading the Pro Plus on Spotify and the Ultra idle.
   await w.fetch(new Request(`${base}/helper/reading`, { method: "POST", headers: { authorization: "Bearer preview", "content-type": "application/json" },
     body: JSON.stringify({ speakers: helper ?? [{ name: "Pro Plus", state: "play", source: "Spotify", track: "Ain't Nobody", artists: "Rufus, Chaka Khan" },

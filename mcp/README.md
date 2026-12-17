@@ -22,6 +22,7 @@ one 16,000-line worker.js until 2026-09-26 and is now split by what it does:
 | `playback.js` | starting music on a speaker |
 | `playlists.js` | safe playlist writes, snapshots, undo |
 | `services.js` | Spotify and Tidal calls and tokens, budgets and meters, KV, the quota note |
+| `favorites.js`, `favs.js`, `favpages.js` | the hearts (2026-12-16): Spotify's "Favorites" playlist and what is owed to it, the ledger's bookkeeping (pure), the Favorites and Just played pages |
 | `archive.js` | the archive, a house's own recordings (whose: `archive-identity.js`) |
 | `settings.js` | the house's settings in the `HOUSE` object (MC-31), read on every request with the vars underneath |
 | `claim.js` | claiming a house once with its `SETUP_KEY` at `/setup`: the owner's cookie and recovery code (MC-31) |
@@ -472,8 +473,22 @@ Other decisions worth knowing:
   not answer; `revise_program` rewrites it with the page. Its undo is the
   fold at the page's foot (`POST /notes/<key>/unlisten`, `removeListen`): the
   unfollow, then the record without `listen`, and the page can have one again. Measured that day in
-  Development Mode: `public: true` opens for a stranger; `DELETE
-  /playlists/<id>/followers` answers 200 and a link already held still opens.
+  Development Mode: `public: true` opens for a stranger, and a link already
+  held still opens after the unfollow. The unfollow is `DELETE
+  /me/library?uris=spotify:playlist:<id>` since 2026-12-16: the older
+  `/playlists/<id>/followers` had begun to answer 403.
+- **Favorites is a Spotify playlist, and the house keeps no names**
+  (`favorites.js`, 2026-12-16). Spotify's terms (IV.3.1.1) let an app keep no
+  title, artist or cover for good, so the ledger's `favs` holds ids, dates,
+  DJs and what is still owed, and the page reads the rest from the playlist.
+  Every step goes through `favsStep` (favs.js) in the ledger, so two taps never
+  lose one another; one writer at a time holds the playlist (a lease of 45 s),
+  and a write is settled only against the tap it was made for. A call that
+  hangs is given up on after 20 s and the lease left to run out, so it cannot
+  land after a newer tap's. A list whose id is not known is looked for by its
+  description's exact words (`FAV_TEXT`, never by name) before one is made; a
+  playlist Spotify no longer knows is made again; one that comes back EMPTY over three
+  songs or more is asked about, never followed.
 - **`play_program` writes nothing.** Since 2026-10-12 it is the Shelf's Play
   (`playShelfSet`, shelf.js): the preset that holds the set if one does,
   otherwise the set's own tracks, with the Shelf's record of whose they are.

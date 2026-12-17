@@ -15,8 +15,9 @@
 //
 // Measured 2026-11-14 with the house's own Spotify app (Development Mode):
 // POST /me/playlists with public: true is open to a stranger (the page and
-// its oEmbed answered 200 with the name, signed out); DELETE
-// /playlists/<id>/followers answers 200 and takes it out of the library.
+// its oEmbed answered 200 with the name, signed out); taking it out of the
+// library is DELETE /me/library since Spotify closed the older address
+// (/playlists/<id>/followers: 200 that day, 403 by 2026-12-16).
 // Spotify deletes nothing, so a link somebody already holds still opens.
 //
 // The record carries it: `listen: { catalog: "spotify", id, at }`. The public

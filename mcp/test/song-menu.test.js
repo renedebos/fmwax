@@ -53,7 +53,7 @@ test("the phone's panel: one “…” beside the speaker, and a menu of rows un
     assert.match(html, /<button type="button" class="nbdots" data-menu aria-haspopup="dialog" aria-expanded="false" aria-controls="nbmenu" aria-label="More for this song" hidden>/);
     const menu = html.slice(html.indexOf('<div class="nbmenu" id="nbmenu" hidden>'), html.indexOf("</div></div></div>", html.indexOf('<div class="nbmenu" id="nbmenu" hidden>')));
     const rows = [...menu.matchAll(/<(?:a|button)[^>]* class="nbmrow([^"]*)"[^>]*>(?:<svg[^]*?<\/svg>)?<b>([^<]*)<\/b>/g)].map((m) => `${m[1].trim()}=${m[2]}`);
-    assert.deepEqual(rows, ["=About this song", "nbalbum=Play the album", "nbalb=Album in Spotify", "nbart=Artist in Spotify", "nblist=Playlist in Spotify", "nbtidal="],
+    assert.deepEqual(rows, ["=About this song", "nbalbum=Play the album", "nbalb=Album in Spotify", "nbart=Artist in Spotify", "nblist=Playlist in Spotify", "nbtidal=", "nbjust=Just played"],
       "the rows in the order drawn; the Tidal row is named by the script, so a Spotify house reads no Tidal");
     assert.ok(menu.includes('<a class="nbmrow nbdj" href="#" hidden><span class="nbwho"></span>'), "the DJ's page is a row of the menu");
     assert.ok(!/class="nbabout"|class="nbout /.test(html), "no chip and no round service icons left in the panel");

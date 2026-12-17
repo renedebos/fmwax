@@ -117,7 +117,10 @@ async function barMatrix(withTalk) {
       assert.ok(!/<form/.test(barHtml), `${path}: no form in the bar`);
       assert.match(barHtml, /<button type="button" class="nbsay" aria-haspopup="dialog" aria-controls="nbsheet" aria-label="What is playing — speaker and more">/, `${path}: the strip opens the panel`);
       assert.match(barHtml, /<button type="button" class="nbmore" aria-haspopup="dialog" aria-controls="nbsheet" aria-label="Speaker, Spotify and more">/, `${path}: and so does the sliders button`);
-      assert.equal((barHtml.match(/<button/g) ?? []).length, 3, `${path}: three buttons in the bar`);
+      // And the heart since 2026-12-16 (Favorites), hidden until the bar
+      // knows a song Spotify can keep.
+      assert.match(barHtml, /<button type="button" class="nbheart" data-heart aria-pressed="false" aria-label="Favorite" hidden>/, `${path}: the heart, not yet drawn`);
+      assert.equal((barHtml.match(/<button/g) ?? []).length, 4, `${path}: four buttons in the bar`);
       // The panel after the tab bar, empty until opened (design A,
       // 2026-09-25; Option 2, 2026-11-02): skip either side of the pause, the
       // speaker's row with the song menu's button, then the menu with the

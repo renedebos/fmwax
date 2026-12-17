@@ -104,8 +104,9 @@ export function spotifyCatalog(call) {
 
     // POST /me/playlists, not /users/{id}/playlists — the latter was removed
     // in the Feb 2026 Development Mode migration. See mcp/README.md.
-    async createPlaylist({ name, description, public: isPublic = true }) {
+    async createPlaylist({ name, description, public: isPublic = true, signal }) {
       const pl = await call("POST", "/me/playlists", {
+        signal,
         body: {
           name, public: isPublic,
           ...(description ? { description: String(description) } : {}),
@@ -119,11 +120,36 @@ export function spotifyCatalog(call) {
 
     // TAKE A PLAYLIST OUT OF THE ACCOUNT'S LIBRARY (2026-11-14, listen.js: a
     // Shelf page's own playlist goes when its page does). Spotify has no
-    // delete: the owner "unfollows" it, which removes it from the library and
-    // the profile. Measured that day under Development Mode: 200, and gone
-    // from /me/playlists; a link somebody already holds still opens it.
+    // delete: it leaves the library and the profile, and a link somebody
+    // already holds still opens it. By /me/library since 2026-12-16: the old
+    // DELETE /playlists/<id>/followers, which answered 200 on 2026-11-14,
+    // answered 403 that day, and the new one 200 on the same playlist.
     async unfollow(id) {
-      await call("DELETE", `/playlists/${id}/followers`);
+      await call("DELETE", "/me/library", { params: { uris: `spotify:playlist:${id}` } });
+    },
+    // And back into it (Favorites, favorites.js).
+    async follow(id) {
+      await call("PUT", "/me/library", { params: { uris: `spotify:playlist:${id}` } });
+    },
+
+    // FAVORITES (favorites.js, 2026-12-16): songs in at a place, and songs out.
+    // Measured that day on a playlist made for it: `position` 0 is the top;
+    // the removal takes every copy of a song and answers 200 for one that is
+    // not there. A hundred songs a call.
+    async insertItems(id, uris, position, signal) {
+      await call("POST", `/playlists/${id}/items`, { body: { uris, position }, signal });
+    },
+    async removeItems(id, uris, signal) {
+      await call("DELETE", `/playlists/${id}/items`, { body: { items: uris.map((uri) => ({ uri })) }, signal });
+    },
+    // The playlist's songs with the day each was put there, and only what the
+    // Favorites page draws: a sixth of the whole answer, on the same terms.
+    async dated(id, cursor) {
+      const offset = Number(cursor ?? 0);
+      const page = await call("GET", `/playlists/${id}/items`, { params: { limit: PAGE, offset,
+        fields: "total,items(added_at,item(uri,name,duration_ms,external_ids,artists(name),album(name,uri,total_tracks,images)))" } });
+      const items = page.items ?? [];
+      return { items, next: items.length && offset + items.length < (page.total ?? 0) ? offset + items.length : null };
     },
 
     // One request per track, never `GET /tracks?ids=`: that answers a bare 403
