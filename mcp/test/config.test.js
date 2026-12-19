@@ -85,6 +85,13 @@ test("MC-47's switch: play now is off unless house.json says dry or on, and noth
   // Hands-free Talk (the trial, 2026-12-02): only where the house says so.
   assert.ok(!render(plain(), TEMPLATE).includes("TALK_HANDSFREE"));
   assert.match(render({ ...plain(), talk: { handsFree: true } }, TEMPLATE), /\nTALK_HANDSFREE = "trial"\n/);
+  // How soon Talk answers a pause (the owner, 2026-12-18: "lets set it to
+  // low"): medium is OpenAI's own, so it and saying nothing render nothing.
+  assert.ok(!render(plain(), TEMPLATE).includes("TALK_EAGERNESS"));
+  assert.ok(!render({ ...plain(), talk: { eagerness: "medium" } }, TEMPLATE).includes("TALK_EAGERNESS"));
+  assert.match(render({ ...plain(), talk: { eagerness: "low" } }, TEMPLATE), /\nTALK_EAGERNESS = "low"\n/);
+  assert.match(render({ ...plain(), talk: { handsFree: true, eagerness: "high" } }, TEMPLATE), /\nTALK_EAGERNESS = "high"\n/);
+  assert.throws(() => render({ ...plain(), talk: { eagerness: "slow" } }, TEMPLATE), /talk\.eagerness is "slow": it must be "low", "medium" or "high"/);
   // The TV page's clock in 24 hours (the owner, 2026-12-02): only where the house says so.
   assert.ok(!render(plain(), TEMPLATE).includes("HOUSE_CLOCK"));
   assert.match(render({ ...plain(), site: { ...plain().site, clock: "24h" } }, TEMPLATE), /\nHOUSE_CLOCK = "24"\n/);

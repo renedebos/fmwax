@@ -87,16 +87,36 @@ export const HANDSFREE_QUIET_MS = 15_000;
 export const TV_MIC_GAIN = 10;
 export const handsFree = (env) => String(env?.TALK_HANDSFREE ?? "").trim().toLowerCase() === "trial";
 
-// THE VOICE MODEL, named here and nowhere else (the owner, 2026-12-01: "use
-// the most recent gpt-live-1.1"). OpenAI's docs that day: gpt-live-1.1 hears
-// more accurately and keeps one accent across languages, at the same $0.05 a
-// minute, on the same /v1/live/sessions with the same session shape;
-// gpt-live-1 is deprecated and shuts down 2027-06-01. Each model has its own
-// limit on calls at once. TO MOVE TO A NEWER ONE: check its model page (the
-// price, and that it still takes /v1/live/sessions), change this line and
-// the one test that names it (test/voice-shape.test.js), deploy, make one
-// call. The setup page's Talk step asks OpenAI about this same name.
-export const VOICE_MODEL = "gpt-live-1.1";
+// HOW SOON TALK ANSWERS A PAUSE (the owner, 2026-12-18: "as for the eagerness
+// lets set it to low"). GPT-Live's session.speech_eagerness (OpenAI's guide,
+// read that day, its example on gpt-live-1.2): "low" waits longer before it
+// replies, so a pause in the middle of a sentence is not taken for its end;
+// "high" answers sooner; "medium" is OpenAI's own, and then the house sends
+// nothing. A setting of the house (house.json `talk.eagerness` ->
+// TALK_EAGERNESS), on every Talk line, the phone's and the TV's. If OpenAI
+// refuses the field the line opens without it (routes.js, the session door).
+// What a platform.openai.com page is set to never reaches a line the house
+// opens: only what the house sends does. The voice is the same story, and
+// the house names none (OpenAI's default; session.audio.output.voice would).
+export const talkEagerness = (env) => {
+  const v = String(env?.TALK_EAGERNESS ?? "").trim().toLowerCase();
+  return v === "low" || v === "high" ? v : null;
+};
+
+// THE VOICE MODEL, named here and nowhere else (the owner, 2026-12-18: "can
+// we replace our current 1.1 with this new 1.2 model?"; 1.1 before it, since
+// 2026-12-01). OpenAI's docs that day: gpt-live-1.2 is 1.1 plus video input,
+// which Talk never sends (no video track in its offer); sound alone is the
+// same $0.05 a minute and $0.02 on standby ($0.07 only while a camera is
+// shared), on the same /v1/live/sessions with the same JSON body, the same
+// Responses delegation and the same standby fields. gpt-live-1 is deprecated
+// and shuts down 2027-06-01; 1.1 has no end date yet. 1 and 1.1 each have
+// their own limit on calls at once; 1.2's page does not say. TO MOVE TO A
+// NEWER ONE: check its model page (the price, and that it still takes
+// /v1/live/sessions), change this line and the one test that names it
+// (test/voice-shape.test.js), deploy, make one call. TO GO BACK: the same
+// line. The setup page's Talk step asks OpenAI about this same name.
+export const VOICE_MODEL = "gpt-live-1.2";
 // Stage 0, 2026-09-12: both backend models played Sunny's hour to her brief;
 // terra did it in one tool round trip, luna took two. In a voice turn the
 // round trip is the cost that shows, so terra is the default and luna is one

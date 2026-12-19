@@ -10,7 +10,7 @@ import { DJ_ASKS, GLANCE, GLANCE_NOW, WHICH, WHICH_NEEDS, WHICH_SCRIPTS } from "
 import { STARTER_DJS, starterUris } from "./starters.js";
 import {
   talkMinutes, TALK_MINUTES_CHOICES, TALK_MINUTES_NEW, BEAT_MS, IDLE_CLOSE_MS, VOICE_CENTS_PER_MINUTE, VOICE_MODEL, backendModel,
-  handsFree, STANDBY_CENTS_PER_MINUTE, STANDBY_IDLE_S, STANDBY_VAD, HANDSFREE_QUIET_MS, TV_MIC_GAIN,
+  handsFree, talkEagerness, STANDBY_CENTS_PER_MINUTE, STANDBY_IDLE_S, STANDBY_VAD, HANDSFREE_QUIET_MS, TV_MIC_GAIN,
   houseDay, houseTz, originCheck, contentTypeCheck, capFrom, CAP_RE, mintCap, parseToolCall,
   speakerRule, canonicalDevice, voicePrompt, backendPrompt,
 } from "./voice.js";
@@ -2637,6 +2637,9 @@ export async function handleRequest(request, env, ctx) {
         // HANDS-FREE (the trial, voice.js handsFree): only where the house
         // has it on AND the page asked (the TV app's Talk screen does).
         let standby = handsFree(env) && request.headers.get("x-talk-standby") === "1";
+        // HOW SOON IT ANSWERS A PAUSE (voice.js talkEagerness): the house's
+        // own setting, on every line; nothing sent where the house says none.
+        let eager = talkEagerness(env);
         const body = {
           session: {
             model: VOICE_MODEL, instructions: voicePrompt({ archive: talkArchive(env), asks: askDjOn(env) }),
@@ -2668,6 +2671,7 @@ export async function handleRequest(request, env, ctx) {
         for (;;) {
           if (standby) { body.session.wake_policy = { type: "speech", vad_threshold: STANDBY_VAD }; body.session.idle_timeout_s = STANDBY_IDLE_S; }
           else { delete body.session.wake_policy; delete body.session.idle_timeout_s; }
+          if (eager) body.session.speech_eagerness = eager; else delete body.session.speech_eagerness;
           try {
             res = await subrequest(envB, "https://api.openai.com/v1/live/sessions", {
               method: "POST",
@@ -2680,6 +2684,12 @@ export async function handleRequest(request, env, ctx) {
           // A refusal of the standby fields must not take Talk away: once
           // more without them, and the page is told it is hold-to-talk. A
           // 4xx with a body opened nothing, so nothing is charged twice.
+          // The same for the eagerness, when it is the field OpenAI names:
+          // the line opens at OpenAI's own pace, and a waiting line still waits.
+          if (eager && res.status >= 400 && res.status < 500 && /speech_eagerness/i.test(`${out?.error?.message ?? ""} ${out?.error?.param ?? ""}`)) {
+            console.log(`talk:session eagerness refused (${res.status}): ${String(out?.error?.message ?? "").slice(0, 200)}`);
+            eager = null; continue;
+          }
           if (standby && res.status >= 400 && res.status < 500) {
             console.log(`talk:session standby refused (${res.status}): ${String(out?.error?.message ?? "").slice(0, 200)}`);
             standby = false; continue;
@@ -2707,7 +2717,7 @@ export async function handleRequest(request, env, ctx) {
         try { bound = await station(envB, "voice-bind", { cap, session_id: sid }); } catch { bound = null; }
         if (!bound?.ok) return say(503, { error: "The ledger could not take the session. Try again in a moment." });
         // For `wrangler tail` during the room test: what opened, never what was said.
-        console.log(`talk:session opened cap=${cap.slice(0, 8)} used=${reserved.used}/${reserved.cap_minutes} backend=${backendModel(env)}${standby ? " standby" : ""}`);
+        console.log(`talk:session opened cap=${cap.slice(0, 8)} used=${reserved.used}/${reserved.cap_minutes} backend=${backendModel(env)}${standby ? " standby" : ""}${eager ? ` eagerness=${eager}` : ""}`);
         return say(201, { id: sid, sdp: out.transport.sdp, cap, ...(standby ? { standby: true } : {}),
           used: reserved.used, used_sec: reserved.used_sec ?? null, cap_minutes: reserved.cap_minutes, remaining: reserved.remaining });
       }

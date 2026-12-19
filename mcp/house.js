@@ -4,7 +4,7 @@
 import { safeUrl, plural, imageUrl } from "./programs.js";
 import { PERSONAS } from "./djs.js";
 import { ARCHIVE } from "./archive-identity.js";
-import { talkMinutes, houseDay, houseTz, handsFree } from "./voice.js";
+import { talkMinutes, houseDay, houseTz, handsFree, talkEagerness } from "./voice.js";
 import { CATALOGS } from "./catalog.js";
 import { playlistIdFrom } from "./spotify.js";
 import { station } from "./station.js";
@@ -552,6 +552,9 @@ export async function rulesFacts(env) {
       talkasks: talk && askDjOn(env),
       // Hands-free Talk on the TV, the trial (voice.js handsFree, 2026-12-02).
       handsfree: talk && handsFree(env),
+      // How soon Talk answers a pause, where the house set it (voice.js
+      // talkEagerness, 2026-12-18): waits longer, or answers sooner.
+      patient: talk && talkEagerness(env) === "low", eager: talk && talkEagerness(env) === "high",
       // A curator makes an asked set by itself: the Ask form's "Play when
       // ready" (2026-11-15) is offered, and a landed set may start by itself.
       autoasks: requests.length > 0 && askDjOn(env),

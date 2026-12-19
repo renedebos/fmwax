@@ -133,6 +133,15 @@ function playNowOf(house) {
   if (!PLAY_NOW.includes(v)) throw new Error(`playNow is "${String(v).slice(0, 20)}": it must be "off", "dry" or "on"`);
   return v;
 }
+// How soon Talk answers a pause (house.json `talk.eagerness`, 2026-12-18):
+// low, medium or high; absent is medium, OpenAI's own, and renders nothing.
+// Anything else is refused, so a typo is never a silent medium.
+const TALK_EAGERNESS = ["low", "medium", "high"];
+function talkEagernessOf(house) {
+  const v = house.talk?.eagerness ?? "medium";
+  if (!TALK_EAGERNESS.includes(v)) throw new Error(`talk.eagerness is "${String(v).slice(0, 20)}": it must be "low", "medium" or "high"`);
+  return v;
+}
 export function viewOf(house, { at = "mcp" } = {}) {
   const paths = PATHS[at];
   if (!paths) throw new Error(`no config is rendered for "${at}"`);
@@ -183,6 +192,8 @@ export function viewOf(house, { at = "mcp" } = {}) {
       rulesHistory: house.rules?.history === true,
       // Hands-free Talk on the TV app, a trial (house.json `talk.handsFree`).
       talkHandsFree: house.talk?.handsFree === true,
+      // How soon Talk answers a pause, only where it is not OpenAI's own.
+      talkEagerness: talkEagernessOf(house) !== "medium",
       // The public copy made from this repository, "owner/repo" (2026-11-17):
       // only the author's house names one; its version shows beside the house's.
       publicCopy: /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(String(house.site?.publicCopy ?? "")),
@@ -225,6 +236,7 @@ export function viewOf(house, { at = "mcp" } = {}) {
       "requests.autofulfill": String(Boolean(requests.autofulfill)),
       "requests.routine": requests.routine ?? "",
       playNow: playNowOf(house),
+      talkEagerness: talkEagernessOf(house),
       // ALWAYS rendered, empty when there is nothing to run: wrangler leaves
       // a deployed cron in place when `crons` is missing and removes it only
       // on an empty list, so a house that drops its schedule must say []. The

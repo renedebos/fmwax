@@ -237,3 +237,56 @@ test("the session door asks for standby only for a house on the trial whose page
     assert.equal("wake_policy" in got.sent[0], false);
   } finally { f.restore(); }
 });
+
+// HOW SOON TALK ANSWERS A PAUSE (the owner, 2026-12-18: "lets set it to low"):
+// a house setting sent with every line, the phone's and the TV's. Medium is
+// OpenAI's own, so it and saying nothing send nothing. A refusal of the field
+// opens the line without it, and leaves a waiting line waiting.
+test("the session door sends the house's speech eagerness, and opens without it when OpenAI refuses the field", async () => {
+  const ANSWER = "v=0\r\no=- 2 2 IN IP4 0.0.0.0\r\ns=answer\r\n";
+  const bodies = [];
+  let refuse = false;
+  const f = installFetch({ openai: ({ path, body }) => {
+    if (path.startsWith("/models/")) return new Response("{}", { status: 200 });
+    const b = typeof body === "string" ? JSON.parse(body) : body;
+    bodies.push(b);
+    if (refuse && "speech_eagerness" in b.session) return new Response(JSON.stringify({ error: { message: "Unknown parameter: 'session.speech_eagerness'.", param: "session.speech_eagerness" } }), { status: 400 });
+    return new Response(JSON.stringify({ session: { id: "live_abc" }, transport: { type: "webrtc", sdp: ANSWER } }), { status: 201, headers: { "content-type": "application/json" } });
+  } });
+  try {
+    // A house for each call: a house takes two lines at once and no more.
+    const open = async (vars, asked) => {
+      const e = await house({ OPENAI_API_KEY: "sk-the-owners-own-secret-000000", ...vars }); await claim(e);
+      bodies.length = 0;
+      const r = await worker.fetch(new Request(`${ORIGIN}/buttons/pagekey12345/talk/session`, { method: "POST",
+        headers: { origin: ORIGIN, "content-type": "application/sdp", ...(asked ? { "x-talk-standby": "1" } : {}) }, body: "v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\ns=-\r\n" }), e, null);
+      return { status: r.status, out: await r.json(), sent: bodies.map((b) => b.session) };
+    };
+    let got = await open({ TALK_EAGERNESS: "low" }, false);
+    assert.equal(got.status, 201);
+    assert.equal(got.sent[0].speech_eagerness, "low");
+    got = await open({ TALK_EAGERNESS: "high" }, false);
+    assert.equal(got.sent[0].speech_eagerness, "high");
+    for (const vars of [{}, { TALK_EAGERNESS: "medium" }, { TALK_EAGERNESS: "eager" }]) {
+      got = await open(vars, false);
+      assert.equal(got.status, 201);
+      assert.equal("speech_eagerness" in got.sent[0], false, JSON.stringify(vars));
+    }
+    // A waiting line (the TV's hands-free) carries both.
+    got = await open({ TALK_EAGERNESS: "low", TALK_HANDSFREE: "trial" }, true);
+    assert.equal(got.sent[0].speech_eagerness, "low");
+    assert.ok(got.sent[0].wake_policy);
+    // OpenAI refuses the field: once more without it, and the line still waits.
+    refuse = true;
+    got = await open({ TALK_EAGERNESS: "low", TALK_HANDSFREE: "trial" }, true);
+    assert.equal(got.status, 201, "Talk still opens");
+    assert.equal(got.sent.length, 2);
+    assert.equal("speech_eagerness" in got.sent[1], false);
+    assert.ok(got.sent[1].wake_policy, "the waiting line is kept");
+    assert.equal(got.out.standby, true);
+    got = await open({ TALK_EAGERNESS: "low" }, false);
+    assert.equal(got.status, 201, "and the phone's line opens too");
+    assert.equal(got.sent.length, 2);
+    assert.equal("speech_eagerness" in got.sent[1], false);
+  } finally { f.restore(); }
+});

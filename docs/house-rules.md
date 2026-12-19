@@ -282,6 +282,10 @@ Nothing the app sends can make a start quieter: a start plays at the volume the 
 - **After a press with nothing said, or nothing answered:** about 40 seconds after it.
 - **When you leave the page** (another app, another tab, the phone locked): as soon as nothing is being worked on, so a set being written is finished first. If the phone stops the page altogether, the house hangs up within a minute and a half (since 2026-10-24).
 
+{if patient} **Talk gives you time to pause** (since 2026-12-18): this house has set Talk to wait a little longer before it answers, so a pause in the middle of a sentence isn't taken for its end. Its answers start a moment later for it. On every Talk line, the phone's and the TV's. [house.json `talk.eagerness`; voice.js `talkEagerness`]
+
+{if eager} **Talk answers quickly** (since 2026-12-18): this house has set Talk to answer sooner once you stop, so a pause in the middle of a sentence may be taken for its end. On every Talk line, the phone's and the TV's. [house.json `talk.eagerness`; voice.js `talkEagerness`]
+
 **The phone's Talk page is the conversation** (since 2026-12-03): what you said on the right, what the desk answered on the left, the newest at the bottom, and the page follows it as the words come. The button sits in a bar at the bottom of the page, with what the line is doing, where music goes, the meter and Hang up beside it; its edge turns amber while the microphone is open. Before the first word the page shows a few things to say. The last eight things said are kept on the phone itself for two hours and shown, dimmed, the next time you open Talk; the house never keeps what was said. [programs.js `renderTalk`; `talkScript`: `turnOf`, `histKeep`]
 
 {if talkasks} **A set you ask a DJ for by voice is made after the call** (since 2026-11-04). Talk hands it to the curator, the same way a DJ's Ask form does, says who is making it, and you can hang up: leaving the page or locking the phone loses nothing.
