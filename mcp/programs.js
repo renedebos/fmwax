@@ -1440,6 +1440,10 @@ function renderTracks(tracks, hue, start = 0, released = false) {
     const same = (a, b) => String(a ?? "").trim().toLowerCase() ===
       String(b ?? "").trim().toLowerCase();
     const album = t?.album && !same(plainAlbum(t.album), t?.title) ? plainAlbum(t.album) : null;
+    // Who issued it (2026-12-19), after the record it came off, when the
+    // set's record holds one. Not when it only repeats the artist: a
+    // self-released record's label is the act's own name.
+    const issuer = t?.label && !same(t.label, t?.artist) && !same(t.label, t?.lead) ? t.label : null;
     return `
         <li class="track">
           <span class="n">${String(start + i + 1).padStart(2, "0")}</span>
@@ -1450,7 +1454,8 @@ function renderTracks(tracks, hue, start = 0, released = false) {
                 ? `<a href="${esc(href)}" rel="noopener noreferrer">${label}</a>`
                 : label}</span>
             <span class="artist">${esc(t?.artist)}${album
-              ? `<span class="album">${esc(album)}</span>` : ""}${inlineYear
+              ? `<span class="album">${esc(album)}</span>` : ""}${issuer
+              ? `<span class="rel">${esc(issuer)}</span>` : ""}${inlineYear
               ? `<span class="rel">${esc(inlineYear)}</span>` : ""}</span>
           </span>
           <span class="dur">${esc(t?.duration ?? "")}</span>

@@ -174,6 +174,20 @@ export function installFetch({ contents = [], fail = {}, artists = {}, openai = 
     if (method === "GET" && one) {
       return json(track(one[1], `Track ${one[1]}`, artists[one[1]] ?? "Someone"));
     }
+    // Several tracks in one call (December 2026): each id is asked of the
+    // fetch a test has installed, as a single track, so a test that answers
+    // `/v1/tracks/<id>` its own way answers the several the same way. A 404
+    // is null in its place, as Spotify gives; a quota or a fault is the
+    // whole call's.
+    if (method === "GET" && path === "/tracks" && u.searchParams.has("ids")) {
+      const tracks = [];
+      for (const id of u.searchParams.get("ids").split(",")) {
+        const r = await globalThis.fetch(`https://api.spotify.com/v1/tracks/${id}`, init);
+        if (r.status === 429 || r.status >= 500) return r;
+        tracks.push(r.ok ? await r.json() : null);
+      }
+      return json({ tracks });
+    }
     if (method === "GET" && /^\/playlists\/[^/]+$/.test(path)) {
       // The description has to come back out of the same live state the PUT
       // writes into, or a snapshot/restore round trip is tested against a

@@ -27,12 +27,33 @@ export const SPOTIFY_SCOPES = [
 ].join(" ");
 
 const PAGE = 100;
+// The most ids Spotify takes in one several-of-them call (its reference,
+// read 2026-12-19).
+export const TRACKS_MOST = 100;
+export const ALBUMS_MOST = 20;
+
+async function several(call, path, field, ids, most) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += most) {
+    const chunk = ids.slice(i, i + most);
+    const res = await call("GET", path, { params: { ids: chunk.join(",") } });
+    const got = res?.[field];
+    if (!Array.isArray(got) || got.length !== chunk.length) {
+      const err = new Error(`GET ${path} answered ${Array.isArray(got) ? got.length : "no"} ${field} for ${chunk.length} ids`);
+      err.shape = true;
+      throw err;
+    }
+    out.push(...got.map((x) => x ?? null));
+  }
+  return out;
+}
 
 export function spotifyCatalog(call) {
   return {
     name: "spotify",
     label: "Spotify",
     batch: PAGE,
+    tracksMost: TRACKS_MOST,
 
     playlistId: playlistIdFrom,
     trackUri: (id) => `spotify:track:${id}`,
@@ -152,19 +173,43 @@ export function spotifyCatalog(call) {
       return { items, next: items.length && offset + items.length < (page.total ?? 0) ? offset + items.length : null };
     },
 
-    // One request per track, never `GET /tracks?ids=`: that answers a bare 403
-    // under February 2026 Development Mode — the same featureless Forbidden
-    // the renamed playlist endpoints give, and just as easy to misread as a
-    // scope problem. Measured 2026-08-28.
+    // One track. Until December 2026 this was the only way: `GET /tracks?ids=`
+    // answered a bare 403 under February 2026 Development Mode (measured
+    // 2026-08-28). Kept as the way back when `tracks` below is refused.
     track(id) {
       return call("GET", `/tracks/${id}`);
     },
 
-    async search(query, limit) {
+    // SEVERAL TRACKS IN ONE CALL (2026-12-19). Spotify's December 2026 changes
+    // gave `GET /tracks?ids=` back to an app like the house's. Measured that
+    // day: 200, the tracks in the order asked, and null in the place of an id
+    // Spotify does not know. A hundred ids a call, Spotify's own most. An
+    // answer that is not one entry per id is refused whole, so a caller never
+    // reads one track as another.
+    async tracks(ids) {
+      return several(call, "/tracks", "tracks", ids, TRACKS_MOST);
+    },
+
+    // SEVERAL ALBUMS IN ONE CALL, back the same day, twenty ids a call. These
+    // are whole albums, the only shape that carries `label`: the album inside
+    // a track or a search result has none (measured 2026-12-19).
+    async albums(ids) {
+      return several(call, "/albums", "albums", ids, ALBUMS_MOST);
+    },
+
+    // `best` (2026-12-19) asks for Spotify's own one best match, new in
+    // December 2026 (`best_match=true`, the same single call): when it names
+    // a track that one comes back first, marked `best_match`. Without `best`
+    // the answer is as it always was, which the recording finder relies on.
+    async search(query, limit, { best = false } = {}) {
       const res = await call("GET", "/search", {
-        params: { q: query, type: "track", limit },
+        params: { q: query, type: "track", limit, ...(best ? { best_match: "true" } : {}) },
       });
-      return res.tracks?.items ?? [];
+      const items = res.tracks?.items ?? [];
+      const top = best ? res.best_match?.items?.[0] : null;
+      if (!top?.uri || (top.type && top.type !== "track")) return items;
+      return [{ ...top, best_match: true }, ...items.filter((t) => t?.uri !== top.uri)]
+        .slice(0, Math.max(Number(limit) || 0, items.length, 1));
     },
 
     // ARTISTS, ALBUMS AND TRACKS IN ONE CALL (MC-47, play now; playnow.js).
@@ -196,9 +241,8 @@ export function spotifyCatalog(call) {
     // only as the album lists it: a search gives ten tracks at most, from any
     // album, in any order (the trial returned four of Mahler's five
     // movements). One call is the album as Spotify gives it — its type, its
-    // date, its ℗ line, its label where Spotify still sends one (the February
-    // 2026 Development Mode changes took `label` away) — with the first fifty
-    // tracks. Single albums only: the several-albums call was withdrawn then.
+    // date, its ℗ line, its label (taken away by the February 2026 Development
+    // Mode changes, back in December 2026) — with the first fifty tracks.
     album(id) {
       return call("GET", `/albums/${id}`);
     },

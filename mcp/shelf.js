@@ -8,7 +8,8 @@ import { destinationFor, guestBusyWords, guestFor, guestLabel, house, programDj 
 import { SHELF_QUEUE_KEY, SHELF_QUEUE_TTL_S, configuredPlaylistId } from "./now.js";
 import { startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
 import { pooled } from "./playlists.js";
-import { catalogFor, guestCatalog, playlistRef, programsKV, spotify } from "./services.js";
+import { catalogFor, guestCatalog, houseMarket, outOfMarket, playlistRef, programsKV, spotify } from "./services.js";
+import { ALBUMS_MOST } from "./spotify.js";
 import { PROGRAM_MAX_TRACKS, PROGRAM_MAX_TRACKS_HELD } from "./toollist.js";
 import { ARCHIVE } from "./archive-identity.js";
 
@@ -278,7 +279,7 @@ export function programBaseUrl(env) {
 // fulfilment reads back the set it just wrote. A setlist and a programme have
 // to render through the same template, so they had better be the same shape —
 // and two mappings would drift the first time a field is added to one of them.
-export function trackRecord(t, { year = null, variant = null, issued = null } = {}) {
+export function trackRecord(t, { year = null, variant = null, issued = null, label = null, market = null } = {}) {
   const artists = (t?.artists ?? []).map((a) => a.name);
   return {
     uri: t.uri,
@@ -305,7 +306,7 @@ export function trackRecord(t, { year = null, variant = null, issued = null } = 
     // which is when it was made.
     ...(/^\d{4}$/.test(String(issued ?? "").trim()) ? { issued: String(issued).trim() } : {}),
     ...(variant ? { variant } : {}),
-    ...(t.is_playable === false ? { unplayable: true } : {}),
+    ...(t.is_playable === false || outOfMarket(t, market) ? { unplayable: true } : {}),
     // Tidal's quality, "max" or "high" (tidal.js), kept the day the set is
     // kept: the program page is public and may not ask Tidal (2026-09-27).
     ...(t.quality === "max" || t.quality === "high" ? { quality: t.quality } : {}),
@@ -315,6 +316,9 @@ export function trackRecord(t, { year = null, variant = null, issued = null } = 
     // names the venue and the night, a studio one places the era — and none of
     // that is recoverable from the song title alone.
     ...(t.album?.name ? { album: t.album.name } : {}),
+    // Who issued that record, as Spotify names it today (albumLabels below):
+    // the label of this release, which for a reissue is the reissuer's.
+    ...(label ? { label: String(label).replace(/\s+/g, " ").trim().slice(0, 120) } : {}),
     // Album art, off a lookup that was happening anyway. Stored rather than
     // fetched later because the pages that show it are public and must never
     // make this Worker talk to Spotify.
@@ -322,19 +326,80 @@ export function trackRecord(t, { year = null, variant = null, issued = null } = 
   };
 }
 
-export async function resolveProgramTracks(env, cat, claims, budget) {
-  // One request per track; the adapter says why.
-  const looked = await pooled(claims, 6, async (c) => {
+// THE LABELS OF A SET'S RECORDS (2026-12-19), one call for every twenty
+// albums: `label` is only on a whole album, never on the album inside a track
+// (spotify.js). Best effort, always: a set is never refused, held up or left
+// short of lookups for a label, so any failure is no labels and nothing is
+// thrown. Spotify only; a catalog with no `albums` verb answers nothing.
+// `spare` is how many lookups the caller can do without.
+export async function albumLabels(env, cat, tracks, { spare = 12 } = {}) {
+  const labels = new Map();
+  if (typeof cat?.albums !== "function") return labels;
+  const ids = [...new Set((tracks ?? []).map((t) => t?.album?.id).filter((id) => /^[A-Za-z0-9]{22}$/.test(String(id ?? ""))))];
+  const calls = Math.ceil(ids.length / ALBUMS_MOST);
+  const b = env?.__budget;
+  if (!calls || (b && b.remaining < calls + spare)) return labels;
+  try {
+    const got = await cat.albums(ids);
+    got.forEach((a, i) => { if (a?.label) labels.set(ids[i], String(a.label)); });
+  } catch { /* no labels, then */ }
+  labels.calls = calls;
+  return labels;
+}
+// A track record for each, with its record's label where one was found.
+export async function labelledRecords(env, cat, tracks, { spare } = {}) {
+  const labels = await albumLabels(env, cat, tracks, { spare });
+  const market = cat?.name === "spotify" ? houseMarket(env) : null;
+  return tracks.map((t) => trackRecord(t, { label: labels.get(t?.album?.id) ?? null, market }));
+}
+
+// EVERY CLAIMED TRACK, LOOKED UP BEFORE ANYTHING IS WRITTEN. In one call for
+// up to a hundred of them since 2026-12-19 (`tracks`, spotify.js); before
+// that, and still on a catalog with no such verb, one call a track. If the
+// one call is refused for anything but a quota, a fault of Spotify's or the
+// lookup budget, each track is asked for by itself as before, so one bad id
+// names itself and does not take the rest with it.
+async function lookUpClaims(cat, claims) {
+  const ids = claims.map((c) => cat.trackId(c.uri));
+  const held = (e) => e?.status === 429 || e?.status >= 500 || e?.budgetExhausted;
+  const told = { calls: 0, refused: null };
+  if (typeof cat.tracks === "function" && ids.some(Boolean)) {
+    const asked = ids.filter(Boolean);
     try {
-      const id = cat.trackId(c.uri);
-      return id ? await cat.track(id) : null;
+      const got = await cat.tracks(asked);
+      told.calls = Math.ceil(asked.length / (cat.tracksMost ?? asked.length));
+      const by = new Map(asked.map((id, i) => [id, got[i]]));
+      return { looked: ids.map((id) => (id ? by.get(id) ?? null : null)), told };
+    } catch (e) {
+      if (held(e)) throw e;
+      told.refused = e?.shape ? "shape" : String(e?.status ?? "error");
+      told.calls = 1;
+    }
+  }
+  const looked = await pooled(claims, 6, async (c, i) => {
+    try {
+      if (!ids[i]) return null;
+      told.calls += 1;
+      return await cat.track(ids[i]);
     } catch (e) {
       // A refused look is no verdict on the track (the deep review, 2026-10-31:
       // in a block every one was "not a track Spotify will return").
-      if (e?.status === 429 || e?.status >= 500 || e?.budgetExhausted) throw e;
+      if (held(e)) throw e;
       return null;
     }
   });
+  return { looked, told };
+}
+
+export async function resolveProgramTracks(env, cat, claims, budget) {
+  const { looked, told } = await lookUpClaims(cat, claims);
+  const market = cat.name === "spotify" ? houseMarket(env) : null;
+  const labels = await albumLabels(env, cat, looked);
+  // THE LOOKUP COUNT (the owner, 2026-12-19): one line a program, beside the
+  // `search:` and `set:` lines. `one_by_one` is what the same songs cost
+  // before the one call (mcp/dev/search-lean.mjs reads it).
+  console.log(`program: songs=${claims.length} track_calls=${told.calls} label_calls=${labels.calls ?? 0} ` +
+    `one_by_one=${claims.length}${told.refused ? ` batch_refused=${told.refused}` : ""} catalog=${cat.name}`);
 
   const wrong = [];
   const tracks = claims.map((c, i) => {
@@ -353,7 +418,8 @@ export async function resolveProgramTracks(env, cat, claims, budget) {
         `"${t.name}" by ${artists.join(", ") || "nobody listed"}`);
       return null;
     }
-    return trackRecord(t, { year: c.year, variant: c.variant, issued: c.issued });
+    return trackRecord(t, { year: c.year, variant: c.variant, issued: c.issued,
+      label: labels.get(t.album?.id) ?? null, market });
   });
 
   if (wrong.length) {

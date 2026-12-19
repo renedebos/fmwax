@@ -1002,8 +1002,9 @@ export async function findRecording(env, args) {
 }
 
 // Who issued it, from the album's ℗ line (the sound recording's copyright),
-// else its © line: what Spotify still says of a label since it stopped
-// sending `label` to an app like the house's (February 2026).
+// else its © line: what Spotify said of a label while it sent no `label` to
+// an app like the house's (February to December 2026), and still the fuller
+// of the two.
 function copyrightOf(album) {
   const all = Array.isArray(album?.copyrights) ? album.copyrights : [];
   const line = all.find((c) => c?.type === "P") ?? all.find((c) => c?.type === "C");

@@ -32,20 +32,20 @@ import {
 } from "./house.js";
 import { SHELF_QUEUE_KEY, configuredPlaylistId, helperPress } from "./now.js";
 import {
-  PLAY_REFUSED_KEY, PLAY_REFUSED_LOG_KEY, describeTrack, explicitOf, nowPlayingSummary,
+  PLAY_REFUSED_KEY, PLAY_REFUSED_LOG_KEY, describeTrack, explicitOf, nowPlayingSummary, originalsFirst,
   refuseToStart, startPlaylistOnDevice, startUrisOnDevice,
 } from "./playback.js";
 import { listSnapshots, pooled, replacePlaylistSafely, resolvePlaylist, restoreSnapshot } from "./playlists.js";
 import { driftOf, dropTile, fallbackDevice, parseRoomDevices, parseSpeakers } from "./room.js";
 import {
-  catalogFor, catalogOf, fold, foreignUris, guestCatalog, houseCatalog, houseCatalogNames,
-  minutesLeft, ownedPlaylists, parseAliases, playerState, playlistItems, playlistMeta,
+  catalogFor, catalogOf, fold, foreignUris, guestCatalog, houseCatalog, houseCatalogNames, houseMarket,
+  minutesLeft, outOfMarket, ownedPlaylists, parseAliases, playerState, playlistItems, playlistMeta,
   playlistRef, programsKV, resolveDevice, setService, spotify, spotifyCalls, subrequest,
   spotifyLogin, throttledUntil, tokensKV, totalDuration, withBudget, lastfmOn, artistLookupOn,
 } from "./services.js";
 import {
   listProgramSummaries, pickCover, playShelfSet, programBaseUrl, programCatalog, programClaims,
-  programSpotifyUris, resolveProgramTracks, trackRecord, usedCovers,
+  labelledRecords, programSpotifyUris, resolveProgramTracks, usedCovers,
 } from "./shelf.js";
 import {
   ARCHIVE_TOOLS, BLANK_DESCRIPTION, LASTFM_TOOLS, PROGRAM_MAX_TRACKS, PROGRAM_MAX_TRACKS_HELD,
@@ -1432,7 +1432,9 @@ export async function callTool(env, name, args, budget) {
           await programsKV(env).put(`fulfilled:${requestId}`, JSON.stringify({
             requestId, playlistId: pid, fingerprint,
             at: new Date().toISOString(),
-            tracks: out.items.map((t) => trackRecord(t)),
+            // With each record's label (albumLabels, 2026-12-19), when there
+            // are lookups to spare: one call for twenty albums.
+            tracks: await labelledRecords(env, cat, out.items, { spare: 3 }),
           }), { expirationTtl: Math.ceil(SETTLED_TTL_MS / 1000) });
         } catch { /* the button holds the truth; this was the shortcut */ }
       }
@@ -1907,7 +1909,7 @@ export async function callTool(env, name, args, budget) {
             note: "This set is already on the Shelf — nothing was written again. Say so in one line." };
         }
       }
-      const tracks = live.items.map((t) => trackRecord(t));
+      const tracks = await labelledRecords(env, catalogFor(env, cat), live.items);
       let asked = null;
       try { asked = await kv.get(`ask:${g.playlist}`, { type: "json" }); } catch { asked = null; }
       const slug = makeSlug(title);
@@ -2074,8 +2076,15 @@ export async function callTool(env, name, args, budget) {
       }
       // What each result is, for the rule check at the write (setcheck.js).
       const seen = [];
+      // SPOTIFY'S BEST MATCH FIRST, THE ORIGINAL BEFORE A COMPILATION, AND
+      // NOTHING THE HOUSE'S COUNTRY CANNOT PLAY (2026-12-19; spotify.js,
+      // playback.js, services.js). All three from the one search: no call more.
+      const market = cat.name === "spotify" ? houseMarket(env) : null;
+      let outside = 0;
       const look = async (query) => {
-        const got = await cat.search(query, limit);
+        const found = await cat.search(query, limit, { best: true });
+        const got = originalsFirst(found.filter((t) => !outOfMarket(t, market)));
+        outside += found.length - got.length;
         for (const t of got) {
           if (t?.uri) seen.push([t.uri, t.artists?.[0]?.name ?? "", t.name ?? "", t.album?.name ?? "", Number(t.duration_ms) || 0, t.album?.release_date ?? ""]);
         }
@@ -2120,7 +2129,7 @@ export async function callTool(env, name, args, budget) {
       const unmatched = resolved.filter((r) => !r.error && !r.results.length).map((r) => r.query);
       // THE SEARCH COUNT (the owner, 2026-11-08): one line a call, so a day's
       // searches can be laid beside the sets they made (`set:` below).
-      console.log(`search: n=${resolved.length} missed=${unmatched.length} failed=${failed.length} catalog=${cat.name}`);
+      console.log(`search: n=${resolved.length} missed=${unmatched.length} failed=${failed.length} catalog=${cat.name}${outside ? ` outside=${outside}` : ""}`);
       let rested = 0;
       if (seen.length && env.STATION) {
         try {
@@ -2134,6 +2143,7 @@ export async function callTool(env, name, args, budget) {
         ...(unmatched.length
           ? { no_matches: unmatched, note: "re-query these with different wording" }
           : {}),
+        ...(outside ? { note_market: `${outside} ${outside === 1 ? "result was" : "results were"} left out: Spotify does not offer ${outside === 1 ? "it" : "them"} in this house's country (${market}).` } : {}),
         ...(failed.length ? { errors: failed.map((r) => ({ query: r.query, error: r.error })) } : {}),
         ...(limit < asked
           ? { note_limit: `limit reduced to ${limit} to keep the response readable` }

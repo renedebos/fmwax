@@ -527,15 +527,27 @@ Other decisions worth knowing:
 Two Worker vars: `PROGRAM_BASE_URL` (the tool layer never sees a request, so the
 origin is configured rather than derived) and `PROGRAM_REPLAY_PLAYLIST`.
 
-### `GET /v1/tracks?ids=` is 403, and `GET /v1/tracks/{id}` is not
+### `GET /v1/tracks?ids=` was 403 until December 2026
 
-Measured 2026-08-28. The several-tracks endpoint answers the same featureless
-`Forbidden` as the playlist paths that February 2026 renamed, and it reads
-exactly like a scope problem. The single-track endpoint works.
+Measured 2026-08-28: the several-tracks endpoint answered the same featureless
+`Forbidden` as the playlist paths that February 2026 renamed, and it read
+exactly like a scope problem. The single-track endpoint worked, so a program's
+tracks were looked up one subrequest each, and a program caps at **30 tracks**
+for that reason.
 
-The consequence is the program size limit: one subrequest per track rather than
-one per fifty, so a program caps at **30 tracks** — the same ceiling
-`search_tracks` already uses, for the same reason.
+Spotify's December 2026 changes gave it back to the Personal tier (what
+Development Mode is called now), with `GET /albums?ids=`. Measured 2026-12-19
+on the house's app: both answer 200, in the order asked, with `null` for an id
+Spotify does not know; a hundred track ids or twenty album ids a call. A
+program's tracks are now one call (`lookUpClaims`, shelf.js), and one more for
+every twenty albums fetches each record's `label`, which only a whole album
+carries. If the several-tracks call is refused, the old way runs. The 30-track
+cap has not been raised.
+
+Measured the same day: a track in a search result carries `available_markets`
+and its album's `album_type`, but no `label` and no `album_group` (that one
+comes only with an artist's album list); `best_match=true` on a search adds
+`best_match.items`, one item at most.
 
 ## Listener requests
 

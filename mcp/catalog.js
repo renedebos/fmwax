@@ -109,7 +109,9 @@
 //                                 (every copy), and the items with the day
 //                                 each was added
 //   track(id)                     → Track. Throws with .status.
-//   search(query, limit)          → Track[]
+//   search(query, limit, { best }) → Track[]. `best` is Spotify's alone
+//                                 (2026-12-19): its one best match first,
+//                                 marked `best_match`; Tidal ignores it
 //   byIsrc(isrc)                  → Track[], the pressings the service returns
 //                                 for that number (Spotify: at most ten)
 //
@@ -120,6 +122,14 @@
 //                                 when sent, and `tracks`, a page of the first
 //                                 fifty with `total`
 //   albumTracks(id, offset, limit) → { tracks, total }: more of them
+//
+//   Spotify's alone, back in December 2026 (shelf.js; a caller tests for
+//   the verb, and a catalog without it is asked track by track):
+//   tracks(ids)                   → Track or null per id, in the order asked,
+//                                 `tracksMost` ids a call. Throws with
+//                                 `.shape` when the answer is not one a place
+//   albums(ids)                   → the whole album or null per id, twenty a
+//                                 call: the only shape that carries `label`
 //
 //   Spotify's alone, for play now (playnow.js, MC-47; play now is Spotify
 //   only, the plan's *Settings and limits*):

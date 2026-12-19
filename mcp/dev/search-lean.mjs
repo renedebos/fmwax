@@ -1,4 +1,5 @@
-// The search count (search lean, d86030a): every "search: n=" and "set: " line from
+// The search count (search lean, d86030a): every "search: n=", "set: " and (2026-12-19)
+// "program: songs=" line (a kept program's track lookups, and what they cost one by one) from
 // Workers Logs between two times, in Pacific time. Reads ONLY those console lines,
 // never request URLs (they carry the page key); still, ask the owner before each run.
 //   CLOUDFLARE_API_TOKEN=… node mcp/dev/search-lean.mjs <from ISO> [to ISO]
@@ -27,7 +28,7 @@ async function q(needle, offset) {
   return (j.result?.events?.events ?? []).map((e) => ({ t: e.timestamp, m: e.$metadata?.message ?? "" }));
 }
 const out = [];
-for (const needle of ["search: n=", "set: "]) {
+for (const needle of ["search: n=", "set: ", "program: songs="]) {
   const rows = (await q(needle)).filter((r) => r.m.startsWith(needle));
   console.error(needle, rows.length);
   out.push(...rows);

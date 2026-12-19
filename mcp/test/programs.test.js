@@ -229,7 +229,8 @@ test("a URI whose artist contradicts the essay is refused before anything is wri
     const real = globalThis.fetch;
     globalThis.fetch = async (url, init) => {
       const u = new URL(String(url));
-      // Per-track: /v1/tracks?ids= is 403 under Development Mode.
+      // Answered per track: the harness asks each id of a several-tracks
+      // call (December 2026) of this same fetch.
       if (u.pathname.startsWith("/v1/tracks/")) {
         return new Response(JSON.stringify({
           uri: "spotify:track:aaa", name: "Something Else",

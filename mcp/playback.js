@@ -44,7 +44,31 @@ export function describeTrack(t) {
     ...explicitOf(t),
     // Tidal only: "max" or "high" (tidal.js). Spotify says nothing of it.
     ...(t.quality ? { quality: t.quality } : {}),
+    // Spotify only (2026-12-19): the one result it calls its best match for
+    // the words asked, and a record that is a compilation, said only when so.
+    ...(t.best_match === true ? { best_match: true } : {}),
+    ...(t.album?.album_type === "compilation" ? { compilation: true } : {}),
   };
+}
+
+// THE ORIGINAL BEFORE THE COMPILATION (2026-12-19). When one search returns
+// the same song by the same lead act both on a compilation and on a record of
+// its own (an album or a single), the one on its own record moves ahead of
+// the compilation's. Only that: nothing else changes place, so a different
+// song is never put in front, and a title with "- Remastered" or "- Live" on
+// it is a different title here, as it is a different recording. By
+// `album_type`, which every search result carries; `album_group`, back in
+// December 2026, comes only with an artist's own album list (measured).
+export function originalsFirst(tracks) {
+  const out = [...tracks];
+  const same = (t) => `${String(t?.name ?? "").trim().toLowerCase()}|${String(t?.artists?.[0]?.name ?? "").trim().toLowerCase()}`;
+  const comp = (t) => t?.album?.album_type === "compilation";
+  for (let i = 0; i < out.length; i++) {
+    if (!comp(out[i])) continue;
+    const j = out.findIndex((t, n) => n > i && !comp(t) && same(t) === same(out[i]));
+    if (j > i) out.splice(i, 0, ...out.splice(j, 1));
+  }
+  return out;
 }
 
 export function nowPlayingSummary(st) {

@@ -1063,6 +1063,20 @@ export function fold(s) {
   return s.normalize("NFC").trim().toLowerCase();
 }
 
+// THE HOUSE'S COUNTRY, AND A TRACK SPOTIFY DOES NOT OFFER THERE (2026-12-19).
+// Spotify sends `available_markets` on a track again since December 2026: the
+// countries it may be played in. The house's country is the one house.json
+// already holds (`tidal.country`, "this household's country"); a house that
+// names none is not checked. A track that carries no list is not judged:
+// absent is not the same as nowhere.
+export function houseMarket(env) {
+  const c = String(env?.TIDAL_COUNTRY ?? "").trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(c) ? c : null;
+}
+export function outOfMarket(track, market) {
+  return !!market && Array.isArray(track?.available_markets) && !track.available_markets.includes(market);
+}
+
 // Returns the description as well as the name. Both come off a read that was
 // happening anyway, which is the only reason a snapshot can afford to record
 // what the description WAS: fetching it separately would cost a subrequest on
