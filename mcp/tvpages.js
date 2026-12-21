@@ -22,9 +22,10 @@
 // route's own POST (/<dj>/tune, tuning.js reads it), back to the TV page.
 import { esc, SHAPE_LABELS, spkWords, talkScript } from "./programs.js";
 import { TV_ARROWS_JS, TV_BASE_CSS, TV_I_BACK } from "./tv.js";
+import { touchClass, touchHead, touchJs } from "./touch.js";
 
-const HEAD = (title, css) => `<!doctype html>
-<html lang="en">
+const HEAD = (title, css, touch = false) => `<!doctype html>
+<html lang="en"${touchClass(touch)}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,7 +36,7 @@ const HEAD = (title, css) => `<!doctype html>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&display=swap">
 <style>${TV_BASE_CSS}${css}
 </style>
-</head>
+${touchHead(touch)}</head>
 <body>`;
 
 // "1:09:12" and "56:40" as the Shelf says a length on a TV: "1 h 09", "57 min".
@@ -68,7 +69,7 @@ div.prog{cursor:default;opacity:.5}
 // OPENS the program (its notes, with Play on them: the owner, 2026-11-16,
 // "what if I want to listen to other music while reading programs?"), so
 // nothing on the Shelf starts music. `action` is unused since then.
-export function renderTvShelf({ base, room = null, rows = [], unreadable = false, reading = null, favorites = false }) {
+export function renderTvShelf({ base, room = null, rows = [], unreadable = false, reading = null, favorites = false, touch = false }) {
   const back = `${base}/tv${room ? `?room=${encodeURIComponent(room.slug)}` : ""}`;
   // Every cover is asked for at once, none "lazy": on the Bravia the lazy
   // ones stayed blank (the owner's photo, 2026-11-15; not seen in a desktop
@@ -82,7 +83,7 @@ export function renderTvShelf({ base, room = null, rows = [], unreadable = false
     <a class="prog" href="${esc(base)}/tv/notes/${esc(r.id)}?${room ? `room=${esc(encodeURIComponent(room.slug))}&amp;` : ""}from=shelf" data-f="p:${esc(r.id)}">${cover(r)}<span class="pt">${esc(r.title)}</span><span class="ps">${esc(sub)}</span></a>`;
   };
   const n = rows.length;
-  return `${HEAD("The Shelf, on the TV", SHELF_CSS)}
+  return `${HEAD("The Shelf, on the TV", SHELF_CSS, touch)}
 <main class="tvs">
   <header class="shead" data-bar><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Home</a><h1>The Shelf</h1><span class="gap"></span>` +
     `<p class="snote">${n} program${n === 1 ? "" : "s"}${favorites ? "" : ", newest first"} · a press opens one</p>` +
@@ -107,7 +108,7 @@ export function renderTvShelf({ base, room = null, rows = [], unreadable = false
   var el = home(); if (el) el.focus();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -124,7 +125,7 @@ const FAV_CSS = `${SHELF_CSS}
 .pill .pi{margin-right:.125rem}
 .prog .pt{min-height:0;-webkit-line-clamp:2}.prog .ps+.ps{margin-top:-.1875rem;color:var(--q-ink)}
 .smore{display:flex;justify-content:center;padding:1.25rem 0 .5rem}`;
-export function renderTvFavorites({ base, play, room = null, list, all = false }) {
+export function renderTvFavorites({ base, play, room = null, list, all = false, touch = false }) {
   const rq = room ? `?room=${esc(encodeURIComponent(room.slug))}` : "";
   const songs = list.songs ?? [], shown = all ? songs : songs.slice(0, TV_FAV_SHOWN), n = songs.length;
   const PLAY_I = `<svg class="pi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"></path></svg>`;
@@ -137,7 +138,7 @@ export function renderTvFavorites({ base, play, room = null, list, all = false }
     emptied: `The Favorites playlist in Spotify is empty, and the house remembers ${list.n} songs. Open Favorites on the phone to put them back.`,
     limited: `Spotify is limiting the house for about ${list.mins} more minute${list.mins === 1 ? "" : "s"}, and the songs' names come from there.${kept}`,
   }[list.state] ?? `Spotify did not answer just now.${kept} Open this page again in a moment.`;
-  return `${HEAD("Favorites, on the TV", FAV_CSS)}
+  return `${HEAD("Favorites, on the TV", FAV_CSS, touch)}
 <main class="tvs">
   <header class="shead" data-bar><a class="pill" data-f="back" href="${esc(base)}/tv/shelf${rq}">${TV_I_BACK}Shelf</a><h1>Favorites</h1><span class="gap"></span>` +
     `${n ? `<p class="snote">${n} song${n === 1 ? "" : "s"} · a press plays${room ? ` on the ${esc(room.name)}` : ""}</p><button type="submit" form="fvp" class="pill" name="do" value="all" data-f="all">${PLAY_I}Play all</button>` +
@@ -178,7 +179,7 @@ export function renderTvFavorites({ base, play, room = null, list, all = false }
   var el = home(); if (el) el.focus();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -244,7 +245,7 @@ function slider({ label, name, lo, hi, value, own, labels = null, now = 0, other
 // `dials` as tuning.js's tuneDials gives them; `action` the Tune route. The
 // TV's Tune is only offered while that DJ plays, so it always applies (the
 // route keeps the dials and says so when the DJ has stopped meanwhile).
-export function renderTvTune({ base, room = null, dj, action, dials = [], runsLeft = 0 }) {
+export function renderTvTune({ base, room = null, dj, action, dials = [], runsLeft = 0, touch = false }) {
   const back = `${base}/tv${room ? `?room=${encodeURIComponent(room.slug)}` : ""}`;
   const rows = dials.map((d) => {
     if (d.id === "years") {
@@ -256,12 +257,12 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
   }).join("");
   const fine = runsLeft > 0 ? `Uses 1 of today's ${runsLeft} remaining DJ run${runsLeft === 1 ? "" : "s"}.`
     : "No DJ runs are left today: it is kept, and the next new songs follow it.";
-  return `${HEAD(`Tune ${dj.name}, on the TV`, TUNE_CSS)}
+  return `${HEAD(`Tune ${dj.name}, on the TV`, TUNE_CSS, touch)}
 <main class="tvt">
   <form method="post" action="${esc(action)}">
     <input type="hidden" name="do" value="apply"><input type="hidden" name="back" value="tv"><input type="hidden" name="room" value="${esc(room?.slug ?? "")}">
     <header class="thead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a><h1>Tune ${esc(dj.name)}</h1><span class="gap"></span><button type="button" class="pill" data-reset>Reset</button></header>
-    <p class="tsubl">Press − or + to move a slider · <i class="ring" aria-hidden="true"></i>marks ${esc(dj.name)}'s own · changes start after this song</p>
+    <p class="tsubl">${touch ? "Drag a slider, or tap − and +" : "Press − or + to move a slider"} · <i class="ring" aria-hidden="true"></i>marks ${esc(dj.name)}'s own · changes start after this song</p>
     <div class="tlist">${rows}
     </div>
     <footer class="tfoot"><p class="tfine">${esc(fine)}</p><button type="submit" class="pill apply">Apply after this song</button></footer>
@@ -346,7 +347,7 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
   var el = home(); if (el) el.focus();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -397,7 +398,7 @@ const proseOf = (blocks) => (Array.isArray(blocks) ? blocks : [])
 // (`play`: the Shelf's own Play route and the program's id); after Play the
 // page stays, saying what happened (`said`) with the first stop marked.
 // `meta` the Shelf's listing of it: its cover and length.
-export function renderTvNotes({ base, room = null, rec, uri = "", dj = null, from = "dis", play = null, noPlay = null, said = "", meta = null }) {
+export function renderTvNotes({ base, room = null, rec, uri = "", dj = null, from = "dis", play = null, noPlay = null, said = "", meta = null, touch = false }) {
   const shelf = from === "shelf";
   const back = shelf ? `${base}/tv/shelf${room ? `?room=${encodeURIComponent(room.slug)}` : ""}`
     : `${base}/tv?${room ? `room=${encodeURIComponent(room.slug)}&` : ""}v=dis`;
@@ -434,7 +435,7 @@ export function renderTvNotes({ base, room = null, rec, uri = "", dj = null, fro
   const playBtn = play && room ? `<form method="post" action="${esc(play.action)}"><input type="hidden" name="slug" value="${esc(play.slug)}">` +
     `<input type="hidden" name="device" value="${esc(room.name)}"><input type="hidden" name="back" value="tvnotes">` +
     `<button type="submit" class="pill nplay" data-f="play"${said ? "" : " data-home"}>${PLAY_I}${at >= 0 ? "Play from the start" : `Play on the ${esc(room.name)}`}</button></form>` : "";
-  return `${HEAD(`${title}, on the TV`, NOTES_CSS).replace("family=Archivo:wght@400;600;700;800&display=swap", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400&display=swap")}
+  return `${HEAD(`${title}, on the TV`, NOTES_CSS, touch).replace("family=Archivo:wght@400;600;700;800&display=swap", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400&display=swap")}
 <main class="tvn">
   <header class="nhead" data-bar><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}${shelf ? "Shelf" : "Back"}</a>${playBtn}` +
     `${shelf ? "" : `<p class="nt">${esc(title)}</p>`}<span class="gap"></span>` +
@@ -497,7 +498,7 @@ export function renderTvNotes({ base, room = null, rec, uri = "", dj = null, fro
   (main.querySelector("[data-home]") || btn(1)).focus(); pages();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -550,7 +551,7 @@ a.ritem{display:flex;align-items:center;gap:1.25rem;padding:.875rem 1.25rem;bord
 // song's own pieces come those another song's search found about its artist
 // (`also`), each under the song it is kept with; and FIND MORE (2026-12-08),
 // one more search for a song that has pieces.
-export function renderTvRead({ base, room = null, name = "", items = [], song = null, songQ = "", find = null, said = "" }) {
+export function renderTvRead({ base, room = null, name = "", items = [], song = null, songQ = "", find = null, said = "", touch = false }) {
   const rq = room ? `room=${encodeURIComponent(room.slug)}&` : "";
   const back = `${base}/tv?${rq}v=dis`;
   const at = `${base}/tv/read?${rq}${songQ || `a=${encodeURIComponent(name)}`}`;
@@ -593,7 +594,7 @@ export function renderTvRead({ base, room = null, name = "", items = [], song = 
   <p class="rfoot">Fifteen pieces is the most a song holds.</p>` : "";
   const ask = find?.state === "ask" && song?.title ? form("Find articles and interviews", "The curator searches the web for this song. It takes a few minutes, once.")
     : find?.state === "found" && find.more === "ask" && song?.title ? form("Find more", "The curator looks for what is left about the album and the artist. A few minutes.") : "";
-  return `${HEAD(`Read more about ${name}, on the TV`, READ_CSS)}
+  return `${HEAD(`Read more about ${name}, on the TV`, READ_CSS, touch)}
 <main class="tvr">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a><h1>Read more about ${esc(name)}</h1><span class="gap"></span>` +
     `<p class="rhint">Up and down to choose · OK to open</p></header>${said ? `
@@ -621,7 +622,7 @@ export function renderTvRead({ base, room = null, name = "", items = [], song = 
   var el = home(); if (el) el.focus();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -632,7 +633,7 @@ export function renderTvRead({ base, room = null, name = "", items = [], song = 
 // on the TV, a piece on another site opens as a code for a phone; both come
 // back to the artist. No search (the remote has no keyboard), no keep or
 // remove: those are the phone's.
-const TVR_JS = (main) => `
+const TVR_JS = (main, touch = false) => `
 <script>
 (function () {
   var main = document.querySelector("${main}"); if (!main) return;
@@ -654,11 +655,11 @@ const TVR_JS = (main) => `
   el = el || home(); if (el) el.focus();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 
-export function renderTvReading({ base, room = null, dj = "", view = null, n = 0, unreadable = false, djName = (k) => k }) {
+export function renderTvReading({ base, room = null, dj = "", view = null, n = 0, unreadable = false, djName = (k) => k, touch = false }) {
   const rq = room ? `room=${encodeURIComponent(room.slug)}` : "";
   const at = (o) => `${base}/tv/reading?${[rq, ...Object.entries(o).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`)].filter(Boolean).join("&")}`;
   const back = `${base}/tv/shelf${room ? `?room=${encodeURIComponent(room.slug)}` : ""}`;
@@ -667,7 +668,7 @@ export function renderTvReading({ base, room = null, dj = "", view = null, n = 0
   const rows = (view?.artists ?? []).map((a, i) => `
     <a class="ritem rart" data-f="a:${esc(a.key)}"${i === 0 ? " data-home" : ""} href="${esc(at({ dj, a: a.key }))}"><span class="rw"><span class="rt rta">${esc(a.name)}</span>` +
     `<span class="rm">${esc([a.summary, a.sub].filter(Boolean).join(" · "))}</span></span><span class="rgo">Open ›</span></a>`).join("");
-  return `${HEAD("Reading, on the TV", READ_CSS)}
+  return `${HEAD("Reading, on the TV", READ_CSS, touch)}
 <main class="tvr" data-page="list:${esc(dj)}">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Shelf</a><h1>Reading</h1><span class="gap"></span>` +
     `<p class="rhint">Left and right: the DJs · Down: their artists · OK to open</p></header>${n && view ? `
@@ -678,10 +679,10 @@ export function renderTvReading({ base, room = null, dj = "", view = null, n = 0
   <p class="rfoot">To search, keep or remove pieces, use the Shelf's Reading on the phone.</p>` : unreadable ? `
   <p class="rfoot" role="status">The reading could not be read just now. Try again in a moment.</p>` : `
   <p class="rfoot">Nothing to read yet. Pieces about the artists this house plays are kept here as they are found; a search is asked for from About this song.</p>`}
-</main>${TVR_JS("main.tvr")}`;
+</main>${TVR_JS("main.tvr", touch)}`;
 }
 
-export function renderTvReadingArtist({ base, room = null, dj = "", artist, djName = (k) => k }) {
+export function renderTvReadingArtist({ base, room = null, dj = "", artist, djName = (k) => k, touch = false }) {
   const rq = room ? `room=${encodeURIComponent(room.slug)}&` : "";
   const scope = dj === "none" ? "Not from a DJ" : dj ? djName(dj) : "All";
   const back = `${base}/tv/reading?${rq}${dj ? `dj=${encodeURIComponent(dj)}` : ""}`.replace(/[?&]$/, "");
@@ -695,7 +696,7 @@ export function renderTvReadingArtist({ base, room = null, dj = "", artist, djNa
   };
   const label = (b) => (b.source === "web" ? `${b.song || "A song"} · your search · opens on your phone` : b.source === "guardian" ? "The Guardian · read here" : "Kept");
   const played = artist.djs.length ? `Played by ${artist.djs.map(djName).join(" and ")}.` : "Not from a DJ: an album, the Spotify app or Talk.";
-  return `${HEAD(`${artist.name}, on the TV`, READ_CSS)}
+  return `${HEAD(`${artist.name}, on the TV`, READ_CSS, touch)}
 <main class="tvr" data-page="artist:${esc(artist.key)}">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}${esc(scope)}</a><h1>${esc(artist.name)}</h1><span class="gap"></span>` +
     `<p class="rhint">Up and down to choose · OK to open</p></header>
@@ -703,15 +704,15 @@ export function renderTvReadingArtist({ base, room = null, dj = "", artist, djNa
   <p class="rlbl">${esc(label(b))}</p>
   <div class="rlist">${b.items.map(row).join("")}
   </div>`).join("")}
-</main>${TVR_JS("main.tvr")}`;
+</main>${TVR_JS("main.tvr", touch)}`;
 }
 
 // A PIECE ON ANOTHER SITE, AS A CODE (qr.js): the TV app opens the house's
 // own pages only, so a phone's camera opens the piece.
-export function renderTvCode({ back, item, line = "", svg = "" }) {
+export function renderTvCode({ back, item, line = "", svg = "", touch = false }) {
   let host = "";
   try { host = new URL(item.url).hostname.replace(/^www\./, ""); } catch { host = ""; }
-  return `${HEAD(`${item.title}, on your phone`, READ_CSS)}
+  return `${HEAD(`${item.title}, on your phone`, READ_CSS, touch)}
 <main class="tvr">
   <header class="rhead"><a class="pill" data-f="back" data-home href="${esc(back)}">${TV_I_BACK}Back</a><h1>Read it on your phone</h1></header>
   <div class="rcode">${svg ? `<div class="rqr">${svg}</div>` : ""}
@@ -719,7 +720,8 @@ export function renderTvCode({ back, item, line = "", svg = "" }) {
       <p class="rct">${esc(item.title)}</p>
       <p class="rcp">${svg ? "Point your phone's camera at the code. The piece opens on its own site, in your phone's browser."
         : "This piece's address is too long for a code. It is in About this song on the phone."}</p>
-      <p class="rfoot">${esc(host)}${item.paywalled ? " · this site may ask for a subscription" : ""}</p></div>
+      <p class="rfoot">${esc(host)}${item.paywalled ? " · this site may ask for a subscription" : ""}</p>${touch && host && /^https?:\/\//i.test(item.url) ? `
+      <p class="tabways"><a class="pill" href="${esc(item.url)}" target="_blank" rel="noopener">Open it here</a></p>` : ""}</div>
   </div>
 </main>
 <script>
@@ -728,14 +730,14 @@ export function renderTvCode({ back, item, line = "", svg = "" }) {
   var b = main.querySelector("[data-home]"); if (b) b.focus();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
 
-export function renderTvPiece({ back, piece }) {
+export function renderTvPiece({ back, piece, touch = false }) {
   const line = ["The Guardian", piece.by, piece.year, piece.min ? `${piece.min} min` : ""].filter(Boolean).join(" · ");
-  return `${HEAD(`${piece.title}, on the TV`, NOTES_CSS).replace("family=Archivo:wght@400;600;700;800&display=swap", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400&display=swap")}
+  return `${HEAD(`${piece.title}, on the TV`, NOTES_CSS, touch).replace("family=Archivo:wght@400;600;700;800&display=swap", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400&display=swap")}
 <main class="tvn">
   <header class="nhead" data-bar><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a>` +
     `<p class="nt">${esc(line)}</p><span class="gap"></span>` +
@@ -779,7 +781,7 @@ export function renderTvPiece({ back, piece }) {
   btn(1).focus(); pages();
 })();
 </script>
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -916,7 +918,7 @@ const DJ_SCRIPT = (extra = "", key = null) => `<script>
 // separate the different djs and functionality"): the DJs on a preset of
 // their own, the guest DJs who take turns on the guest preset, the writers.
 // Every tile is the same width whatever band it is in.
-export function renderTvDjs({ base, room = null, groups }) {
+export function renderTvDjs({ base, room = null, groups, touch = false }) {
   const q = room ? `?room=${encodeURIComponent(room.slug)}` : "";
   let first = true;
   const tile = (d) => {
@@ -940,13 +942,13 @@ export function renderTvDjs({ base, room = null, groups }) {
   const rest = !g && !w ? "" : g + w <= 6 ? `
   <div class="dpair">${pair}
   </div>` : pair;
-  return `${HEAD("The DJs, on the TV", DJ_CSS + DJS_SCROLL)}
+  return `${HEAD("The DJs, on the TV", DJ_CSS + DJS_SCROLL, touch)}
 <main class="tvd list">
   <header class="dhead"><a class="pill" data-f="back" href="${esc(base)}/tv${esc(q)}">${TV_I_BACK}Home</a><h1>DJs</h1><span class="gap"></span>` +
     `${room ? `<p class="dnote">plays on the <b>${esc(room.name)}</b></p>` : ""}</header>${houseBand}${rest}
 </main>
 ${DJ_SCRIPT()}
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -961,7 +963,7 @@ export const TV_DJ_ROWS = { ideas: 3 };
 
 // One DJ's screen. `d` from tvdj.js tvDjFacts; `set` their settings on this
 // TV; `action` the house's address for a press; `tune` Tune's address, or null.
-export function renderTvDj({ base, room = null, d, set, action, tune = null }) {
+export function renderTvDj({ base, room = null, d, set, action, tune = null, touch = false }) {
   const q = room ? `?room=${encodeURIComponent(room.slug)}` : "";
   const hidden = `<input type="hidden" name="room" value="${esc(room?.slug ?? "")}">`;
   const press = (act, label, { words = "", cls = "idea", home = false, title = "" } = {}) =>
@@ -987,12 +989,12 @@ export function renderTvDj({ base, room = null, d, set, action, tune = null }) {
       <p class="sl">Keep it on the Shelf</p>${seg("keep", [[true, "Yes"], [false, "No"]])}
       <p class="sl">Play when ready</p>${seg("start", [[true, "On"], [false, "Off"]])}${d.services ? `
       <p class="sl">On</p>${seg("svc", d.services.map((x) => [x.key, `${x.key === "tidal" ? "Tidal" : "Spotify"} · ${x.btn}`]))}` : ""}
-      <p class="fine">Remembered for ${esc(d.name)} on this TV.</p>
+      <p class="fine">Remembered for ${esc(d.name)} on this ${touch ? "tablet" : "TV"}.</p>
     </aside>` : kind === "guest" ? `
     <aside class="sets" aria-label="How">
       <p class="sl">Endless, on preset ${esc(String(d.laneBtn ?? 3))}</p>
       <p class="sl">If another guest DJ is playing</p>${seg("when", [["next", "After the song"], ["now", "Now"]])}
-      <p class="fine">Remembered for ${esc(d.name)} on this TV.</p>
+      <p class="fine">Remembered for ${esc(d.name)} on this ${touch ? "tablet" : "TV"}.</p>
     </aside>` : "";
   // THE IDEAS, AS LARGER CARDS OF UP TO TWO LINES (the owner, 2026-11-16,
   // board 11, A: the last asks gone, "to free up room"): the guest preset's
@@ -1002,7 +1004,15 @@ export function renderTvDj({ base, room = null, d, set, action, tune = null }) {
   const cards = ideaList.map((w, i) => press("words", esc(w), { words: w, cls: "idea", title: w, home: i === 0 && kind !== "house" })).join("");
   const surprise = kind !== "house" ? press("surprise", "Surprise me", { cls: "alt" }) : "";
   const ideasHead = ideaList.length || surprise ? `<div class="lrow"><p class="glabel">${esc(ideaLabel)}</p>${surprise}</div>` : "";
-  const sayit = `<p class="sayit"><span class="mic">${MIC}</span><span>${say}</span></p>`;
+  // ON A TABLET, A BOX TO TYPE THE ASK (touch.js): it sends what an idea's
+  // button sends, the words and the room.
+  const hint = kind === "house" ? (d.playing ? "Type which way" : "Type what you'd like")
+    : kind === "guest" ? `Type ${d.needs || "what you'd like"}` : "Type what it's about";
+  const sayit = touch
+    ? `<form method="post" action="${esc(action)}" class="tabask"><input type="hidden" name="do" value="words">${hidden}` +
+      `<input type="text" name="words" maxlength="200" required autocomplete="off" autocapitalize="sentences" enterkeyhint="send" aria-label="Your ask" placeholder="${esc(hint)}…">` +
+      `<button type="submit" class="pill">Ask</button></form>`
+    : `<p class="sayit"><span class="mic">${MIC}</span><span>${say}</span></p>`;
   const body = kind === "house"
     ? `
   <div class="body one">
@@ -1041,13 +1051,13 @@ export function renderTvDj({ base, room = null, d, set, action, tune = null }) {
       });
     });
   });`, d.key);
-  return `${HEAD(`${d.name}, on the TV`, DJ_CSS)}
+  return `${HEAD(`${d.name}, on the TV`, DJ_CSS, touch)}
 <main class="tvd one">
   <header class="dhead"><a class="pill" data-f="back" href="${esc(base)}/tv/djs${esc(q)}">${TV_I_BACK}DJs</a>${sleeve(base, d, "sleeve mini")}` +
     `<div class="who"><h1>${esc(d.name)}</h1><p>${esc(sub)}</p></div><span class="gap"></span>${status}</header>${top}${body}${steerRow}
 </main>
 ${script}
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
@@ -1146,53 +1156,61 @@ main.talk[data-hf="1"][data-mic="1"][data-phase=thinking] .hold .orb,main.talk[d
 .tfoot p{margin:0}.tfoot .meter{color:var(--ink)}.tfoot .gap{flex:1}.tfoot b{color:var(--ink);font-weight:600}`;
 const TALK_I_NOTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle><circle cx="16.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"></circle></svg>`;
 export function renderTvTalk({ base, room = null, devices = [], used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5,
-  handsFree = false, standbyCents = 2, quietMs = 15000, micGain = 0 }) {
+  handsFree = false, standbyCents = 2, quietMs = 15000, micGain = 0, hfSwitch = false, touch = false }) {
   const q = room ? `?room=${encodeURIComponent(room.slug)}` : "";
   const here = room?.name ?? devices[0] ?? "";
   const dollars = (sec) => `$${(Math.max(0, Number(sec) || 0) / 60 * (Number(rateCents) || 5) / 100).toFixed(2)}`;
   const chooser = devices.map((d) => `<option${d === here ? " selected" : ""}>${esc(d)}</option>`).join("");
   const mic = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>`;
-  const head = HEAD("Talk, on the TV", TALK_TV_CSS)
+  // ON A TABLET (touch.js): held with a finger; hands-free, where its switch
+  // is on, waits for one tap before the line opens, since an iPad plays a
+  // page no sound until a touch (the owner's trial, 2026-12-20: "it didnt give
+  // me audio andswers at all only textt"). Held to talk, the hold is the touch.
+  const tapFirst = touch && handsFree;
+  const head = HEAD("Talk, on the TV", TALK_TV_CSS, touch)
     .replace("family=Archivo:wght@400;600;700;800", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400");
   return `${head}
-<main class="tvd talk" data-phase="rest" data-preopen="1" data-return="1" data-level="1" data-base="${esc(base)}" data-room="${esc(here)}" data-idle="${Number(idleMs) || 30000}" data-beat="${Number(beatMs) || 30000}" data-rate="${Number(rateCents) || 5}"${handsFree ? ` data-handsfree="1" data-rate2="${Number(standbyCents) || 2}" data-idle2="${Number(quietMs) || 15000}"${Number(micGain) > 1 ? ` data-micgain="${Number(micGain)}"` : ""}` : ""}>
+<main class="tvd talk" data-phase="rest"${tapFirst ? "" : ` data-preopen="1"`} data-return="1" data-level="1" data-base="${esc(base)}" data-room="${esc(here)}" data-idle="${Number(idleMs) || 30000}" data-beat="${Number(beatMs) || 30000}" data-rate="${Number(rateCents) || 5}"${handsFree ? ` data-handsfree="1" data-rate2="${Number(standbyCents) || 2}" data-idle2="${Number(quietMs) || 15000}"${Number(micGain) > 1 ? ` data-micgain="${Number(micGain)}"` : ""}` : ""}>
   <header class="dhead"><a class="pill" data-f="back" href="${esc(base)}/tv${esc(q)}">${TV_I_BACK}Home</a><h1>Talk</h1><span class="gap"></span>` +
     `<select id="talkdev" name="device" hidden aria-label="Speaker to play on">${chooser}</select>` +
     // The trial's own switch, for the couch: Talk's voice comes out of the
     // room's speakers and the microphone is open, so with the guard on the
     // microphone is closed while the desk speaks (and it cannot be talked over).
+    // A tablet's own switch for it (tablet.js), where the house has hands-free.
+    (touch && hfSwitch ? `<button class="pill tabhf" type="button" data-tabhf="${handsFree ? 1 : 0}" aria-pressed="${handsFree}">Hands-free: ${handsFree ? "on" : "off"}</button>` : "") +
     (handsFree ? `<button class="pill guard" id="hfguard" type="button" aria-pressed="false" hidden>Echo guard: off</button>` : "") +
     `<button class="pill hangup" id="hangup" type="button" hidden>Hang up</button></header>
   <div class="tbody">${room ? `
     <section class="tnow" id="tnow" data-slug="${esc(room.slug)}" hidden aria-label="What's playing">
       <a class="tnc" id="tngo" data-f="now" href="${esc(base)}/tv${esc(q)}" aria-label="Go to Now playing"><div class="tnart" id="tnart">${TALK_I_NOTE}</div><span class="tk" id="tnk">Now playing · ${esc(here)}</span><div class="tnw"><b id="tnt"></b><span id="tna"></span><span class="tnd" id="tnd"></span></div></a></section>` : ""}
     <div class="tright">
-      <div class="trow"><button class="hold" id="hold" type="button" aria-pressed="false" data-home><span class="orb">${mic}</span><span class="hw"><span class="hk">Hold OK</span><span class="hs">and speak</span></span></button><p class="tstate" id="tstate" aria-live="polite">Hold the button and speak.</p></div>
+      <div class="trow"><button class="hold" id="hold" type="button" aria-pressed="false" data-home><span class="orb">${mic}</span><span class="hw"><span class="hk">${tapFirst ? "Tap" : touch ? "Hold" : "Hold OK"}</span><span class="hs">${tapFirst ? "then just speak" : "and speak"}</span></span></button><p class="tstate" id="tstate" aria-live="polite">${tapFirst ? "Tap the button once, then just speak." : "Hold the button and speak."}</p></div>${touch ? `
+      <p class="tabvoice" id="tabvoice" hidden>Tap the screen once to hear Talk’s voice.</p>` : ""}
       <div class="thist" id="thistory" aria-live="polite" aria-label="The conversation"></div><div class="ttry"><span class="tk">Things to say</span><p>“Tell me about this song.”</p><p>“What’s playing?”</p><p>“Soul, some Stax, for an hour.”</p><p>“Back to the music.”</p></div>
       <dl class="exchange lastex" id="exchange" hidden><dt>You</dt><dd id="you"></dd><dt>Desk</dt><dd id="desk"></dd></dl>
     </div>
   </div>
   <footer class="tfoot"><p id="minutes">${Number(used) || 0} of ${cap} minutes today · about ${dollars(usedSec)}</p>` +
     `<p class="meter" id="meter" hidden></p><span class="gap"></span><p id="tspk">${spkWords(here)}</p>` +
-    `<p class="thelp">${handsFree ? "Say <b>“back to the music”</b> to hang up" : "Quick commands without Talk: press Guide on any other screen"}</p></footer>
+    (handsFree ? `<p class="thelp">Say <b>“back to the music”</b> to hang up</p>` : touch ? "" : `<p class="thelp">Quick commands without Talk: press Guide on any other screen</p>`) + `</footer>
   <audio id="voice" autoplay playsinline></audio>
 </main>
 ${DJ_SCRIPT(`
   /* The button says the phase (MC-48); the key is Guide in the fmwax TV app,
-     OK elsewhere. */
+     OK elsewhere${touch ? ", and a finger on a tablet" : ""}. */
   var app = false; try { app = !!window.fmwaxTV; } catch (e) {}
   var key = app ? "Guide" : "OK", hk = main.querySelector(".hold .hk"), hs = main.querySelector(".hold .hs");
-  var WORDS = { rest: ["Hold " + key, app ? "or hold OK here" : "and speak"], ready: ["Hold " + key, "and speak"],
+  var WORDS = { rest: [${touch ? JSON.stringify(tapFirst ? "Tap" : "Hold") : `"Hold " + key`}, ${tapFirst ? `"then just speak"` : touch ? `"and speak"` : `app ? "or hold OK here" : "and speak"`}], ready: [${touch ? JSON.stringify(tapFirst ? "Tap" : "Hold") : `"Hold " + key`}, ${tapFirst ? `"then just speak"` : `"and speak"`}],
     opening: ["Getting ready\\u2026", "wait for Listening"], listening: ["Listening", "let go when done"],
-    thinking: ["Thinking\\u2026", ""], speaking: ["Speaking", "hold " + key + " to say more"] };
+    thinking: ["Thinking\\u2026", ""], speaking: ["Speaking", ${touch ? `"hold to say more"` : `"hold " + key + " to say more"`}] };
   /* Hands-free (the trial): nothing is held, so the words say what the line
      does; data-hf is set once the house says the line waits for a voice. */
-  var HF = { rest: ["Press " + key, "to talk again"], ready: ["Listening", "just speak"],
+  var HF = { rest: [${touch ? `"Tap"` : `"Press " + key`}, "to talk again"], ready: ["Listening", "just speak"],
     opening: ["Getting ready\\u2026", "one moment"], waiting: ["Say something", "the microphone is on"],
     listening: ["Listening", "just speak"], thinking: ["Working\\u2026", ""], speaking: ["Speaking", ""] };
   function words() { var hfOn = main.getAttribute("data-hf") === "1", ph = main.getAttribute("data-phase"), w = (hfOn ? HF : WORDS)[ph] || WORDS.rest;
     /* The echo guard closes the microphone while the desk speaks: a press cuts in. */
-    if (hfOn && ph === "speaking" && main.getAttribute("data-guard") === "1") w = ["Speaking", "press " + key + " to cut in"]; if (hk) hk.textContent = w[0]; if (hs) { hs.textContent = w[1]; hs.hidden = !w[1]; } }
+    if (hfOn && ph === "speaking" && main.getAttribute("data-guard") === "1") w = ["Speaking", ${touch ? `"tap to cut in"` : `"press " + key + " to cut in"`}]; if (hk) hk.textContent = w[0]; if (hs) { hs.textContent = w[1]; hs.hidden = !w[1]; } }
   words(); new MutationObserver(words).observe(main, { attributes: true, attributeFilter: ["data-phase", "data-hf", "data-guard"] });
   /* WHAT IS PLAYING IN THE ROOM (the owner, 2026-12-02), from the TV page's
      own look (GET .../tv/now). Asked once with the screen and after Talk has
@@ -1230,7 +1248,7 @@ ${DJ_SCRIPT(`
   document.addEventListener("house:pick", function () { clearTimeout(npTimer); npTimer = setTimeout(npLook, 5000); });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) npLook(); });`)}
 ${talkScript()}
-</body>
+${touchJs(touch)}</body>
 </html>`;
 }
 
@@ -1256,22 +1274,25 @@ main.tvd.about{box-sizing:border-box;height:100vh;display:flex;flex-direction:co
 .arows dd b{color:var(--ink);font-weight:600}
 .arows .on{color:#8FD19E}.arows .off{color:#F2B63A}
 .arows .k{display:inline-block;min-width:4.5rem;padding:.0625rem .5rem;border:.0625rem solid var(--rule);border-radius:.375rem;font-weight:700;color:var(--ink);text-align:center}`;
-export function renderTvAbout({ base, room = null, version = null, rows = [], talk = false }) {
+export function renderTvAbout({ base, room = null, version = null, rows = [], talk = false, touch = false }) {
   const q = room ? `?room=${encodeURIComponent(room.slug)}` : "";
   const ver = String(version ?? "").split(/(?<=\.)\s+/).filter(Boolean);
   const row = (r) => `<dt>${esc(r.label)}</dt><dd>${r.tone ? `<span class="${r.tone === "on" ? "on" : "off"}">${esc(r.state)}</span>` : `<b>${esc(r.state)}</b>`}${r.more ? ` · ${esc(r.more)}` : ""}</dd>`;
   const key = (k, what, cls = "") => `<dt${cls ? ` class="${cls}"` : ""}><span class="k">${esc(k)}</span></dt><dd${cls ? ` class="${cls}"` : ""}>${esc(what)}</dd>`;
-  return `${HEAD("About fmwax, on the TV", ABOUT_CSS)}
+  return `${HEAD("About fmwax, on the TV", ABOUT_CSS, touch)}
 <main class="tvd about">
   <header class="dhead"><a class="pill" data-f="back" href="${esc(base)}/tv${esc(q)}" data-home>${TV_I_BACK}Home</a><h1>About fmwax</h1></header>
   <div class="acols">
     <div class="acol">
       <section class="ablock" aria-label="This house"><h2>This house</h2>${ver.length ? ver.map((l) => `<p>${esc(l)}</p>`).join("") : "<p>This house doesn't know its own version.</p>"}
-        <p class="tvapp" hidden></p></section>
+        ${touch ? `<p class="tabapp">On this tablet: the TV's screens, by touch.</p>` : `<p class="tvapp" hidden></p>`}</section>
       <section class="ablock" aria-label="What's connected"><h2>What's connected</h2>
         <dl class="arows">${rows.map(row).join("")}<dt class="rcv" hidden>Receiver</dt><dd class="rcv" hidden></dd></dl></section>
     </div>
-    <div class="acol">
+    <div class="acol">${touch ? `
+      <section class="ablock" aria-label="This tablet"><h2>This tablet</h2>
+        <p>Setup, the Spotify sign-in and the house rules are on the phone’s pages.</p>
+        <p class="tabways"><a class="pill" href="${esc(base)}/wiim">The phone’s pages</a><a class="pill" href="${esc(base)}/tablet?off=1">Switch the tablet look off</a></p></section>` : `
       <section class="ablock" aria-label="The remote"><h2>The remote</h2>
         <dl class="arows">${[
           key("OK", "Press what's selected" + (talk ? "; held on Talk's button, talk" : "")),
@@ -1280,7 +1301,7 @@ export function renderTvAbout({ base, room = null, version = null, rows = [], ta
           key("Back", "Close what's open, then the page before"),
           key("Back held", "The TV page's address (to set it again)", "app"),
           key("fmwax", "Your remote's fmwax button, if you set one up: fmwax and the receiver's input", "app"),
-        ].join("")}</dl></section>
+        ].join("")}</dl></section>`}
       <section class="ablock" aria-label="Help"><h2>More help</h2>
         <p>On the phone, at the foot of the Speakers tab: <b>Voice on the TV</b> (what to say), <b>House rules</b> (how everything behaves), and <b>Use</b>.</p></section>
     </div>
@@ -1298,6 +1319,6 @@ ${DJ_SCRIPT(`
   if (app) Array.prototype.forEach.call(main.querySelectorAll(".rcv"), function (el) {
     el.hidden = false; if (el.tagName === "DD") el.innerHTML = rc ? '<span class="on">Set</span> · goes to the TV’s sound while Talk is open' : '<span class="off">Not set</span> · Talk is heard only if the TV’s sound is';
   });`)}
-</body>
+${touchJs(touch)}</body>
 </html>`;
 }

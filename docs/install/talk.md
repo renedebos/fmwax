@@ -20,7 +20,7 @@ Two things keep the bill in hand:
 
 Your house asks OpenAI whether the key can use the voice model before it keeps it. If it cannot, the page says so and keeps nothing.
 
-The Talk tab then appears in your house's app. Open it on your phone and tap to talk.
+The Talk tab then appears in your house's app. Open it on your phone, hold the button and speak; let go and it answers out loud.
 
 ## Good to know
 
@@ -28,3 +28,4 @@ The Talk tab then appears in your house's app. Open it on your phone and tap to 
 - **The key is kept by your house only.** It is never shown again, and it is not part of a backup file: after restoring a backup on a new house, paste it again.
 - **Changing the minutes, or turning Talk off:** on the same page. Removing the key takes the Talk tab away; delete the key at OpenAI too if you no longer want it.
 - **The day** starts at midnight in your house's time zone.
+- **On a tablet:** in [the tablet look](tv.md#on-a-tablet), the microphone at the top opens Talk. Hold the circle and speak; the answer comes from the tablet's own speaker. On an iPad, tap the screen once if you see the words but hear nothing.

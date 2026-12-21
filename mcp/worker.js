@@ -45,6 +45,7 @@ import { callTool } from "./tools.js";
 import { refireWaiting } from "./writes.js";
 import { SETTINGS_KEEP_MS, houseClaimed, withSettings } from "./settings.js";
 import { stopwatch, withTimings } from "./timing.js";
+import { tabletDoor } from "./tablet.js";
 
 // A FORM SENT FROM THE PAGE (the review, 2026-11-19; programs.js
 // SUBMIT_GUARD). The house's pages send their own forms, so a press that
@@ -125,6 +126,9 @@ export default {
       // answered without routes.js's one large request function.
       const look = LOOK_PATH.exec(path);
       if (look) return withTimings(inPage(request, await answerLook(request, env, new URL(request.url), look)), watch, path);
+      // THE TABLET DOOR (tablet.js): leaves the tablet look's cookie and opens the TV's page.
+      const door = tabletDoor(request, env, new URL(request.url));
+      if (door) return door;
       return withTimings(inPage(request, await handleRequest(request, env, ctx)), watch, path);
     } finally {
       // After the response, never in front of it. A counter that adds latency

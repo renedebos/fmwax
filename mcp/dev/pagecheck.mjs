@@ -95,6 +95,11 @@ const PAGES = [
   // sent back to the TV page, so these go as the app, by its user agent.
   ["the TV page, in the app", `${ROOM}/tv`, "app"], ["the TV, Talk", `${ROOM}/tv/talk?room=pro-plus`, "app"],
   ["the TV, About", `${ROOM}/tv/about?room=pro-plus`, "app"],
+  // The tablet look (tablet.js, touch.js): the TV's screens by touch, each
+  // with the tablet's sheet and script, for a browser with its cookie.
+  ["a tablet, home", `${ROOM}/tv?room=pro-plus`, "tablet"], ["a tablet, a DJ", `${ROOM}/tv/dj/soul?room=pro-plus`, "tablet"],
+  ["a tablet, a writer", `${ROOM}/tv/dj/the-librarian?room=pro-plus`, "tablet"], ["a tablet, Talk", `${ROOM}/tv/talk?room=pro-plus`, "tablet"],
+  ["a tablet, About", `${ROOM}/tv/about?room=pro-plus`, "tablet"], ["a tablet, the Shelf", `${ROOM}/tv/shelf?room=pro-plus`, "tablet"],
   // The archive's page only in a house with an archive preset (the owner's
   // switched off 2026-11-05, Sessions on 6): anywhere else it is a 404.
   ...(houseButtons(env).some((b) => b.archive) ? [["the archive", `${ROOM}/archive`]] : []),
@@ -140,7 +145,11 @@ const APP_UA = "Mozilla/5.0 (Linux; Android 12; BRAVIA) AppleWebKit/537.36 (KHTM
 for (const [name, path, as] of PAGES) {
   errors = [];
   await page.setExtraHTTPHeaders(as === "app" ? { "user-agent": APP_UA } : {});
+  // The tablet door's cookie, as the browser's own (a header set by hand is not sent on a navigation).
+  if (as === "tablet") await page.context().addCookies([{ name: "fmtab", value: "1", url: BASE }]);
+  else await page.context().clearCookies({ name: "fmtab" });
   const res = await page.goto(BASE + path, { waitUntil: "load" });
+  if (as === "tablet" && !(await page.evaluate(() => document.documentElement.classList.contains("touch")))) errors.push("not drawn by touch");
   if (!res || res.status() !== 200) errors.push(`answered ${res ? res.status() : "nothing"}`);
   else if (new URL(page.url()).pathname !== new URL(BASE + path).pathname) errors.push(`sent on to ${new URL(page.url()).pathname}`);
   await page.waitForFunction(() => {

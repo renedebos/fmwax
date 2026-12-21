@@ -84,6 +84,7 @@ import { activateProgram, emitRequestEvent, fireRoutine } from "./writes.js";
 import { aboutStop, aboutView, askLink, assistantOf } from "./about.js";
 import { LISTEN_CALLS, dropListen, listenId, listenable, makeListen, removeListen } from "./listen.js";
 import { inTvApp, renderTv, tvAnswer, tvFlashWords, tvReadSig, tvSong } from "./tv.js";
+import { isTablet, tabletHandsFree } from "./tablet.js";
 import { renderTvAbout, renderTvCode, renderTvReading, renderTvReadingArtist, renderTvDj, renderTvDjs, renderTvFavorites, renderTvNotes, renderTvPiece, renderTvRead, renderTvShelf, renderTvTalk, renderTvTune } from "./tvpages.js";
 import { actName, songFacts, wikiMore } from "./musicbrainz.js";
 import { geniusForTv, geniusSong } from "./genius.js";
@@ -1951,8 +1952,11 @@ export async function handleRequest(request, env, ctx) {
             if (vs) { try { voice = await programsKV(env).get(`tvsaid:${vs}`, { type: "json" }); } catch { voice = null; } }
             // The TV's home names no DJ for what is said next (tvdj.js).
             const version = await verP;
-            const tvRes = roomPage(renderTv({
-              canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hours24: String(env.HOUSE_CLOCK ?? "").trim() === "24", version, talk: talkOn(env) && inTvApp(request.headers.get("user-agent")),
+            // A TABLET (tablet.js, touch.js): the same screen by touch; its
+            // microphone is Talk's, as the TV app's is.
+            const touch = isTablet(request);
+            const tvRes = roomPage(renderTv({ touch,
+              canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hours24: String(env.HOUSE_CLOCK ?? "").trim() === "24", version, talk: talkOn(env) && (inTvApp(request.headers.get("user-agent")) || touch),
               shelf: sp ? { code: sp, on: room?.name ?? "" } : null, tune: tn, voice,
               base, rooms, room, now: barNow, lan: barNow.lan ?? null, endlessKeys, ownKeys: ownRows, reqDj,
               hueOf: (k) => findDj(env, k)?.colour ?? null,
@@ -2557,6 +2561,8 @@ export async function handleRequest(request, env, ctx) {
       if (request.method !== "GET" && !((tvMore[5] || tvMore[2] === "say") && request.method === "POST")) return roomRefuse(405, "This page only answers GET.");
       const base = `/buttons/${key}`;
       const q = url.searchParams;
+      // A TABLET (tablet.js): every screen below drawn by touch (touch.js).
+      const touch = isTablet(request);
       // A DJ'S SLEEVE: the cover their playlist wears, the same file a swap
       // uploads (room.js faceBase64). A DJ of this house only.
       if (tvMore[6]) {
@@ -2644,10 +2650,10 @@ export async function handleRequest(request, env, ctx) {
       // ALL THE READING (readindex.js): the Shelf's other list, on the TV.
       if (tvMore[2] === "reading") {
         const r = await readingPage(env, q);
-        if (r.artist) return roomPage(renderTvReadingArtist({ base, room, dj: r.dj, artist: r.artist, djName: r.djName }));
+        if (r.artist) return roomPage(renderTvReadingArtist({ touch, base, room, dj: r.dj, artist: r.artist, djName: r.djName }));
         if (r.missing) return new Response(null, { status: 303, headers: { "cache-control": "no-store",
           location: `${base}/tv/reading?${[room ? `room=${room.slug}` : "", r.dj ? `dj=${encodeURIComponent(r.dj)}` : ""].filter(Boolean).join("&")}`.replace(/\?$/, "") } });
-        return roomPage(renderTvReading({ base, room, dj: r.dj, view: r.view, n: r.n, unreadable: r.unreadable, djName: r.djName }));
+        return roomPage(renderTvReading({ touch, base, room, dj: r.dj, view: r.view, n: r.n, unreadable: r.unreadable, djName: r.djName }));
       }
       // READ MORE: the list for an artist, or one piece of it. A piece is
       // only read from an artist's own list, so the page cannot be made to
@@ -2678,18 +2684,18 @@ export async function handleRequest(request, env, ctx) {
           if (!found) return away();
           if (found.source === "web") {
             const it = found.item;
-            return roomPage(renderTvCode({ back: backTo, item: it, line: findLine(it), svg: qrSvg(it.url, { label: `A code that opens ${it.source}` }) }));
+            return roomPage(renderTvCode({ touch, back: backTo, item: it, line: findLine(it), svg: qrSvg(it.url, { label: `A code that opens ${it.source}` }) }));
           }
           let piece = null;
           try { piece = guardianOn(env) ? await guardianPiece(env, found.item.id) : null; } catch { piece = null; }
           if (!piece) return away();
-          return roomPage(renderTvPiece({ back: backTo, piece: { ...piece, kind: found.item.kind ?? "" } }));
+          return roomPage(renderTvPiece({ touch, back: backTo, piece: { ...piece, kind: found.item.kind ?? "" } }));
         }
         const xs = findSlugOk(q.get("s"));
         if (xs && /^(\d|1[0-4])$/.test(q.get("x") ?? "")) {
           const it = await findItem(env, xs, Number(q.get("x")));
           if (!it) return toList();
-          return roomPage(renderTvCode({ back: listAt, item: it, line: findLine(it), svg: qrSvg(it.url, { label: `A code that opens ${it.source}` }) }));
+          return roomPage(renderTvCode({ touch, back: listAt, item: it, line: findLine(it), svg: qrSvg(it.url, { label: `A code that opens ${it.source}` }) }));
         }
         let list = null, find = null;
         try { list = name && guardianOn(env) ? await readMore(env, name) : null; } catch { list = null; }
@@ -2702,13 +2708,13 @@ export async function handleRequest(request, env, ctx) {
         const id = guardianId(q.get("id"));
         if (!id) {
           const fc = /^(asked|more|already|found|all|full|cap|no-curator|no-song|failed)$/.exec(q.get("fc") ?? "")?.[0] ?? null;
-          return roomPage(renderTvRead({ base, room, name: list?.name ?? name, items: list?.items ?? [], song, songQ,
+          return roomPage(renderTvRead({ touch, base, room, name: list?.name ?? name, items: list?.items ?? [], song, songQ,
             find: findLined(find), said: fc ? FIND_SAY[fc] : "" }));
         }
         let piece = null;
         try { piece = list?.items.some((it) => it.id === id) ? await guardianPiece(env, id) : null; } catch { piece = null; }
         if (!piece) return toList();
-        return roomPage(renderTvPiece({ back: listAt, piece: { ...piece, kind: list.items.find((it) => it.id === id)?.kind ?? "" } }));
+        return roomPage(renderTvPiece({ touch, back: listAt, piece: { ...piece, kind: list.items.find((it) => it.id === id)?.kind ?? "" } }));
       }
       // ABOUT FMWAX (the owner, 2026-11-19): the house's version and what is
       // connected, from its own records (no Spotify call), and the remote's keys.
@@ -2738,7 +2744,7 @@ export async function handleRequest(request, env, ctx) {
           const runs = state && state.day === houseDay(env) ? Number(state.runs) || 0 : 0;
           rows.push({ label: "DJ runs", state: `${Math.max(0, cfg.dailyRuns - runs)} of ${cfg.dailyRuns}`, more: "left today" });
         }
-        const res = roomPage(renderTvAbout({ base, room, version, rows, talk: talkOn(env) && inTvApp(request.headers.get("user-agent")) }));
+        const res = roomPage(renderTvAbout({ touch, base, room, version, rows, talk: talkOn(env) && inTvApp(request.headers.get("user-agent")) }));
         res.headers.append("set-cookie", tvDjClear);
         return res;
       }
@@ -2747,20 +2753,25 @@ export async function handleRequest(request, env, ctx) {
       // a TV's browser is sent back too (inTvApp: it gives a page no
       // microphone, and the screen would open a line it can't use).
       if (tvMore[2] === "talk") {
-        if (!talkOn(env) || !inTvApp(request.headers.get("user-agent"))) return new Response(null, { status: 303, headers: { location: `${base}/tv${room ? `?room=${room.slug}` : ""}`, "cache-control": "no-store" } });
+        // A tablet has a microphone a page may use (tablet.js).
+        if (!talkOn(env) || !(inTvApp(request.headers.get("user-agent")) || touch)) return new Response(null, { status: 303, headers: { location: `${base}/tv${room ? `?room=${room.slug}` : ""}`, "cache-control": "no-store" } });
         let used = 0, usedSec = 0;
         try {
           const d = await station(env, "voice-day", { day: houseDay(env), cap_minutes: talkMinutes(env) });
           used = d.used ?? 0; usedSec = d.used_sec ?? 0;
         } catch { used = 0; usedSec = 0; }
-        const res = roomPage(renderTvTalk({ base, room, devices: roomNames, used, usedSec, cap: talkMinutes(env),
+        const res = roomPage(renderTvTalk({ touch, base, room, devices: roomNames, used, usedSec, cap: talkMinutes(env),
           idleMs: IDLE_CLOSE_MS, beatMs: BEAT_MS, rateCents: VOICE_CENTS_PER_MINUTE,
-          handsFree: handsFree(env), standbyCents: STANDBY_CENTS_PER_MINUTE, quietMs: HANDSFREE_QUIET_MS, micGain: TV_MIC_GAIN }));
+          // A tablet holds to talk, as a phone does, unless its own switch asked
+          // for hands-free (tablet.js); the microphone ten times louder was
+          // measured for the TV's faint one across a room, never for a tablet.
+          handsFree: handsFree(env) && (!touch || tabletHandsFree(request)), hfSwitch: handsFree(env),
+          standbyCents: STANDBY_CENTS_PER_MINUTE, quietMs: HANDSFREE_QUIET_MS, micGain: touch ? 0 : TV_MIC_GAIN }));
         res.headers.append("set-cookie", tvDjClear);
         return res;
       }
       if (tvMore[2] === "djs") {
-        const res = roomPage(renderTvDjs({ base, room, groups: await tvDjList(env) }));
+        const res = roomPage(renderTvDjs({ touch, base, room, groups: await tvDjList(env) }));
         res.headers.append("set-cookie", tvDjClear);
         return res;
       }
@@ -2782,7 +2793,7 @@ export async function handleRequest(request, env, ctx) {
         const d = await tvDjFacts(env, dkey);
         if (!d) return new Response(null, { status: 303, headers: { location: `${base}/tv/djs${room ? `?room=${room.slug}` : ""}`, "cache-control": "no-store" } });
         const tune = d.kind !== "writer" && env.HOUSE && dialsOf(d.key).length ? `${base}/tv/tune/${d.key}${room ? `?room=${room.slug}` : ""}` : null;
-        const res = roomPage(renderTvDj({ base, room, d, set: tvDjSettings(request, d.key, env), action: `${base}/tv/dj/${d.key}`, tune }));
+        const res = roomPage(renderTvDj({ touch, base, room, d, set: tvDjSettings(request, d.key, env), action: `${base}/tv/dj/${d.key}`, tune }));
         res.headers.append("set-cookie", tvDjCookie(d.key));
         return res;
       }
@@ -2885,7 +2896,7 @@ export async function handleRequest(request, env, ctx) {
         const canPlay = fromShelf && !!room && (tidalHands || (catalogAvailable(env, "spotify") && (!cat || cat === "spotify") && su.uris.length > 0 && !su.notSpotify.length));
         const sp = /^(ok|jumbled|sent|asleep|failed|throttled|gone|no|helper|tidal-busy)$/.exec(q.get("sp") ?? "")?.[0] ?? null;
         const said = !sp ? "" : sp === "ok" ? `Playing on the ${room?.name ?? "speaker"}.` : tvFlashWords({ shelf: { code: sp, on: room?.name ?? "" } });
-        return roomPage(renderTvNotes({ base, room, rec, uri: SONG_URI.test(uri) ? uri : "",
+        return roomPage(renderTvNotes({ touch, base, room, rec, uri: SONG_URI.test(uri) ? uri : "",
           dj: programDj(env, rec.dj)?.name ?? (rec.dj ? String(rec.dj) : null), from: fromShelf ? "shelf" : "dis", said,
           play: canPlay ? { action: `/notes/${key}/play`, slug: tvMore[4] } : null, meta,
           noPlay: fromShelf && !canPlay ? (cat === "tidal" ? "A Tidal program plays on a WiiM, with the home helper on." : cat === "files" ? "An archive set starts from the archive preset." : null) : null }));
@@ -2895,14 +2906,14 @@ export async function handleRequest(request, env, ctx) {
       if (tvMore[2] === "favorites") {
         if (!favsHere(env)) return new Response(null, { status: 303, headers: { location: `${base}/tv/shelf${room ? `?room=${room.slug}` : ""}`, "cache-control": "no-store" } });
         const list = await favList(env);
-        return roomPage(renderTvFavorites({ base, room, play: `/notes/${key}/favorites/play`, all: q.get("all") === "1",
+        return roomPage(renderTvFavorites({ touch, base, room, play: `/notes/${key}/favorites/play`, all: q.get("all") === "1",
           list: { ...list, songs: list.songs.map((s) => ({ ...s, who: findDj(env, s.dj)?.name ?? null })) } }));
       }
       if (tvMore[2] === "shelf") {
         const { rows, unreadable } = await shelfState(env);
         let readingN = null;
         if (findOn(env) || guardianOn(env)) { try { readingN = { n: await readingCount(env) }; } catch { readingN = { n: null }; } }
-        return roomPage(renderTvShelf({ base, room, unreadable, reading: readingN, favorites: favsHere(env),
+        return roomPage(renderTvShelf({ touch, base, room, unreadable, reading: readingN, favorites: favsHere(env),
           rows: rows.map((r) => ({ id: r.id, title: r.title ?? r.id, dj: (r.dj && findDj(env, r.dj)?.name) || r.dj || null,
             runtime: r.runtime ?? null, catalog: r.catalog ?? null, image: r.image ?? null })) }));
       }
@@ -2915,7 +2926,7 @@ export async function handleRequest(request, env, ctx) {
       let stT = null;
       try { stT = cfgT?.mode === "live" ? await endlessLoad(env) : null; } catch { stT = null; }
       const runsLeft = cfgT ? (stT?.day === houseDay(env, Date.now()) ? Math.max(0, cfgT.dailyRuns - (stT.runs ?? 0)) : cfgT.dailyRuns) : 0;
-      return roomPage(renderTvTune({ base, room, dj: { key: slugKey, name: who.name }, action: `${base}/${slugKey}/tune`,
+      return roomPage(renderTvTune({ touch, base, room, dj: { key: slugKey, name: who.name }, action: `${base}/${slugKey}/tune`,
         dials: tuneDials(env, slugKey), runsLeft }));
     }
     // WHAT IS PLAYING, FOR A PAGE THAT WENT OUT WITHOUT IT (2026-09-12). The

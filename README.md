@@ -4,7 +4,7 @@
 
 Ask for music on your phone, in Claude or ChatGPT, and later in the fmwax app too: *"Vibe, play me 20 minutes for a quiet morning."* A few minutes later a newly created playlist starts on your WiiM. The set also stays on a preset button, so a press on the WiiM remote plays it again. Some of the DJs play endlessly, adding new songs as long as you listen. Two of the DJs write program notes to read with their sets.
 
-Your house comes with **an app of its own for your phone** (iPhone and Android): a web app you add to your home screen, with no app store. It shows what's playing, your speakers and presets, and the DJs. [Start here](START-HERE.md#step-4-follow-the-setup-page) has the steps.
+Your house comes with **an app of its own for your phone** (iPhone and Android): a web app you add to your home screen, with no app store. It shows what's playing, your speakers and presets, and the DJs. [Start here](START-HERE.md#step-4-follow-the-setup-page) has the steps. On a tablet it can show [the TV's screens, by touch](docs/install/tv.md#on-a-tablet) instead.
 
 It runs on your own free Cloudflare account. Nothing is shared with the author: everything is on your own accounts. [What your house keeps, and who sees it](docs/install/privacy.md) says it in full.
 
@@ -20,6 +20,7 @@ You install Level 1 first, in about an hour. Everything after it is added later 
 | **Extra · Home helper** | A small program on a computer at home. While it runs, your house sees what is saved on each WiiM preset, and can press them for you. | A computer at home (Mac, Windows or Linux). It helps whenever that computer is on; it need not stay on. | 15 minutes |
 | **Extra · Talk** | Ask by voice in your house's app: a DJ, a preset, "more like this". | Your own OpenAI API key, paid by the minute (about 5 cents). Not part of ChatGPT Plus. | 10 to 15 minutes |
 | **Extra · On your TV** | Your house as one screen on the TV, worked with its remote: presets, what's playing, the DJs, the Shelf, and About this song. Ask by voice too. | A Google TV or Android TV, with the fmwax TV app (a download) or the free TV Bro browser. Nothing to install on the house. | 15 minutes |
+| **Extra · On a tablet** | The TV's screens by touch, on an iPad or an Android tablet: presets, what's playing with its cover large, the DJs with a box to type your ask, the Shelf, and volume buttons. | Nothing more. Sign the tablet in as you would a phone, then choose the tablet look. | 2 minutes |
 
 The extras can be added at any level.
 

@@ -89,6 +89,8 @@ test("the phone: one tap signs it in, it lands on the two things left, and the c
   const there = await (await send(e, "/setup/phone?signed=1", { cookie: phone })).text();
   assert.match(there, /This phone is signed in/);
   assert.match(there, /<a class="sgo" href="\/buttons\/pagekey12345\/wiim">Open the house<\/a>/);
+  // A tablet is offered the tablet look (tablet.js; the owner, 2026-12-20).
+  assert.match(there, /<a href="\/buttons\/pagekey12345\/tablet">Open the tablet look<\/a>/);
   assert.match(there, /Add to Home\s+Screen/);
   // Both browsers are the owner's now.
   for (const c of [cookie, phone]) assert.match(await (await send(e, "/setup", { cookie: c })).text(), /Every step ticks itself/);

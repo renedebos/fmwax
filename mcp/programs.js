@@ -5959,7 +5959,9 @@ function setupPhoneHtml({ svg = null, left = null, before = null, signed = false
       <li>Tap <b>Open the house</b>, below. It is your house's app.</li>
       <li>There, add it to your home screen, so it opens like any app. ${PHONE_HOME_STEPS}</li>
     </ol>
-    ${house ? `<a class="sgo" href="${esc(house)}">Open the house</a>` : `<p class="unote">The house has no pages of its own yet: finish the checklist's first steps on the computer, then open the checklist here.</p>`}
+    ${house ? `<a class="sgo" href="${esc(house)}">Open the house</a>
+    <p class="unote">A tablet? <a href="${esc(house.replace(/\/wiim$/, "/tablet"))}">Open the tablet look</a> instead: the TV's screens, by
+      touch. Add that to the home screen the same way.</p>` : `<p class="unote">The house has no pages of its own yet: finish the checklist's first steps on the computer, then open the checklist here.</p>`}
   </section>
   ${back}`;
   }

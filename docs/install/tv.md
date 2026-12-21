@@ -81,4 +81,8 @@ Every search in TV Bro then goes to your house, not to a search engine.
 - **After an update of the house** the TV page loads itself again by itself.
 - **Song facts** come from MusicBrainz and Wikipedia, and from Genius if you add its key (see [Your keys](secrets.md#not-installed-and-what-each-would-cost): the Genius part says where to get it, and the lines above it how to add it without a terminal). They are looked up the first time a song plays while the TV page is open, then kept.
 
+## On a tablet
+
+The same screens work by touch on an iPad or an Android tablet, with nothing to install. Sign the tablet in with a code from your setup page, as for a phone (**On your phone**, **Show a code**), then on the tablet tap **Open the tablet look** instead of Open the house, and add it to the home screen: it then opens full screen. A DJ's screen has a box to type in, Tune's sliders drag, and there are volume buttons where the phone's panel has them. Talk is held with a finger, as on the phone, and answers from the tablet's own speaker. **About** (the fmwax mark) switches the tablet look off again. Your TV and your phones are not changed by it.
+
 It has been tested on one TV so far. If it misbehaves on yours, please say so in an [issue](https://github.com/renedebos/fmwax/issues/new/choose): the TV's make, the app or TV Bro, and what happened.

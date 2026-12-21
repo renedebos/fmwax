@@ -30,6 +30,7 @@
 import { barWords, esc, helperKeyWords, litKey, qualityFor, qualityWords, spotifyRest, steerOf } from "./programs.js";
 import { aboutStop } from "./about.js";
 import { dialsOf } from "./tuning.js";
+import { touchClass, touchHead, touchJs } from "./touch.js";
 
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 export const tvSlug = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "speaker";
@@ -762,7 +763,7 @@ function transport(b, where) {
 
 // The band, drawn whole: every part is always there, hidden when it has
 // nothing to say, so the script fills the same places.
-function bandHtml(b, say) {
+function bandHtml(b, say, touch = false) {
   const at = b.pos ? Math.max(0, Math.min(b.pos.of, b.pos.ms + b.pos.age)) : 0;
   return `
   <section class="band" aria-label="Now playing" data-tone="${esc(b.tone)}">
@@ -778,7 +779,7 @@ function bandHtml(b, say) {
         <span class="bq"${b.quality ? "" : " hidden"}>${esc(b.quality)}</span>
       </div>
       <p class="bsay" role="status"${say ? "" : " hidden"}>${esc(say)}</p>
-    </div>
+    </div>${touch ? `<i class="bbreak"></i>` : ""}
     <div class="bctl"${b.ctl || b.skip ? "" : " hidden"}>
       ${transport(b, "")}
     </div>
@@ -877,7 +878,8 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
 // app (inTvApp), since a TV's browser gives a page no microphone.
 export function renderTv({ base, rooms = [], room = null, now = null, readings = {}, readAt = 0, endlessKeys = {},
   playable = {}, fills = [], lan = null, ownKeys = null, reqDj = {}, keyLines = {}, hflash = null, flash = null,
-  canTune = false, tz = null, hours24 = false, shelf = null, tune = null, voice = null, version = null, talk = false, clock = Date.now(), hueOf = null }) {
+  canTune = false, tz = null, hours24 = false, shelf = null, tune = null, voice = null, version = null, talk = false, clock = Date.now(), hueOf = null,
+  touch = false }) {
   const answer = tvAnswer(now ?? { state: "unknown" }, room ?? { name: "" }, { readAt, readSig: tvReadSig(readings), now: clock, canTune, tz, hueOf });
   const say = tvFlashWords({ hflash, flash, shelf, tune, voice });
   const band = answer.band;
@@ -890,14 +892,20 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
   const roomsRow = `
   <nav class="rooms" aria-label="Room"><a class="wm" data-f="fmwax" href="${esc(base)}/tv/about${esc(rq)}" aria-label="About fmwax">fmwax</a>` +
     (room ? `<button type="button" class="room pick${answer.rooms[room.slug] ? " on" : ""}" data-f="rooms" data-open="rooms" data-room="${esc(room.slug)}" aria-label="${esc(room.name)}: choose another room">${I_LEVELS}${esc(room.name)}${I_CHEV}</button>` : "") +
+    // ON A TABLET, THE VOLUME (the owner, 2026-12-19: "tablet should have
+    // volume buttons"): shown by touch.js where the phone's panel shows it.
+    (touch && room ? `<div class="bvol" data-name="${esc(room.name)}" hidden><button type="button" class="iconbtn" data-vol="down" aria-label="Quieter">−</button>` +
+      `<span class="bvl" aria-live="polite"></span><button type="button" class="iconbtn" data-vol="up" aria-label="Louder">+</button></div>` : "") +
     `<span class="gap"></span>` +
     // Now Playing as a note (the owner, 2026-11-16: "a musical note symbol to save space").
     // Voice, as a microphone (the owner, 2026-11-16): a page can't open TV
     // Bro's voice search (only TV Bro's own start page may), so it says how.
     // Where the house has Talk, the microphone opens Talk made for the TV
     // (MC-48, the owner 2026-11-19: "Keep mic icon"); else the voice help.
+    // On a tablet (touch.js) the voice help, which is the remote's, is left
+    // out; its microphone is Talk's, held with a finger.
     (talk ? `<a class="room mic" data-f="mic" href="${esc(base)}/tv/talk${esc(rq)}" aria-label="Talk">${I_MIC_BTN}</a>`
-      : `<button type="button" class="room mic" data-f="mic" data-open="voice" aria-label="Voice: how to say it">${I_MIC_BTN}</button>`) +
+      : touch ? "" : `<button type="button" class="room mic" data-f="mic" data-open="voice" aria-label="Voice: how to say it">${I_MIC_BTN}</button>`) +
     `<button type="button" class="room now" data-f="now" data-open="dis" aria-label="Now playing"${band.tone === "off" && !band.still ? " hidden" : ""}>${I_NOTE_BTN}</button>` +
     `<a class="room djs" data-f="djs" href="${esc(base)}/tv/djs${esc(rq)}">DJs</a>` +
     `<a class="room shelf" data-f="shelf" href="${esc(base)}/tv/shelf${esc(rq)}">Shelf</a>
@@ -963,7 +971,7 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
     }
   }
   return `<!doctype html>
-<html lang="en">
+<html lang="en"${touchClass(touch)}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -974,16 +982,16 @@ export function renderTv({ base, rooms = [], room = null, now = null, readings =
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400&display=swap">
 <style>${TV_CSS}
 </style>
-</head>
+${touchHead(touch)}</head>
 <body>
 <main class="tv${answer.hue ? " hued" : ""}"${answer.hue ? ` style="${esc(hueStyle(answer.hue))}"` : ""} data-build="${TV_BUILD}" data-base="${esc(base)}" data-room="${esc(room?.slug ?? "")}" data-sig="${esc(answer.sig)}"${answer.cheap ? ` data-cheap="1"` : ""}${answer.rest ? ` data-rest="1"` : ""}${hours24 ? ` data-hours="24"` : ""} data-band="${esc(JSON.stringify(band))}" data-view="ctl" data-tone="${esc(band.tone)}" data-room-name="${esc(room?.name ?? "")}" data-clock="${answer.clock ?? ""}">
 <div class="view vctl">${roomsRow}
   <section class="grid" aria-label="${esc(label)}">${grid}
-  </section>${bandHtml(band, say)}
+  </section>${bandHtml(band, say, touch)}
 </div>${viewsHtml(band, rooms, room, answer.rooms, base, version)}
 </main>
 ${TV_SCRIPT}
-</body>
+${touchJs(touch)}</body>
 </html>
 `;
 }
