@@ -156,7 +156,7 @@ test("an Undo offered for one load is refused once another set has gone on that 
   } finally { f.restore(); }
 });
 
-test("a band's pause that Spotify refuses is said in words, not swallowed", async () => {
+test("a DJ page's pause that Spotify refuses is said in words, not swallowed", async () => {
   const e = env();
   e.BUTTONS = JSON.stringify([{ button: 1, guest: true, live: true, name: "Requests · Spotify", playlist: "SAMPLEPLAYLIST00000024", catalog: "spotify" }]);
   const f = installFetch();
@@ -172,10 +172,13 @@ test("a band's pause that Spotify refuses is said in words, not swallowed", asyn
     return inner(u, init);
   };
   try {
-    const r = await worker.fetch(new Request(`https://x.test/buttons/${KEY}/guest/play`, { method: "POST",
-      body: new URLSearchParams({ btn: "1", device: "Pro Plus", pause: "1" }) }), e);
+    // The DJ page's own Pause, the one page that still sends it: Hank's set
+    // is the one on the requests preset.
+    await e.PROGRAMS.put("on:SAMPLEPLAYLIST00000024", JSON.stringify({ dj: "hank", ref: "r1", at: new Date().toISOString() }));
+    const r = await worker.fetch(new Request(`https://x.test/buttons/${KEY}/hank/play`, { method: "POST",
+      body: new URLSearchParams({ device: "Pro Plus", pause: "1", back: "dj" }) }), e);
     assert.equal(r.status, 303);
-    assert.equal(r.headers.get("location"), `/buttons/${KEY}?paused=failed`);
+    assert.equal(r.headers.get("location"), `/buttons/${KEY}/hank?paused=failed`);
     const html = await (await worker.fetch(new Request(`https://x.test${r.headers.get("location")}`), e)).text();
     assert.match(html, /Spotify refused the pause, so it plays on\./);
   } finally { globalThis.fetch = inner; f.restore(); }

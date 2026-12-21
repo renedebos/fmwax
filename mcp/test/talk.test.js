@@ -102,8 +102,8 @@ test("the page and the doors are bare 404s on a wrong key and in a house without
     const quiet = env({ voice: false });
     assert.equal((await worker.fetch(get(`/buttons/${KEY}/talk`), quiet)).status, 404);
     assert.equal((await worker.fetch(sess(), quiet)).status, 404, "the door is shut, not refused in words");
-    assert.deepEqual(await __test.tabState(quiet), { owed: 0, talk: false, loaded: false });
-    assert.deepEqual(await __test.tabState(e), { owed: 0, talk: true, loaded: false });
+    assert.deepEqual(await __test.tabState(quiet), { owed: 0, talk: false });
+    assert.deepEqual(await __test.tabState(e), { owed: 0, talk: true });
   } finally { f.restore(); }
 });
 
@@ -521,8 +521,8 @@ test("the Talk page: the bar with Talk on, one script under the nonce, the wall'
     assert.equal((html.match(/<script(?! nonce=)/g) ?? []).length, 0, "no bare script tag");
     assert.ok(html.includes(`<script nonce="${nonce}">`));
     assert.ok(!/<script>/.test(html));
-    // The CSP is the wall's, byte for byte past the nonce.
-    const wall = await worker.fetch(get(`/buttons/${KEY}`), e);
+    // The CSP is the other tabs', byte for byte past the nonce.
+    const wall = await worker.fetch(get(`/buttons/${KEY}/djs`), e);
     const strip = (s) => s.replace(/'nonce-[0-9a-f]+'/, "'nonce-X'");
     assert.equal(strip(csp), strip(wall.headers.get("content-security-policy")));
     assert.equal(res.headers.get("cache-control"), "no-store");

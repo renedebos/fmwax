@@ -63,27 +63,6 @@ test("only the owner's pages carry it, and a response that cannot change goes ou
   assert.equal(withTimings(upgrade, w, `/buttons/${KEY}`), upgrade);
 });
 
-test("the Loaded page names its phases in order, and its waits on the ledger, the store and Spotify", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(res.status, 200);
-    const h = res.headers.get("server-timing");
-    const names = Object.keys(parse(h));
-    const phases = ["settings", "throttle", "tiles", "shelf", "owed", "asks", "readings", "bar", "pick", "guest-dj", "house-djs",
-      "curator", "helper-key", "lan-band"];
-    const at = phases.map((n) => names.indexOf(n));
-    assert.ok(at.every((i) => i >= 0), `every phase is there: ${h}`);
-    assert.deepEqual([...at].sort((a, b) => a - b), at, "in the order the page asks");
-    assert.ok(names.includes("player") || names.includes("player-pending"), "the player's wait, or that the page went without it");
-    assert.ok(names.includes("store"), "the store's waits are summed");
-    assert.equal(names.at(-1), "total");
-    assert.ok(parse(h).total.dur >= 0);
-    void f;
-  } finally { f.restore?.(); }
-});
-
 test("the poll names its phases, and a public page and the health check carry none", async () => {
   const e = env();
   const f = installFetch({ contents: [track("t1")] });
@@ -92,117 +71,7 @@ test("the poll names its phases, and a public page and the health check carry no
     assert.equal(res.status, 200);
     const names = Object.keys(parse(res.headers.get("server-timing")));
     for (const n of ["settings", "guests", "throttle", "helper", "player", "answer", "total"]) assert.ok(names.includes(n), n);
-    assert.ok(!names.includes("asks"), "asks only when the page asks for them");
-    const asked = Object.keys(parse((await worker.fetch(get(`/buttons/${KEY}/playing?asks=1`), e)).headers.get("server-timing")));
-    assert.ok(asked.includes("asks"));
     assert.equal((await worker.fetch(get("/health"), e)).headers.get("server-timing"), null);
-  } finally { f.restore?.(); }
-});
-
-// STEP A (2026-11-02): the stopwatch found the slow first open is the store's,
-// 26 keys read one call each on a cold copy. The per-preset keys go in one read.
-import { kvMany, kvJson, countedKV, KV_MANY_MAX } from "../services.js";
-
-// A store that answers many keys at once, as Cloudflare's does, counting its calls.
-function bulkStore(values = {}) {
-  const calls = [];
-  return {
-    calls,
-    async get(key) {
-      calls.push(key);
-      if (Array.isArray(key)) return new Map(key.map((k) => [k, values[k] ?? null]));
-      return values[key] ?? null;
-    },
-  };
-}
-
-test("many keys come back from one read, missing ones as null, and in reads of a hundred", async () => {
-  const kv = bulkStore({ a: "1", b: '{"n":2}' });
-  const got = await kvMany(kv, ["a", "b", "c", "a", null]);
-  assert.equal(kv.calls.length, 1, "one call");
-  assert.deepEqual([...got], [["a", "1"], ["b", '{"n":2}'], ["c", null]], "each key once, a missing one null");
-  assert.deepEqual(kvJson(got.get("b")), { n: 2 });
-  assert.equal(kvJson(got.get("c")), null);
-  assert.equal(kvJson("{not json"), null, "a broken value reads as nothing, as type json's catch did");
-  const many = bulkStore();
-  await kvMany(many, Array.from({ length: KV_MANY_MAX * 2 + 5 }, (_, i) => `k${i}`));
-  assert.deepEqual(many.calls.map((c) => c.length), [100, 100, 5]);
-  assert.equal((await kvMany(bulkStore(), [])).size, 0);
-});
-
-test("a store that reads one key at a time is asked key by key, and one that fails gives nulls", async () => {
-  const calls = [];
-  const single = { async get(k) { calls.push(k); return Array.isArray(k) ? null : `v:${k}`; } };
-  const got = await kvMany(single, ["a", "b"]);
-  assert.deepEqual([...got], [["a", "v:a"], ["b", "v:b"]]);
-  assert.deepEqual(calls.slice(1), ["a", "b"], "after the many-key ask, one each");
-  const broken = { get(k) { if (Array.isArray(k)) throw new TypeError("key must be a string"); return Promise.reject(new Error("down")); } };
-  assert.deepEqual([...(await kvMany(broken, ["a"]))], [["a", null]]);
-});
-
-test("the counted store counts a read per key, once the store has answered with them", async () => {
-  const e = { __kvTally: new Map() };
-  await countedKV(e, bulkStore({ "current:x": "s" })).get(["current:x", "current:y", "mark:x"]);
-  assert.deepEqual([...e.__kvTally], [["get|current", 2], ["get|mark", 1]]);
-  const e2 = { __kvTally: new Map() };
-  await countedKV(e2, { async get(k) { return Array.isArray(k) ? null : "v"; } }).get(["a", "b"]);
-  assert.equal(e2.__kvTally.size, 0, "a store that did not answer many keys has read none yet");
-});
-
-test("the Loaded page asks for the per-preset keys in one read, and reads none of them again", async () => {
-  const e = env();
-  e.ENDLESS = JSON.stringify({ mode: "live", dailyRuns: 12,
-    presets: [{ button: 5, dj: "hank", playlist: P(5), hours: 4, topupMinutes: 20, batchMinutes: 45 }] });
-  const inner = e.PROGRAMS.get.bind(e.PROGRAMS);
-  const asked = [];
-  e.PROGRAMS.get = async (key, opts) => {
-    asked.push(key);
-    if (Array.isArray(key)) return new Map(await Promise.all(key.map(async (k) => [k, await inner(k)])));
-    return inner(key, opts);
-  };
-  await e.PROGRAMS.put(`current:${P(4)}`, "a-programme");
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(res.status, 200);
-    const many = asked.filter(Array.isArray);
-    assert.equal(many.length, 1, "one read for them all");
-    assert.ok(many[0].includes(`current:${P(4)}`) && many[0].includes(`mark:${P(5)}`), many[0].join(" "));
-    const again = asked.filter((k) => typeof k === "string" && many[0].includes(k));
-    assert.deepEqual(again, [], "none of them read on its own");
-  } finally { f.restore?.(); }
-});
-
-// STEP B (2026-11-02): the reads after the tiles waited for each other, about
-// 250 ms in a row. They start beside the tiles and are shared: the endless
-// state, the helper's view and the speakers' readings are read once each.
-test("the Loaded page reads the endless state, the log and the speakers' readings once each", async () => {
-  const e = env();
-  e.HELPER_SECRET = "h";
-  e.ENDLESS = JSON.stringify({ mode: "live", dailyRuns: 12,
-    presets: [{ button: 5, dj: "hank", playlist: P(5), hours: 4, topupMinutes: 20, batchMinutes: 45 }] });
-  const ops = [];
-  const getStub = e.STATION.get.bind(e.STATION);
-  e.STATION.get = (id) => { const stub = getStub(id);
-    return { fetch: (u, init) => { ops.push(JSON.parse(init.body).op); return stub.fetch(u, init); } }; };
-  const keys = [];
-  const kvGet = e.PROGRAMS.get.bind(e.PROGRAMS);
-  e.PROGRAMS.get = (k, o) => { if (typeof k === "string") keys.push(k); return kvGet(k, o); };
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(res.status, 200);
-    const n = (op) => ops.filter((o) => o === op).length;
-    // The page's own three readers (the owed count, the guest DJ's band, the
-    // house DJs) share one; the other is the curator's check for waiting work.
-    assert.equal(n("endless-get"), 2, `the endless state, was four (ledger: ${ops.join(" ")})`);
-    assert.equal(n("endless-list"), 1, "the log once");
-    assert.ok(n("helper-get") <= 2, `the helper's view shared (${n("helper-get")} reads: the bar's and the player's own)`);
-    const readings = keys.filter((k) => k.startsWith("reading:"));
-    assert.deepEqual(readings, ["reading:pro-plus"], "each speaker's reading once");
-    for (const lap of ["owed", "bar", "guest-dj", "house-djs", "curator", "helper-key", "lan-band"]) {
-      assert.match(res.headers.get("server-timing"), new RegExp(`\\b${lap};dur=`), lap);
-    }
   } finally { f.restore?.(); }
 });
 
@@ -308,7 +177,7 @@ test("the app's pages link the shared sheet and keep their own rules inline afte
   const e = env();
   const f = installFetch({ contents: [track("t1")] });
   try {
-    for (const path of [`/buttons/${KEY}`, `/buttons/${KEY}/djs`, `/buttons/${KEY}/wiim`, `/buttons/${KEY}/hank`, `/notes/${KEY}`]) {
+    for (const path of [`/buttons/${KEY}/djs`, `/buttons/${KEY}/wiim`, `/buttons/${KEY}/hank`, `/notes/${KEY}`]) {
       const res = await worker.fetch(get(path), e);
       const html = await res.text();
       assert.ok(html.includes(`<link rel="stylesheet" href="${APP_CSS_PATH}">`), path);

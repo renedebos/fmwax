@@ -15,7 +15,7 @@
 // The rules are the route's own, unchanged: KV and the ledger first, Spotify
 // only when the helper says something changed or a cap ran out (MC-29).
 import { sameSecret } from "./claim.js";
-import { findDj, guestAsks, guestHolders, newestOn } from "./house.js";
+import { findDj, guestHolders, newestOn } from "./house.js";
 import { helperGot, helperViewOf, housePlayer, nowAnswer, pauseNoteBeside, roomPlaying } from "./now.js";
 import { parseRoomDevices, parseSpeakers, readReadings, speakerSlug } from "./room.js";
 import { PLAYER_DEADLINE_MS, throttledUntil, withBudget } from "./services.js";
@@ -40,12 +40,9 @@ export async function answerLook(request, env, url, m) {
   env.__watch?.lap("guests");
   const newest = newestOn(Object.values(holders).filter((h) => !h.failed).map((h) => h.on));
   const readAt = newestOn(Object.values(recs).filter(Boolean));
-  // And the asks under the guests' bands, only for a page showing one in
-  // flight (?asks=1): a ledger read a poll is worth it only then.
-  const askSig = url.searchParams.get("asks") === "1" ? (await guestAsks(env, holders)).sig : null;
-  if (askSig !== null) env.__watch?.lap("asks");
-  const extra = { ...(newest ? { guestsAt: newest } : {}), ...(readAt ? { readAt } : {}),
-    ...(askSig !== null ? { asks: askSig } : {}) };
+  // (The asks under the guests' bands, ?asks=1, went with the Loaded tab that
+  // drew them, 2026-12-19: a DJ's own page says where an ask stands.)
+  const extra = { ...(newest ? { guestsAt: newest } : {}), ...(readAt ? { readAt } : {}) };
   const throttle = await throttledUntil(env);
   env.__watch?.lap("throttle");
   // THE HOUSE'S KEPT ANSWER FIRST (MC-29): one ledger call brings the

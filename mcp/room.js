@@ -23,23 +23,6 @@ export const ITEMS_TTL_MS = 5 * 60 * 1000;
 // old count and cover, indefinitely, as if it were current.
 export const ROOM_TILE_STALE_MAX_MS = 24 * 60 * 60 * 1000;
 
-// How recently a programme must have been published for its button to be
-// marked "new" on the wall. A WINDOW, not "a programme is loaded" — that is
-// true of most buttons most of the time and would pin the marker on forever,
-// which is a badge that cannot be false and so says nothing.
-//
-// TWENTY-FOUR HOURS, cut from seven days on 2026-09-09. The seven-day span was
-// reasoned from the reader — "long enough that somebody told about a set has
-// probably not heard it" — and it ignored the writing RATE. This house cuts
-// sets most days across a dozen DJs, so a week-wide window caught nearly every
-// button at once and the owner had a wall of red flags: a badge that marks
-// everything marks nothing, which is the same failure its own comment warns
-// about, arrived at from the other end. A day is what "new" can mean on a wall
-// that changes daily. If the house ever goes quiet for weeks, this is the
-// number to raise again — the window should track how often sets are cut, not
-// how long a person takes to listen.
-export const ROOM_NEW_PROGRAM_MS = 24 * 60 * 60 * 1000;
-
 // The one tile that is not a DJ. Its button comes from the house like the
 // others' — `{ button = 6, archive = true }` — and a house with no such entry
 // has no archive on the wall and no card for it.

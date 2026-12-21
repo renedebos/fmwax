@@ -508,17 +508,6 @@ test("the watch's nudge (a press by voice, Play on a page, a DJ put on) writes n
     .filter((f) => /lastLook\s*=\s*0/.test(readFileSync(new URL(f, dir), "utf8")));
   assert.deepEqual(byHand, []);
 });
-test("waiting: Loaded shows Hank's preset under House DJs and never calls it endless; the twin does", async () => {
-  const sp = spotify({ now: null });
-  try {
-    const page = await get(waitingHouse(), `/buttons/${KEY}`);
-    assert.match(page, /5 is the house DJs, each with about an hour of their songs: ask one for a set and it lands there\./);
-    assert.match(page, /each hold one DJ's songs on their own preset, about an hour/);
-    assert.doesNotMatch(page, /each endless on their own preset|each play one DJ, endless/);
-    assert.match(page, /House DJs[\s\S]{0,600}Hank/);
-    assert.match(await get(house(), `/buttons/${KEY}`), /5 is the house DJs, each endless on their own preset\./);
-  } finally { sp.restore(); }
-});
 test("waiting: a house with no WiiM addresses lists preset 5 as Hank's on Speakers, with what it holds and not \"endless\"", async () => {
   const { ownPresetRows } = await import("../house.js");
   const sp = spotify({ now: null });

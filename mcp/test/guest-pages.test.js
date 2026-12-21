@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import worker, { __test } from "../worker.js";
 import { makeEnv, installFetch, installTidalFetch, track } from "./harness.js";
-import { fingerprintUris } from "../station.js";
+import { fingerprintUris, station } from "../station.js";
 import { PERSONAS } from "../djs.js";
 import { barWords } from "../programs.js";
 import { ARCHIVE } from "../archive-identity.js";
@@ -129,118 +129,7 @@ test("the day a request was asked, on the house's calendar", () => {
 
 // ------------------------------------------------------ the presets page
 
-test("after the switch-over each guest is a tall band saying whose set is on it and since when; the rest are slim under one line", async () => {
-  const f = installFetch({ contents: Array.from({ length: 14 }, (_, i) => track(`h${i}`)) });
-  const td = installTidalFetch({ contents: Array.from({ length: 11 }, (_, i) => String(i + 1)) });
-  try {
-    const e = flipEnv();
-    const at = minutesAgo(2);
-    await putOn(e, GS, { dj: "hank", ref: "deep-cuts", at,
-      program: { slug: "deep-cuts", by: HANK, title: "Deep cuts for a Sunday" } });
-    // A request's set: no program, so the listener's own words.
-    await putOn(e, GT, { dj: "dr-funkenstein", ref: "request r-9", at });
-    await e.PROGRAMS.put(`ask:${GT}`, JSON.stringify({ requestId: "r-9", text: "piano trios, late", at }));
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(res.status, 200);
-    const html = await res.text();
-    // "loaded 20:02" (2026-09-23): "since" read as something still running.
-    const since = nbsp(loadedWords(houseClockWords(e, at)));
-
-    const one = bandOf(html, 1);
-    assert.match(one, /^<li class="band fixed guest live tall" data-btn="1" data-name="DJ Guest" data-rest="Deep cuts for a Sunday">/);
-    assert.ok(one.includes(`<a class="bfill" href="/buttons/${KEY}/hank" aria-label="Open ${HANK} — their set is on DJ Guest, preset 1">`),
-      "the band opens the page of the DJ on it");
-    assert.ok(one.includes(`<span class="beyebrow" aria-hidden="true">DJ Guest</span><h3 class="bname"><span class="vh">DJ Guest: </span>${HANK}</h3>` +
-      `<span class="bsum bset">Deep cuts for a Sunday</span><span class="bmeta">14\u00a0tracks, ${since}</span>`), one);
-    assert.ok(one.includes(`<form method="post" action="/buttons/${KEY}/guest/play" class="bplay"><input type="hidden" name="btn" value="1">` +
-      `<input type="hidden" name="device" value="Pro Plus" data-wall>`));
-    assert.match(one, /aria-label="Play DJ Guest on Pro Plus"/);
-
-    const two = bandOf(html, 2);
-    assert.match(two, /^<li class="band fixed guest live tall" data-btn="2"/);
-    assert.ok(two.includes(`<h3 class="bname"><span class="vh">DJ Guest · Tidal: </span>${FUNK}</h3>` +
-      `<span class="bsum bset">“piano trios, late”</span><span class="bmeta">11\u00a0tracks, ${since}</span>`), two);
-    assert.ok(two.includes(`<span class="bsrc">Tidal</span><span class="bnote gpress">Press 2</span>` +
-      `<a class="bopen" href="https://listen.tidal.com/playlist/${GT}" rel="noopener noreferrer">Open in Tidal<span class="arr" aria-hidden="true">&nbsp;<svg class="ic"`));
-    assert.ok(!two.includes("<form"), "nothing here can start Tidal");
-
-    // THE SLIM GROUP IS GONE (2026-09-22, the owner). The stations and the
-    // archive used to follow the guests here, by name and number, which is
-    // what the Speakers tab lists per speaker and plays the Spotify ones of.
-    // This tab is the guests: what is loaded, and whose it is.
-    assert.ok(!html.includes("Started from the remote"), "no line, and no group under it");
-    assert.ok(!/<li class="band fixed slim/.test(html), "no slim bands of any kind");
-    assert.ok(!html.includes("Jazz FM"), "a station's name is the Speakers tab's");
-    assert.ok(!/<li[^>]*data-dj=/.test(html), "no DJ holds a preset any more");
-    // The help says what the page is now.
-    assert.match(html, /Each row says whose set it is and since when/);
-    assert.ok(!html.includes("<b>To move a DJ</b>"), "nothing to move: no preset takes a DJ");
-    // The request-preset paragraph folded into the first (2026-09-23): the line above the
-    // bands already says a new set replaces the one before.
-    assert.match(html, /<b>1<\/b> holds your last request on Spotify, <b>2<\/b> holds your last request on Tidal/);
-  } finally { td.restore(); f.restore(); }
-});
-
-test("a guest band names a Talk set, a set nobody is recorded for, an empty guest, and a set from before today by its day", async () => {
-  const f = installFetch({ contents: [track("a"), track("b")] });
-  const td = installTidalFetch({ contents: [] });
-  try {
-    const e = flipEnv();
-    await putOn(e, GS, { ref: "talk", at: new Date(Date.now() - 3.5 * 86400000).toISOString() });
-    let html = await page(e, `/buttons/${KEY}`);
-    const one = bandOf(html, 1);
-    assert.ok(one.includes(`<span class="bfill"><span class="beyebrow" aria-hidden="true">DJ Guest</span>` +
-      `<h3 class="bname"><span class="vh">DJ Guest: </span>A set from Talk</h3><span class="bsum bset">Asked for on the Talk tab</span>`),
-    "no DJ named, so no page to open");
-    assert.match(one, /<span class="bmeta">2\u00a0tracks, loaded\u00a0[A-Z][a-z]{2}\u00a0\d\d:\d\d<\/span>/,
-      "the day, when it went on before today");
-    // TALK'S OWN WORDS (2026-09-27): replace_playlist keeps them as ask: with no request id, and the band says them.
-    await e.PROGRAMS.put(`ask:${GS}`, JSON.stringify({ text: "Vibe, an easy end-of-day hour", at: new Date().toISOString() }));
-    const said = bandOf(await page(e, `/buttons/${KEY}`), 1);
-    assert.ok(said.includes(`A set from Talk</h3><span class="bsum bset">\u201cVibe, an easy end-of-day hour\u201d</span>`), said);
-    await e.PROGRAMS.delete(`ask:${GS}`);
-    // Nothing on the Tidal guest and no record: nobody, and the one thing to do.
-    const two = bandOf(html, 2);
-    assert.match(two, /<span class="vh">DJ Guest · Tidal: <\/span>Nobody yet<\/h3><span class="bsum bset">Ask any DJ — a set on Tidal lands here<\/span>/);
-    assert.ok(!two.includes("Press 2"), "no press on an empty preset");
-    // A set with no record — a hand edit, or a write that could not record — is a set, not nobody.
-    await e.PROGRAMS.delete(`on:${GS}`);
-    html = await page(e, `/buttons/${KEY}`);
-    assert.match(bandOf(html, 1), /<span class="vh">DJ Guest: <\/span>A set<\/h3><span class="bmeta">2\u00a0tracks<\/span>/);
-  } finally { td.restore(); f.restore(); }
-});
-
-test("before the switch-over the DJs' bands are as they were, the dark guests tall with no Play, and no guest record is read", async () => {
-  const f = installFetch({ contents: [track("a")] });
-  try {
-    const e = darkEnv();
-    const read = [];
-    const inner = e.PROGRAMS.get.bind(e.PROGRAMS);
-    e.PROGRAMS.get = async (k, ...rest) => { read.push(String(k)); return inner(k, ...rest); };
-    const html = await page(e, `/buttons/${KEY}`);
-    const order = [...html.matchAll(/<li class="band[^"]*" data-btn="(\d+)"/g)].map((m) => Number(m[1]));
-    // 6, the archive, had a band under a line after these until 2026-09-22;
-    // the Speakers tab lists the twelve now. 7 was always one of these.
-    assert.deepEqual(order, [1, 2, 3, 7], "number order, and no archive after them");
-    for (const n of [1, 2]) {
-      const g = bandOf(html, n);
-      assert.match(g, /^<li class="band fixed guest tall" data-btn="\d">/);
-      assert.match(g, /Not live yet<\/h3><span class="bsum bset">Being saved on the speakers<\/span><span class="bmeta">The Speakers tab says how\. Sets still go to the DJs’ own presets\.<\/span>/);
-      assert.ok(!g.includes("<form") && !g.includes("<a "), "no Play and no page");
-    }
-    const prof = bandOf(html, 3);
-    assert.match(prof, /^<li class="band" data-btn="3" data-dj="the-librarian" data-name="The Librarian" data-rest="[^"]+">/);
-    assert.ok(prof.includes(`<a class="bnum" href="/buttons/${KEY}/the-librarian" tabindex="-1" aria-hidden="true">3</a>`));
-    assert.ok(prof.includes(`<form method="post" action="/buttons/${KEY}/the-librarian/play" class="bplay">`));
-    assert.ok(!html.includes("Started from the remote"), "no line under the wall");
-    assert.match(html, /<b>To move a DJ<\/b>/, "the DJs still move");
-    assert.match(html, /the name is the DJ who has it/);
-    assert.match(html, /<b>A request preset<\/b> is nobody's: once it is live/);
-    assert.deepEqual(read.filter((k) => /^(on|ask):/.test(k)), [], "no guest record read while the guests are dark");
-  } finally { f.restore(); }
-});
-
-test("a guest's Play starts its playlist on the speaker chosen and comes back to the presets page; Tidal and a number that is no guest are refused", async () => {
+test("a guest's Play starts its playlist on the speaker chosen and comes back to Speakers; Tidal and a number that is no guest are refused", async () => {
   const f = installFetch({ contents: [track("a")] });
   const cap = playBodies();
   try {
@@ -248,13 +137,10 @@ test("a guest's Play starts its playlist on the speaker chosen and comes back to
     const res = await worker.fetch(post(`/buttons/${KEY}/guest/play`, "btn=1&device=Pro+Plus"), e);
     assert.equal(res.status, 303);
     // The fake never confirms a play, so the outcome is "stuck", as a DJ's is.
-    assert.equal(res.headers.get("location"), `/buttons/${KEY}?played=stuck&g=1&on=Pro%20Plus`);
+    // No page sends a guest's Play without naming itself any more (the Loaded
+    // tab's bands did): Speakers says how it went.
+    assert.equal(res.headers.get("location"), `/buttons/${KEY}/wiim?kp=stuck&k=1&kon=pro-plus`);
     assert.equal(cap.bodies.at(-1).context_uri, `spotify:playlist:${GS}`);
-    const back = await page(e, res.headers.get("location"));
-    assert.match(back, /<p class="quietline" role="status">Spotify accepted it, but DJ Guest is not playing on Pro Plus — the speaker may be asleep/);
-    // Only what the Worker can check is printed.
-    assert.ok(!(await page(e, `/buttons/${KEY}?played=asleep&g=9&on=Pro+Plus`)).includes("device list"), "no guest 9, no line");
-    assert.match(await page(e, `/buttons/${KEY}?played=asleep&g=1&on=Kitchen`), /That speaker is not in Spotify(?:&#39;|')s device list right now/);
     const tidal = await worker.fetch(post(`/buttons/${KEY}/guest/play`, "btn=2&device=Pro+Plus"), e);
     assert.equal(tidal.status, 400);
     assert.match(await tidal.text(), /DJ Guest · Tidal is on Tidal, which cannot be started from a page — playback from here goes through Spotify Connect\. Press 2 on the remote\./);
@@ -444,21 +330,6 @@ test("the play forms (MC-19 stage 3b): a playable key is a form and nothing else
     const pro = html.slice(html.indexOf('data-slug="pro-plus" aria-label'), html.indexOf('data-slug="ultra" aria-label'));
     assert.equal((pro.match(/<form method="post"/g) ?? []).length, 4, "the Pro Plus's are forms");
   } finally { restore2(); f2.restore(); }
-});
-
-test("the Loaded tab names a key's set the way the Speakers tab does, in the now bar", async () => {
-  const f = installFetch({ contents: [track("a")] });
-  const restore = playerOn("Pro Plus", P(5));
-  try {
-    const e = KEYED();
-    await readPro(e);
-    const html = await page(e, `/buttons/${KEY}`);
-    // The now bar says it; since 2026-09-24 no line above the wall repeats it (the owner).
-    assert.match(html, /Pro Plus · preset 5, Scratch/);
-    assert.ok(!html.includes('id="nowline"'), "one sentence, not two");
-    // No band lights: a legacy key is not a band, and /playing's btn stays null for it.
-    assert.ok(!/<li class="band[^"]*\bplaying\b/.test(html), "no band lit");
-  } finally { restore(); f.restore(); }
 });
 
 // PAUSE AND PLAY ON THE SPEAKER BLOCK (MC-20, tasks/done/mc20-speaker-pause.md).
@@ -880,20 +751,18 @@ test("the bar speaks for one speaker (2026-09-23): quiet is said of that speaker
   assert.equal(barWords({ state: "quiet" }).one, "Not on Spotify");
 });
 
-test("/playing?fresh=1 reads past the memo, and names what the bar may pause", async () => {
+test("/playing names what the bar may pause, and reads Spotify each time in a house with no helper", async () => {
   const f = installFetch({ contents: [track("a")] });
   let restore = playerHeld("Pro Plus", P(5));
   try {
     const e = KEYED();
     await readPro(e);
-    await page(e, `/buttons/${KEY}`); // the wall seeds the memo
     const now = await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json();
     assert.equal(now.pausable, "Pro Plus");
     restore(); restore = playerHeld(null);
-    const memo = await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json();
-    assert.equal(memo.state, "playing", "the memo still says playing");
     const fresh = await (await worker.fetch(get(`/buttons/${KEY}/playing?fresh=1`), e)).json();
     assert.equal(fresh.state, "quiet", "fresh reads Spotify again");
+    assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json()).state, "quiet", "and so does a plain ask: no page lends its read any more");
   } finally { restore(); f.restore(); }
 });
 
@@ -919,7 +788,7 @@ test("/playing says QUIET for a session Spotify has paused (2026-09-22); the pre
   } finally { restore(); f.restore(); }
 });
 
-test("/playing names a live guest's band by its number, and a quick player lights it in the page", async () => {
+test("/playing names a live guest's key by its number", async () => {
   const f = installFetch({ contents: [track("cs")] });
   const inner = globalThis.fetch;
   globalThis.fetch = async (u, init = {}) => {
@@ -957,34 +826,24 @@ test("/playing names a live guest's band by its number, and a quick player light
         list: "https://open.spotify.com/playlist/GUESTSPOTIFY0000000001" });
     assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), darkEnv())).json()).btn, null,
       "a dark guest lights nothing");
-    const one = bandOf(await page(e, `/buttons/${KEY}`), 1);
-    assert.match(one, /^<li class="band fixed guest live tall playing" data-btn="1"/);
-    assert.match(one, /aria-label="Playing now: Cold Sweat — James Brown"/);
-    assert.match(one, /aria-label="Pause DJ Guest"/);
   } finally { globalThis.fetch = inner; f.restore(); }
 });
 
-test("a page left open learns a guest took a newer set: the page and /playing read the same time, and a newer put moves it", async () => {
+test("/playing says when a guest last took a set, and a newer put moves it", async () => {
   const f = installFetch({ contents: [track("a"), track("b")] });
   try {
     const e = flipEnv();
     const at = minutesAgo(5);
     await putOn(e, GS, { dj: "hank", ref: "deep-cuts", at,
       program: { slug: "deep-cuts", by: HANK, title: "Deep cuts for a Sunday" } });
-    const html = await page(e, `/buttons/${KEY}`);
-    const drawn = Number(html.match(/data-guests-at="(\d+)"/)?.[1]);
-    assert.equal(drawn, Date.parse(at), "the page carries the newest set's time");
-    assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json()).guestsAt, drawn,
-      "and /playing says the same, so a page left open does not reload for nothing");
+    assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json()).guestsAt, Date.parse(at),
+      "the newest set's time");
     const later = minutesAgo(1);
     await putOn(e, GT, { dj: "dr-funkenstein", ref: "request r-1", at: later });
     assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json()).guestsAt, Date.parse(later),
       "a newer set on either guest moves it");
-    assert.match(bandOf(html, 1), /data-rest="Deep cuts for a Sunday"/,
-      "the band keeps its own line for when the music leaves it");
     // No set on any guest: nothing to compare, and no field.
     const bare = flipEnv();
-    assert.ok(!(await page(bare, `/buttons/${KEY}`)).includes('data-guests-at="'));
     assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), bare)).json()).guestsAt, undefined);
   } finally { f.restore(); }
 });
@@ -1010,9 +869,10 @@ test("the DJs tab: a house DJ with a set on a guest shows under House DJs and Yo
     assert.match(asked, /data-btns="1"/);
     assert.ok(asked.includes(`aria-label="Open ${VIBE} — their set is on preset 1 (DJ Guest)"`));
     assert.ok(!html.includes("1·9"), "no shared square");
-    // Its ▶ plays the asked set, as the Loaded band's does (the owner, the
-    // same evening: "why is there no play disc on preset 1?").
-    assert.match(asked, new RegExp(`<form class="dplay" method="post" action="/buttons/${KEY}/guest/play"><input type="hidden" name="btn" value="1">`));
+    // Its ▶ plays the asked set (the owner, the same evening: "why is there
+    // no play disc on preset 1?"): the Play of her own page, which is where
+    // it comes back to and says how it went.
+    assert.match(asked, new RegExp(`<form class="dplay" method="post" action="/buttons/${KEY}/vibe/play"><input type="hidden" name="device"`));
     assert.match(asked, /aria-label="Play Vibe's set on preset 1"/);
     assert.ok(!asked.includes("endless"), "not her endless");
     // Requests first, then the guest DJ, then the house DJs (the owner, the same evening).
@@ -1026,7 +886,7 @@ test("the DJs tab: a house DJ with a set on a guest shows under House DJs and Yo
       headers: { authorization: `Bearer ${e.HELPER_SECRET}`, "content-type": "application/json" },
       body: JSON.stringify({ speakers: [{ name: "Pro Plus", state: "stop", source: "Spotify" }] }) }), e);
     e.STATION.endless.hands = async () => ({ ok: true });
-    assert.match(await prof(), new RegExp(`<form class="dplay" method="post" action="/buttons/${KEY}/wiim/key"><input type="hidden" name="btn" value="2"><input type="hidden" name="device" value="Pro Plus"><input type="hidden" name="back" value="loaded">`));
+    assert.match(await prof(), new RegExp(`<form class="dplay" method="post" action="/buttons/${KEY}/wiim/key"><input type="hidden" name="btn" value="2"><input type="hidden" name="device" value="Pro Plus"><input type="hidden" name="back" value="dj:the-librarian">`));
   } finally { f.restore(); }
 });
 
@@ -1051,11 +911,11 @@ test("the DJs tab says which guest a DJ's set is on and counts them as on a pres
     // Before the switch-over the words are as they were.
     const dark = await page(darkEnv(), `/buttons/${KEY}/djs`);
     assert.match(dark, /A number is the preset they\s+hold on the WiiM remote/);
-    assert.ok(dark.includes("drop it on a number"));
+    assert.ok(!dark.includes("drop it on a number"), "the hold-and-drop went in September; its last sentence went with the Loaded tab");
   } finally { f.restore(); }
 });
 
-test("an ask bound for a guest shows under its band — on its way, then passed on, with who and when — and the DJ page keeps the passed row open", async () => {
+test("an ask bound for a guest: the flash names the preset, and the DJ page keeps the passed row open", async () => {
   const f = installFetch({ contents: [track("a")] });
   try {
     const e = flipEnv({ REQUESTS_ENABLED: "true", AUTOFULFILL_ENABLED: "true" });
@@ -1064,33 +924,17 @@ test("an ask bound for a guest shows under its band — on its way, then passed 
     // The flash names the DJ and the preset the set lands on.
     assert.match(await page(e, `/buttons/${KEY}/hank?ask=sent`),
       /Request sent to Hank\. When it is ready it goes on preset 1 \(DJ Guest\), replacing the set there\./);
-    // The presets page says it under band 1, and marks what a page left open compares.
-    const html = await page(e, `/buttons/${KEY}`);
-    assert.match(html, new RegExp(`<li class="bandreq"><a href="/buttons/${KEY}/hank">Asked ${HANK} at \\d\\d:\\d\\d — on its way`));
-    const at = html.indexOf('class="bandreq"');
-    assert.ok(html.indexOf('data-btn="1"') < at && at < html.indexOf('data-btn="2"'), "under band 1");
-    const drawn = html.match(/data-asks="([^"]*)"/)?.[1];
-    assert.ok(drawn, "the page marks an ask in flight");
-    assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing?asks=1`), e)).json()).asks, drawn);
-    assert.equal((await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json()).asks, undefined,
-      "no ledger read without ?asks=1");
-    // Passed on: the line says who, and leads to their page, whose row stands open with the reason.
-    await callTool(e, "decline_request", { request_id: drawn.split(":")[0], reason: "not my shelf" }, { remaining: 40 });
-    assert.notEqual((await (await worker.fetch(get(`/buttons/${KEY}/playing?asks=1`), e)).json()).asks, drawn,
-      "a page left open sees it move");
-    const after = await page(e, `/buttons/${KEY}`);
-    assert.match(after, new RegExp(`<li class="bandreq off why"><a href="/buttons/${KEY}/hank">${HANK} passed on your ask at \\d\\d:\\d\\d: “not my shelf”`));
-    assert.ok(!after.includes("data-asks="), "nothing in flight, nothing to poll");
+    const asked = (await station(e, "list", { dj: "hank" })).rows[0];
+    assert.ok(asked?.id, "the ask is on the ledger");
+    // Passed on: their page's row stands open with the reason.
+    await callTool(e, "decline_request", { request_id: asked.id, reason: "not my shelf" }, { remaining: 40 });
     const hank = await page(e, `/buttons/${KEY}/hank`);
     assert.match(hank, /<details class="reqrow" open>/);
     assert.match(hank, /<p class="vpass">Passed on your last ask: “not my shelf”<\/p>/);
-    // A set landing on the guest since then retires the line.
-    await putOn(e, GS, { dj: "vibe", ref: "vibe-set", at: new Date(Date.now() + 1000).toISOString() });
-    assert.ok(!(await page(e, `/buttons/${KEY}`)).includes('class="bandreq'));
   } finally { f.restore(); }
 });
 
-test("music on none of the bands says where it is from, in the now bar", async () => {
+test("music on none of the keys says where it is from, in the now bar", async () => {
   const f = installFetch();
   const inner = globalThis.fetch;
   globalThis.fetch = async (u, init = {}) => {
@@ -1105,11 +949,10 @@ test("music on none of the bands says where it is from, in the now bar", async (
     const o = await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json();
     assert.equal(o.from, "the Replay playlist");
     assert.equal(o.btn, null);
-    const html = await page(e, `/buttons/${KEY}`);
+    const html = await page(e, `/buttons/${KEY}/wiim`);
     // The now bar says where it is from; the line above the wall is gone (2026-09-24).
     assert.match(html, /Pro Plus · the Replay playlist/);
     assert.ok(!html.includes('id="nowline"'));
-    assert.ok(!html.includes("guest live tall playing"), "and no band lights");
   } finally { globalThis.fetch = inner; f.restore(); }
 });
 
@@ -1516,7 +1359,7 @@ test("the meter has its own address, the old one still answers, and no tab is ad
   // masthead fell back to Arial Black under the Speakers tab that had them.
   assert.ok(html.includes("family=Archivo+Black&family=Archivo:"), "the house's fonts load on Use");
   const tabs = [...html.matchAll(/<a class="tab[^"]*" href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, [`/buttons/${KEY}/wiim`, `/buttons/${KEY}/djs`, `/notes/${KEY}`, `/buttons/${KEY}`]);
+  assert.deepEqual(tabs, [`/buttons/${KEY}/wiim`, `/buttons/${KEY}/djs`, `/notes/${KEY}`]);
   assert.match(html, new RegExp(`<a class="tab on" href="/buttons/${KEY}/wiim" aria-current="page">`));
   assert.equal((await worker.fetch(post(`/buttons/${KEY}/use`, ""), e)).status, 405);
   assert.equal((await worker.fetch(get(`/buttons/${"x".repeat(24)}/use`), e)).status, 404);
@@ -1582,18 +1425,18 @@ test("a house DJ's other set, on the Tidal requests preset, is started from its 
 // ask nobody has answered past twenty minutes says so under its band, with
 // the curator's last check-in and why it may be, without waiting the hour
 // the quiet note waits; list_requests and the curator's last day say it too.
-test("an ask unanswered past twenty minutes: the band says the curator may have hit its plan's limit", async () => {
+test("an ask unanswered past twenty minutes: the DJ's page says the curator may have hit its plan's limit", async () => {
   const f = installFetch({ contents: [track("a")] });
   const realNow = Date.now;
   try {
     const e = flipEnv({ REQUESTS_ENABLED: "true", AUTOFULFILL_ENABLED: "true" });
     assert.equal((await worker.fetch(post(`/buttons/${KEY}/hank/request`, "mood=kids+songs&length=60&service=spotify"), e)).status, 303);
     await e.PROGRAMS.put("curator:seen", JSON.stringify({ at: realNow() - 5 * 60 * 1000 }));
-    assert.match(await page(e, `/buttons/${KEY}`), /Asked [^<]* — on its way/, "a fresh ask is on its way");
+    assert.doesNotMatch(await page(e, `/buttons/${KEY}/hank`), /last checked in/, "a fresh ask is on its way");
     // Twenty-five minutes on, still pending, the curator last seen thirty ago.
     Date.now = () => realNow() + 25 * 60 * 1000;
-    const html = await page(e, `/buttons/${KEY}`);
-    assert.match(html, /Asked [^<]* — waiting on the curator, who last checked in (on \w+ )?at \d\d:\d\d: its Claude or ChatGPT plan may have hit its limit/);
+    const html = await page(e, `/buttons/${KEY}/hank`);
+    assert.match(html, /The curator, who makes the sets, last checked in (on \w+ )?at \d\d:\d\d, so nothing is making it yet\. If its Claude or ChatGPT plan has hit its limit/);
     const out = await __test.callTool(e, "list_requests", {}, { remaining: 40 });
     assert.equal(out.waiting_too_long.asks, 1);
     assert.equal(out.waiting_too_long.endless_jobs, 0);

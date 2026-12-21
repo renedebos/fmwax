@@ -72,243 +72,8 @@ test("a wrong key is a bare 404 on all three routes", async () => {
 
 // ------------------------------------------------------------------ the grid
 
-test("the grid lists all ten DJs and the archive, in button order", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("aaa"), track("bbb")] });
-  try {
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(res.status, 200);
-    const html = await res.text();
-    for (const name of ["Dr. Funkenstein", "Hank", "The Librarian", "Vibe",
-      "Soul", "Genre", "Deep Dive",
-      "Pub Rock", "Gatefold"]) {
-      assert.ok(html.includes(name), `missing ${name}`);
-    }
-    // THE ARCHIVE IS NOT ON THIS WALL since 2026-09-22 (the owner). Its band
-    // was the twelve's echo of the speakers' reading, which the Speakers page
-    // already shows and plays; its door survives on the DJs tab.
-    assert.ok(!html.includes(ARCHIVE.name), "the archive is the Speakers tab's, not this one's");
-    // Button order, not registry order, for every preset a page can start;
-    // the archive, which only the remote starts, sits under the line after
-    // them since MC-18 stage 4. Pub Rock and Gatefold follow Deep Dive on 9
-    // and 10 (the three added 2026-08-29 sat there until the owner cut them,
-    // 2026-10-13; Pub Rock took KRS-One's seat when he merged into Hip Hop the
-    // same day, and Gatefold Chanson's when Chanson was cut). Since the cut
-    // of 2026-10-15 the Librarian is on 3, Genre on 7 and Deep Dive on 8, and
-    // 11, Hip Hop's, is empty.
-    assert.ok(html.indexOf("The Librarian") < html.indexOf("Vibe"));
-    assert.ok(html.indexOf(">Soul<") < html.indexOf(">Genre<"));
-    assert.ok(!html.includes("Started from the remote"), "and no line under the wall at all");
-    assert.ok(html.indexOf(">Deep Dive<") < html.indexOf(">Pub Rock<"));
-    assert.ok(html.indexOf(">Pub Rock<") < html.indexOf(">Gatefold<"));
-    // In the <meta description> now, for a tab and a link preview. It used to
-    // be a standfirst as well, and the assertion silently moved with it —
-    // "the grid leads with the buttons" below is what pins the removal.
-    assert.ok(html.includes(`content="The programs on the presets: whose set is on each, and since when."`));
-    // The archive is not playable from here, and since 2026-09-22 it is not
-    // HERE: no band, no line over it, no door.
-    assert.ok(!html.includes(`/buttons/${KEY}/archive`));
-    // Program Replay is aliased but has no preset and no card.
-    assert.ok(!html.includes("replay"));
-    // The one-line summary is back under each name (2026-09-05): it is the
-    // most useful sentence on the page for anyone choosing, and the grid
-    // had no line saying what a DJ is. The full brief stays on the DJ page.
-    // The Professor's "Programs by argument." stood here until he was cut
-    // (2026-10-15); the Librarian's line is on his 3 now.
-    assert.match(html, /<span class="bsum">Draws a fence around a subject/);
-    assert.match(html, /<span class="bsum">Deep 60s\/70s funk/);
-    assert.equal(res.headers.get("cache-control"), "no-store");
-    assert.ok(res.headers.get("content-security-policy").includes("spotifycdn.com"));
-  } finally { f.restore(); }
-});
-
-test("a warm tile cache keeps the grid to one external call", async () => {
-  const e = env();
-  const t = { name: "X", count: 3, runtime: "10:00", cover: null, at: Date.now() };
-  for (const n of [1, 2, 3, 4, 5, 7, 8, 19, 20, 21]) {
-    await putTile(e, P(n), t);
-  }
-  const f = installFetch();
-  try {
-    await worker.fetch(get(`/buttons/${KEY}`), e);
-    const spotifyCalls = f.calls.filter((c) => !c.includes("token"));
-    assert.deepEqual(spotifyCalls, ["GET /me/player"]);
-  } finally { f.restore(); }
-});
-
-test("a cold grid reads each playlist and caches the tile", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("aaa")] });
-  try {
-    await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.ok(f.calls.filter((c) => c.startsWith("GET /playlists/")).length >= 7);
-    const cached = await getTile(e, P(1));
-    assert.equal(cached.count, 1);
-    assert.ok(cached.at > 0);
-  } finally { f.restore(); }
-});
-
-test("a tile past its ten minutes is served as it is, and re-read after the page has gone out", async () => {
-  // The owner, 2026-09-12: "startup is quite slow for the preset page". A
-  // cold wall re-read every playlist in front of the page. Now the grid
-  // answers from the day-old cache at once and refreshes behind the
-  // response (ctx.waitUntil); the next load is fresh.
-  const e = env();
-  const old = { name: "Old Name", count: 3, runtime: "10:00", cover: null, at: Date.now() - 11 * 60 * 1000 };
-  for (const n of [1, 2, 3, 4, 5, 7, 8, 19, 20, 21]) await putTile(e, P(n), old);
-  const f = installFetch({ contents: [track("aaa")] });
-  // Spotify made slow for playlist reads: the page must not wait on them.
-  const fakeFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    if (String(url).includes("/playlists/")) await new Promise((r) => setTimeout(r, 600));
-    return fakeFetch(url, init);
-  };
-  const waits = [];
-  try {
-    const t0 = Date.now();
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e, { waitUntil: (p) => waits.push(p) });
-    const took = Date.now() - t0;
-    assert.equal(res.status, 200);
-    assert.ok(took < 400, `the page went out on the cache alone, in ${took} ms, not behind eleven slow reads`);
-    assert.ok(waits.length >= 1, "a refresh was handed to the runtime");
-    await Promise.all(waits);
-    assert.ok(f.calls.filter((c) => c.startsWith("GET /playlists/")).length >= 7, "then every stale tile was re-read");
-    const cached = await getTile(e, P(1));
-    assert.equal(cached.count, 1, "and written fresh");
-    assert.ok(Date.now() - cached.at < 5000);
-  } finally { globalThis.fetch = fakeFetch; f.restore(); }
-  // Without a request context the refresh runs inline, and a tile older
-  // than a day is not served at all: it is read in front of the page.
-  const e2 = env();
-  const ancient = { ...old, at: Date.now() - 25 * 60 * 60 * 1000 };
-  for (const n of [1, 2, 3, 4, 5, 7, 8, 19, 20, 21]) await putTile(e2, P(n), ancient);
-  const f2 = installFetch({ contents: [track("aaa")] });
-  try {
-    await worker.fetch(get(`/buttons/${KEY}`), e2);
-    assert.ok(f2.calls.filter((c) => c.startsWith("GET /playlists/")).length >= 7);
-  } finally { f2.restore(); }
-});
-
-test("the quiet line claims the account, never the room", async () => {
-  const e = env();
-  const f = installFetch();
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    // Since 2026-09-05 a quiet account gets no sentence at all — the playing
-    // band is where "playing" is said, and its absence is quiet. What must
-    // never appear is a claim about the ROOM, which this server cannot see.
-    assert.ok(!html.includes("Spotify is quiet"), "no line for quiet");
-    assert.ok(!html.includes('class="band playing"'));
-    assert.ok(!html.includes("The room is quiet"));
-    assert.ok(!html.includes("other sources on the speaker"),
-      "the implication does not need spelling out above the fold every time");
-    // But the fact it carried is real — press 6 and the archive plays where
-    // /me/player cannot see it — so it has to still be somewhere. It is in
-    // the footer, with the page's other mechanics, read once.
-    // A fragment that cannot straddle the source's own line wrap.
-    assert.match(html, /is what Spotify says is playing/);
-    assert.match(html, /whatever is plugged in — this page cannot see it/);
-  } finally { f.restore(); }
-});
-
-test("a playing playlist marks its own card and names the device", async () => {
-  const e = env();
-  const f = installFetch();
-  const inner = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    const u = new URL(String(url));
-    if (u.pathname === "/v1/me/player" && (init?.method ?? "GET") === "GET") {
-      return new Response(JSON.stringify({
-        is_playing: true,
-        item: { name: "Peace Piece", uri: "spotify:track:pp", type: "track",
-          duration_ms: 404000, artists: [{ name: "Bill Evans" }], album: { name: "A" } },
-        progress_ms: 1000,
-        device: { name: "Pro Plus" },
-        context: { uri: `spotify:playlist:${P(5)}` },
-      }), { headers: { "content-type": "application/json" } });
-    }
-    return inner(url, init);
-  };
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(!html.includes("SPOTIFY PLAYING"), "the line over the wall is gone; the band says it");
-    assert.ok(html.includes("Peace Piece"), "on the playing band's scrolling line");
-    assert.ok(html.includes("Soul")); // P(5) is button 5
-    assert.ok(html.includes('class="band playing"'));
-  } finally { globalThis.fetch = inner; f.restore(); }
-});
-
-test("a card counts nothing and dates nothing", async () => {
-  // The last of the figures to go. The date went first (four more words of
-  // mono at the width of a 131px column), then the button number and track
-  // count, and now the program tally — a number you look up rather than
-  // scan for, and one the DJ page's own shelf heading already carries. What
-  // the tally was really earning was the marker beside it, and that stayed.
-  const e = env();
-  await seedProgram(e, "one-aaa111", { created: "2026-08-28T10:00:00Z" });
-  await seedProgram(e, "two-bbb222", { created: "2026-08-29T10:00:00Z", title: "B" });
-  // A track on every button — the card offers Play only when there is something to play.
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(!html.includes("2 programs"));
-    assert.ok(!html.includes("newest 2026-08-29"));
-    assert.ok(!html.includes("cprogs"), "the span and its CSS both go");
-    // What a card is for still stands: which DJ, where a press lands.
-    assert.ok(html.includes("The Librarian"));
-    assert.match(html, /aria-label="Play The Librarian on Pro Plus"/);
-  } finally { f.restore(); }
-});
-
-test("the band's number is its key, and the count stays off the wall", async () => {
-  // The button number came off the card in August as the least trustworthy
-  // thing the page printed, and came back on 2026-09-05 as the band's black
-  // key: the remote has twelve numbered buttons and the wall's first job is
-  // to answer which one. It is still config, and the footer still says so.
-  // Track count and runtime stay on the DJ page's facts line.
-  const e = env();
-  const f = installFetch({ contents: [track("aaa"), track("bbb")] });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    // The wall's span and its CSS both went; the name is the Shelf's card
-    // line since the grid (2026-09-23), and the DJ page's grid's since board
-    // A (2026-09-25) — each rule scoped to its own page.
-    assert.ok(!html.includes('class="cmeta"'), "no span on the wall");
-    assert.ok([...html.matchAll(/[^}]*cmeta[^{]*\{/g)].every((m) =>
-      m[0].includes(".notes .card .cmeta") || m[0].includes(".djpage .djgrid .cmeta")),
-      "and no wall rule for one");
-    assert.match(html, new RegExp(`<a class="bnum" href="/buttons/${KEY}/the-librarian" tabindex="-1" aria-hidden="true">3</a>`), "the number is part of the row, not a door to the picker");
-    assert.ok(!html.includes("2 tracks"), "no count on the wall");
-    // The line that used to carry the archive's band and the rest of the
-    // twelve is gone (2026-09-22): this tab is the guests.
-    assert.ok(!html.includes("Started from the remote — press the number"));
-    // And the line answering "where does it play" stays, for a screen reader.
-    assert.match(html, /aria-label="Play [^"]+ on Pro Plus"/);
-  } finally { f.restore(); }
-});
-
 const daysAgo = (n) => new Date(Date.now() - n * 24 * 3600 * 1000).toISOString();
 const hoursAgo = (n) => new Date(Date.now() - n * 3600 * 1000).toISOString();
-
-test("a recently loaded program marks the count instead of taking a line", async () => {
-  // The title line said the same thing on the day a set landed and six months
-  // later. The marker expires, so it is worth the eye it catches — and what is
-  // actually loaded is one tap away on the DJ page, which still names it.
-  const e = env();
-  await seedProgram(e, "prog-ccc333", { title: "The Loaded One", created: hoursAgo(3) });
-  await e.PROGRAMS.put(`current:${P(3)}`, "prog-ccc333");
-  const f = installFetch();
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(html.includes(`<span class="cflag">new</span>`));
-    assert.ok(!html.includes("last loaded:"), "the line it replaces is gone");
-    assert.ok(!html.includes("The Loaded One"), "and so is the title, on this page");
-    // The flag lives INSIDE the link, and an aria-label replaces a link's
-    // contents — so a screen reader meets the mark only if the label says it.
-    assert.match(html,
-      /aria-label="Open The Librarian, preset 3 — a new set is on this preset"/);
-  } finally { f.restore(); }
-});
 
 // THE WINDOW IS A DAY, cut from seven on 2026-09-09. Seven days was reasoned
 // from how long a person takes to hear a set and ignored how often this house
@@ -325,34 +90,6 @@ test("the new flag lasts a day, not a week", async () => {
     const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
     assert.ok(!html.includes('<span class="cflag">'),
       "a set from twenty-five hours ago is not new; at a week it would be");
-  } finally { f.restore(); }
-});
-
-test("a program past the window is not new any more", async () => {
-  // The property that makes the badge worth showing: it can be false. A marker
-  // that is true whenever a program is loaded is on every card forever.
-  const e = env();
-  await seedProgram(e, "prog-ddd444", { title: "The Old One", created: daysAgo(30) });
-  await e.PROGRAMS.put(`current:${P(3)}`, "prog-ddd444");
-  const f = installFetch();
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(html.includes("The Librarian"), "the card still stands");
-    assert.ok(!html.includes('<span class="cflag">'), "and wears no flag");
-  } finally { f.restore(); }
-});
-
-test("a recent program that is not ON the button does not mark it", async () => {
-  // The marker means "the set on this button is new", not "this writer has
-  // published lately" — otherwise it sends you to press a button that plays
-  // something else. No `current:` pointer, so nothing is loaded.
-  const e = env();
-  await seedProgram(e, "prog-eee555", { title: "Published Not Loaded", created: daysAgo(1) });
-  const f = installFetch();
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(html.includes("The Librarian"), "the card still stands");
-    assert.ok(!html.includes('<span class="cflag">'), "and wears no flag");
   } finally { f.restore(); }
 });
 
@@ -660,15 +397,9 @@ test("a slow player read does not hold the page, and says so honestly", async ()
     assert.match(dj, /Play Hank/);
     assert.ok(!dj.includes('aria-current="true"'), "and marks nothing it cannot see");
 
-    // The grid no longer waits for the read at all (2026-09-12: "draw page
-    // first and fill now playing line a moment later"): it goes out pending,
-    // and its follow-up question gets the honest words for not knowing once
-    // the deadline has passed.
-    const t1 = Date.now();
-    const grid = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(Date.now() - t1 < 1000, "the grid went out before the player's deadline");
-    assert.match(grid, /<main class="page wall tabbed" data-base="[^"]+" data-pending="1">/);
-    assert.ok(!grid.includes('class="band playing"'), "and marks nothing it cannot see");
+    // The bar's question gets the honest words for not knowing once the
+    // deadline has passed.
+
     const now = await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json();
     assert.equal(now.state, "unknown");
     assert.match(now.notice, /what is playing is unknown/);
@@ -965,22 +696,6 @@ function playsOn(name) {
   return () => { globalThis.fetch = inner; };
 }
 
-test("the wall's Play goes where the masthead select says, not where a DJ was last started", async () => {
-  // Since 2026-09-05 the wall has one speaker select for the whole page and
-  // every play form carries its answer, so the label on a band and the room
-  // the press reaches are one fact and a person can see it. (The per-DJ
-  // memory this once set aside went in MC-28: there is one speaker.)
-  const e = env();
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /Play Hank on Pro Plus/, "the page's speaker, not Hank's memory");
-    assert.ok(!/Play Hank on Master Bedroom/.test(html));
-    const hank = html.match(/<li class="band" data-btn="2"[\s\S]*?<\/li>/)?.[0];
-    assert.match(hank, /<input type="hidden" name="device" value="Pro Plus" data-wall>/);
-  } finally { f.restore(); }
-});
-
 test("a play POST that names no device lands on the phone's choice", async () => {
   // The route's fallback, for a form or a caller that sends no device: the
   // phone's choice, then the default. The wall's forms do name one since
@@ -995,19 +710,6 @@ test("a play POST that names no device lands on the phone's choice", async () =>
   } finally { restore(); f.restore(); }
 });
 
-test("a chosen speaker that leaves the allowlist is forgotten, not offered", async () => {
-  // ROOM_DEVICES is config and can lose a speaker after a phone chose it.
-  // Offering it would promise a room the play route is about to refuse.
-  const e = env();
-  // A track on every button — a Play control needs a set behind it.
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(withPick(`/buttons/${KEY}`, "spk=kitchen"), e)).text();
-    assert.ok(!html.includes("Kitchen"));
-    assert.ok(html.includes("Play Hank on Pro Plus"));
-  } finally { f.restore(); }
-});
-
 test("a play that never reached the speaker is not remembered", async () => {
   const e = env();
   const f = installFetch();
@@ -1016,19 +718,6 @@ test("a play that never reached the speaker is not remembered", async () => {
     // was sent. Pinning the card to it would make the next press fail too.
     const res = await worker.fetch(post(`/buttons/${KEY}/hank/play`, form({ device: "Everywhere" })), e);
     assert.equal(res.headers.get("set-cookie"), null, "no choice written for a speaker nothing reached");
-  } finally { f.restore(); }
-});
-
-test("the grid leads with the buttons, not with a paragraph about them", async () => {
-  // Removed on 2026-08-30: it explained the page to somebody opening it for the
-  // hundredth time, and the cards say all of it. The description meta stays —
-  // that is for a tab and a link preview, and is never read twice.
-  const e = env();
-  const f = installFetch();
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(!/<p class="standfirst">/.test(html));
-    assert.ok(html.includes('<meta name="description"'));
   } finally { f.restore(); }
 });
 
@@ -1154,47 +843,6 @@ test("play_playlist reports an unverified start rather than a failure", async ()
   } finally { f.restore(); }
 });
 
-test("a Spotify outage is reported as unknown, not as quiet", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("aaa")], fail: { "GET /me/player": "down" } });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /could not be reached just now/);
-    assert.ok(!html.includes("Spotify is quiet"));
-    assert.ok(!html.includes('class="card playing"'));
-  } finally { f.restore(); }
-});
-
-test("the grid draws the DJ's own face, whatever the tile holds or how old it is", async () => {
-  // The cover used to come off the tile, so `stale` decided whether a day-old
-  // picture still stood in. It decides nothing on the grid any more: the face
-  // is the persona's, served from art/covers/, and the service's cover is
-  // never drawn here — which is what makes a DJ look the same on a Tidal
-  // button as on a Spotify one. The stale flag is still set by tileFor and
-  // still read on the DJ page for the count and runtime; that is not what
-  // this test checks.
-  const e = env();
-  const COVER = "https://image-cdn-fa.spotifycdn.com/image/" +
-    "ab67706c0000da849b33bed05637eb8fd569d306";
-  const tile = (age) => JSON.stringify({ name: "X", count: 3, runtime: "10:00",
-    cover: COVER, at: Date.now() - age });
-  for (const age of [2 * 3600 * 1000, 25 * 3600 * 1000]) {
-    await putTile(e, P(1), JSON.parse(tile(age)));
-    const f = installFetch({ contents: [track("aaa")], fail: { [`GET /playlists/${P(1)}`]: "down" } });
-    try {
-      const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-      // Since 2026-09-05 the wall draws no picture at all, and since
-      // 2026-09-11 no colour either: one slate family for every band (Full
-      // deleted), so the tile's cover decides nothing here whatever its age.
-      assert.match(html, /data-dj="dr-funkenstein" data-name="Dr\. Funkenstein"(?: data-rest="[^"]*")?>/, "button 1's band carries no colour");
-      assert.match(html, /data-dj="hank" data-name="Hank"(?: data-rest="[^"]*")?>/, "and neither does any other");
-      assert.ok(!html.includes("--dj-fill"), "the persona's colour is the sleeve's business now");
-      assert.ok(!html.includes(COVER), "the service's cover is not drawn, fresh or stale");
-      assert.ok(!html.includes("as cached"), "and nothing is claimed about the tile");
-    } finally { f.restore(); }
-  }
-});
-
 // A benched writer can publish from 2026-09-07, so a benched DJ's shelf fills
 // up — and "Load on preset" would post to a route that refuses, which is worse
 // than no control because it looks like one that works.
@@ -1221,13 +869,7 @@ test("a benched DJ's shelf is readable and offers no Put on preset", async () =>
   } finally { f.restore(); }
 });
 
-test("every band names the service its preset is on, and a benched DJ names none", async () => {
-  // The owner, 2026-09-06, with a photograph of the WiiM app's own preset
-  // list: every row there carries a small mark saying Spotify, Tidal or a
-  // link for a file. The wall does the same, so the two lists read as the
-  // same twelve things. The word stands on the right over the Play circle,
-  // beside the thing it explains, and it is a WORD — a logo would be a brand
-  // colour on a wall that just went quiet.
+test("a benched DJ with no crate names no service on the DJs tab", async () => {
   const e = env();
   // A mixed house is the case that matters: 12 on Tidal, the rest Spotify,
   // 6 the archive, and a DJ on the bench with no preset at all (Gatefold,
@@ -1243,35 +885,6 @@ test("every band names the service its preset is on, and a benched DJ names none
   const f = installFetch({ contents: [track("aaa")] });
   const td = installTidalFetch({ contents: ["1"] });
   try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    // The whole <li> for one band, so a mark belonging to the NEXT band
-    // cannot make this pass.
-    const band = (name) => {
-      const at = html.indexOf(`>${name}<`);
-      assert.ok(at > 0, `${name} is on the page`);
-      const open = html.lastIndexOf("<li", at);
-      return html.slice(open, html.indexOf("</li>", at));
-    };
-    assert.match(band("Hank"), /<span class="bside"><span class="bsrc">Spotify<\/span><form/,
-      "a Spotify preset says so, over its Play circle");
-    assert.match(band("Americana"), /<span class="bside"><span class="bsrc">Tidal<\/span><span class="bnote rem">Use remote</,
-      "and the one on Tidal says that over the words that stand where a circle cannot");
-    // The archive had a row here with its own mark, Files — neither service,
-    // a file this server hands over. Since 2026-09-22 it has no row on this
-    // wall at all: the Speakers tab lists the twelve, and this tab is the
-    // guests. Its mark is still tested where it is drawn, on that tab.
-    assert.ok(!html.includes('class="band fixed slim managed"'), "no archive band on this wall");
-    // The catalog belongs to the PRESET and never to the DJ, which is the
-    // whole reason a move can change what a DJ is written into. A benched DJ
-    // has no preset, so they can only lie by carrying a service — and since
-    // MC-14 they are not on the wall at all but on the DJs tab, where a row
-    // with no crate wears no mark.
-    assert.ok(!html.includes(">Gatefold<"), "the bench left the wall for the DJs tab");
-    // Nine: the archive's own mark went with its band on 2026-09-22, and
-    // 10 and 11 are not presets here (eleven before the cut of 2026-10-15).
-    // Every preset with a band still wears one, and nothing else.
-    assert.equal((html.match(/<span class="bsrc">/g) ?? []).length, 9,
-      "a mark on every band, and nothing else wearing one");
     const deck = await (await worker.fetch(get(`/buttons/${KEY}/djs`), e)).text();
     // Monk stood for the bench here until he was cut (2026-10-15).
     const benched = deck.slice(deck.indexOf(`href="/buttons/${KEY}/gatefold"`), deck.indexOf("</li>", deck.indexOf(`href="/buttons/${KEY}/gatefold"`)));
@@ -1289,13 +902,12 @@ test("every KV operation is counted by what asked for it, and the page says so",
   const e = env();
   const f = installFetch({ contents: [track("a")] });
   try {
-    await worker.fetch(get(`/buttons/${KEY}`), e);
+    await worker.fetch(get(`/buttons/${KEY}/hank`), e);
     const seen = [...e.STATION.kvops].map(([k, n]) => [k.split("|").slice(1).join("|"), n]);
-    assert.ok(seen.length, "a wall load counted something");
+    assert.ok(seen.length, "a page load counted something");
     const puts = seen.filter(([k]) => k.startsWith("put|"));
-    // The wall's one write is the tile map — this is the same property the
-    // op-counting test above holds, seen from the ledger's side.
-    assert.deepEqual(puts.map(([k]) => k), ["put|tiles"], JSON.stringify(seen));
+    // A DJ's page writes the tile map and the tracklist it read, once each.
+    assert.deepEqual(puts.map(([k]) => k).sort(), ["put|items", "put|tiles"], JSON.stringify(seen));
     assert.ok(seen.some(([k]) => k.startsWith("list|program")), "and its one listing");
 
     const html = await (await worker.fetch(get(`/buttons/${KEY}/use`), e)).text();
@@ -1303,11 +915,11 @@ test("every KV operation is counted by what asked for it, and the page says so",
     // Three allowances of a thousand, each on its own line (2026-09-23): the
     // page used to add them up against one thousand, which overstated it.
     // Three meters against their own thousand (2026-09-23), and the reads.
-    assert.match(html, /<li><span class="ulab">Writes<\/span><span class="utrack" aria-hidden="true"><i style="width:0\.1%"><\/i><\/span><span class="unum">1 <small>of 1,000<\/small><\/span><\/li>/);
+    assert.match(html, /<li><span class="ulab">Writes<\/span><span class="utrack" aria-hidden="true"><i style="width:0\.2%"><\/i><\/span><span class="unum">2 <small>of 1,000<\/small><\/span><\/li>/);
     assert.match(html, /<span class="ulab">Deletes<\/span>[\s\S]*?<span class="unum">0 <small>of 1,000/);
     assert.match(html, /<span class="ulab">Lists<\/span>[\s\S]*?<span class="unum">1 <small>of 1,000/);
     assert.match(html, /a thousand writes, a thousand\s+deletes and a thousand\s+lists/, "never one shared thousand");
-    assert.match(html, /the presets page/, "and it names the spender, not the key");
+    assert.match(html, /what the presets hold/, "and it names the spender, not the key");
     assert.match(html, /<span class="ulab">Reads<\/span>[\s\S]*?<small>of 100,000<\/small>/);
   } finally { f.restore(); }
 });
@@ -1473,7 +1085,7 @@ test("the archive page has a shelf, marks the live set, and lands there after a 
   } finally { f.restore(); }
 });
 
-test("the wall has one palette, Quiet, and no switch", async () => {
+test("the app has one palette, Quiet, and no switch", async () => {
   // Two palettes shipped on 2026-09-06 and the phone chose; the owner chose
   // Quiet on day one and said so on 2026-09-10 ("I rarely if ever use the
   // full color setting"). Full was deleted on 2026-09-11: no pill, no boot
@@ -1482,7 +1094,7 @@ test("the wall has one palette, Quiet, and no switch", async () => {
   const e = env();
   const f = installFetch({ contents: [track("aaa")] });
   try {
-    const plain = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
+    const plain = await (await worker.fetch(get(`/buttons/${KEY}/djs`), e)).text();
     assert.match(plain, /<html lang="en">/, "nothing stamped on the root");
     assert.ok(!plain.includes("data-palette"), "no attribute, no selector");
     assert.ok(!plain.includes("palopt") && !plain.includes("wall:palette"), "no pill, no boot");
@@ -1490,21 +1102,6 @@ test("the wall has one palette, Quiet, and no switch", async () => {
     // it was gone (found 2026-09-13).
     assert.ok(!/Quiet \/ Full|<i>Full<\/i>/.test(plain), "the help names no switch that is not there");
     assert.ok(!plain.includes("--dj-fill"), "no band wears a persona's colour");
-    assert.ok(plain.includes(".band{--fill:var(--q-tint);--ink:var(--page-ink);"),
-      "the tint is the band's base fill");
-    assert.ok(plain.includes(".bnum{width:78px;flex:0 0 auto;background:var(--q-deep);color:var(--q-on-deep);"),
-      "the deep tone is the number tile's base");
-    assert.ok(plain.includes(".band.playing{--fill:var(--q-deep);--ink:var(--q-on-deep)}"),
-      "the playing band goes deep, with no outline");
-    assert.ok(plain.includes(".band:not(.playing) .go{background:var(--q-deep);color:var(--q-on-deep)}"));
-    assert.ok(plain.includes(".go svg{fill:currentColor}"), "the glyph follows the disc it sits on");
-    // The old address still answers — a bookmark with ?palette=quiet on it
-    // is a bookmark, not an error — and renders the same wall.
-    const same = (h) => h.replace(/nonce="[^"]+"/g, 'nonce=""');
-    const asked = await (await worker.fetch(get(`/buttons/${KEY}?palette=quiet`), e)).text();
-    assert.equal(same(asked), same(plain), "the same wall, nonces aside");
-    const junk = await (await worker.fetch(get(`/buttons/${KEY}?palette=neon`), e)).text();
-    assert.equal(same(junk), same(plain));
   } finally { f.restore(); }
 });
 
@@ -1667,7 +1264,7 @@ test("a track that appears twice marks neither row as playing", async () => {
   } finally { globalThis.fetch = inner; f.restore(); }
 });
 
-test("an album playing marks no band, and the now bar says it is from an album", async () => {
+test("an album playing: the now bar says it is from an album", async () => {
   const e = env();
   const f = installFetch();
   const inner = globalThis.fetch;
@@ -1685,12 +1282,7 @@ test("an album playing marks no band, and the now bar says it is from an album",
     return inner(url, init);
   };
   try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    // Since 2026-09-05 a band says what plays when it is one of these
-    // buttons. Music on none of them is said by the now bar; the line over
-    // the wall that said it too went on 2026-09-24 (the owner).
-    assert.ok(!html.includes('class="band playing"'));
-    assert.ok(!html.includes("a bare queue"));
+    const html = await (await worker.fetch(get(`/buttons/${KEY}/wiim`), e)).text();
     assert.match(html, /Pro Plus · an album/);
     assert.ok(!html.includes('id="nowline"'));
   } finally { globalThis.fetch = inner; f.restore(); }
@@ -3114,73 +2706,18 @@ test("a kept page outliving its request row can still be taken off the shelf", a
     "a pruned row is as clean as it can be, not a reason to refuse forever");
 });
 
-// THE SPEAKER, THE HEIGHT, THE PLAYING BAND — the owner's list, 2026-09-05.
-test("the masthead's speaker select is where every Play goes, and it is remembered by the page", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("aaa")] });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /<select class="devsel" id="wdev" data-pick hidden aria-label="Speaker to play on"><option selected>Pro Plus<\/option><option>Everywhere<\/option><option>Master Bedroom<\/option><\/select>/);
-    assert.ok(!/class="chip">Pro Plus/.test(html), "the chip that only named the room is gone");
-    // Every play form carries the page's answer; without script it is the default.
-    const forms = [...html.matchAll(/<form method="post" action="[^"]+\/play" class="bplay">([\s\S]*?)<\/form>/g)].map((m) => m[1]);
-    assert.ok(forms.length > 0);
-    for (const body of forms) assert.match(body, /<input type="hidden" name="device" value="Pro Plus" data-wall>/);
-    const dev = html.match(/<script nonce="[^"]+">\s*\(function \(\) \{\s*var sel = document\.getElementById\("wdev"\)[\s\S]*?<\/script>/)?.[0];
-    assert.ok(dev, "the select's script is on the page");
-    // Remembered as the ONE choice every picker and the Speakers page share
-    // (2026-09-23), not a key of this page's own.
-    assert.match(html, /pickSet\(slug\(sel\.value\), auto\);/);
-    // Stamped with its time when chosen on purpose (pickFirm, 2026-09-26).
-    assert.match(html, /document\.cookie = "spk=" \+ s \+ \(auto \? "" : "\." \+ Math\.floor\(Date\.now\(\) \/ 1000\)\) \+ "; Path=\/; Max-Age=31536000; SameSite=Lax; Secure";/,
-      "kept in a cookie, so the script-free Shelf is drawn with it");
-    assert.ok(!html.includes("wall:device"), "the page's own memory is gone");
-    assert.match(dev, /inputs\.forEach\(function \(i\) \{ i\.value = sel\.value; \}\)/);
-  } finally { f.restore(); }
-});
-
-test("every band is one height, a long brief is clipped, and a long name gets two lines", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("aaa")] });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    const css = html.match(/<style>[\s\S]*?<\/style>/)?.[0] ?? "";
-    assert.match(css, /\.band\{[^}]*\bheight:96px;/);
-    assert.ok(!/\.band\{[^}]*min-height/.test(css));
-    assert.match(css, /\.band\.benched\{height:84px\}/);
-    assert.match(css, /\.bsum\{[^}]*-webkit-line-clamp:2;/);
-    // A name may take two lines ("The Correspondent", cut 2026-10-13, needed them under 430px)
-    // and is clipped after that; the band's fixed height holds either way.
-    assert.match(css, /\.bname\{[^}]*-webkit-line-clamp:2;/);
-  } finally { f.restore(); }
-});
-
-test("the playing band's circle is a pause that pauses, and its line scrolls what is on", async () => {
+test("a pause posted with no page named pauses, and comes back to Speakers", async () => {
   const e = env();
   // Spotify says button 2's playlist — Hank's — is playing "T" by "A".
   const f = installFetch({ contents: [track("aaa")] });
   const restore = playsOn("Pro Plus");
   try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    const band = html.match(/<li class="band playing"[\s\S]*?<\/li>/)?.[0];
-    assert.ok(band, "button 2 is the playing band");
-    assert.match(band, /data-btn="2" data-dj="hank"/);
-    assert.match(band, /<input type="hidden" name="pause" value="1">/);
-    assert.match(band, /<button type="submit" class="go" data-busy="Pausing…" aria-label="Pause Hank">/);
-    assert.match(band, /<rect x="6"/, "the glyph is a pause");
-    assert.match(band, /<span class="bsum np" aria-label="Playing now: T — A"><span class="marq" style="animation-duration:\d+s" aria-hidden="true">T — A<span class="msep" aria-hidden="true">·<\/span>T — A<span class="msep" aria-hidden="true">·<\/span><\/span><\/span>/);
-    const css = html.match(/<style>[\s\S]*?<\/style>/)?.[0] ?? "";
-    assert.match(css, /\.band\.playing \.go\{background:rgba\(255,255,255,\.96\);color:#14110F\}/);
-    assert.match(css, /@keyframes marq\{to\{transform:translateX\(-50%\)\}\}/);
-    assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\.marq\{animation:none\}\}/);
-    // Every other band still says its brief and offers Play.
-    assert.match(html, /<li class="band" data-btn="1"[\s\S]*?<span class="bsum">Deep 60s\/70s funk/);
-    assert.match(html, /aria-label="Play Dr\. Funkenstein on Pro Plus"/);
 
-    // The press pauses and comes back to the wall; nothing is started.
+    // A pause with no page named (Loaded's bands sent one, until that tab
+    // went) pauses and comes back to Speakers; nothing is started.
     const res = await worker.fetch(post(`/buttons/${KEY}/hank/play`, form({ device: "Pro Plus", pause: "1" })), e);
     assert.equal(res.status, 303);
-    assert.equal(res.headers.get("location"), `/buttons/${KEY}?paused=ok`);
+    assert.equal(res.headers.get("location"), `/buttons/${KEY}/wiim?paused=ok`);
     assert.ok(f.calls.includes("PUT /me/player/pause"), f.calls.join(" | "));
     // Written down as the bar's own pause is, for its play-again (the review, 2026-10-09).
     assert.ok(await e.PROGRAMS.get("pause:last"), "the pause note is kept");
@@ -3254,29 +2791,6 @@ test("a play that just succeeded shows the pause even before Spotify's state cat
     assert.ok(!/Started Hank/.test(html), "no flash for a press that worked — the circle says it");
     assert.ok(html.includes("<option selected>Everywhere</option>"));
   } finally { f.restore(); }
-});
-
-test("the wall's speaker select is the one speaker (MC-28): the music unless a speaker was chosen in the last half hour", async () => {
-  const e = env();
-  const f = installFetch({ contents: [track("aaa")] });
-  const restore = playsOn("Master Bedroom");
-  const wall = (cookie) => worker.fetch(new Request(`https://x.test/buttons/${KEY}`, cookie ? { headers: { cookie } } : {}), e).then((r) => r.text());
-  const SELECT = (on) => new RegExp(`<select class="devsel" id="wdev" data-pick hidden aria-label="Speaker to play on">${
-    ["Pro Plus", "Everywhere", "Master Bedroom"].map((d) => `<option${d === on ? " selected" : ""}>${d}</option>`).join("")}</select>`);
-  try {
-    const html = await wall(null);
-    assert.match(html, SELECT("Master Bedroom"), "nothing chosen: where the music is");
-    // Every play form aims where the select points.
-    const forms = [...html.matchAll(/<input type="hidden" name="device" value="([^"]+)" data-wall>/g)].map((m) => m[1]);
-    assert.ok(forms.length > 0 && forms.every((v) => v === "Master Bedroom"));
-    assert.match(html, /aria-label="Play Vibe on Master Bedroom"/);
-    const now = Math.floor(Date.now() / 1000);
-    assert.match(await wall(`spk=pro-plus.${now - 60}`), SELECT("Pro Plus"), "chosen a minute ago: it holds");
-    assert.match(await wall(`spk=pro-plus.${now - 31 * 60}`), SELECT("Master Bedroom"), "chosen over half an hour ago: the music");
-    assert.match(await wall("spk=pro-plus"), SELECT("Master Bedroom"), "followed, never chosen: the music");
-    // No rule of its own left in the page: the pickers read the server's.
-    assert.ok(!html.includes("firmElsewhere") && !html.includes("data-chosen"));
-  } finally { restore(); f.restore(); }
 });
 
 test("pickFor (MC-28): chosen in the last half hour, else Spotify, else a WiiM playing Tidal, else the last choice, else the default", () => {
@@ -3481,11 +2995,6 @@ test("a 429 from Spotify leaves a note for as long as it says, and the pages the
     assert.match(again, /limiting this account(&#39;|')s requests for about (9|10) minutes more, so the set cannot be written until then/);
     assert.equal(spy.rings.length, 0);
 
-    // The wall: the player is not asked either, and the line says why.
-    f.calls.length = 0;
-    const wall = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(!f.calls.some((c) => /playlists|player/.test(c)), `no Spotify reads: ${f.calls.join(", ")}`);
-    assert.match(wall, /limiting this account(&#39;|')s requests for about <b>(9|10) minutes more<\/b> \(quota exceeded\)/);
 
     // A 429 that names no wait gets the default, and a longer note is not
     // shortened by a shorter one.
@@ -3640,44 +3149,6 @@ test("while the note stands, Play and pause refuse in words before anything is s
 
 // ------------------------------------------------------- the labelled preset
 
-test("a labelled preset has no band on the presets wall (2026-09-22)", async () => {
-  // It HAD one: a dashed band with its name and "Remote", under the line,
-  // with no Play, no page and no drop — the page knows a labelled preset's
-  // name from the config and nothing else, because it cannot see the speaker.
-  // That band went with the rest of the twelve on 2026-09-22 (the owner:
-  // "aren't we duplicating the same info over and over?"): the Speakers tab
-  // lists what each speaker holds, read from the speaker itself, which is
-  // better than a name in a config file. The REFUSAL below is untouched — it
-  // is the write path, not the page.
-  const e = env();
-  e.BUTTONS = JSON.stringify([
-    { button: 1, dj: "dr-funkenstein", playlist: P(1), catalog: "spotify" },
-    { button: 2, dj: "hank", playlist: P(2), catalog: "spotify" },
-    { button: 6, archive: true },
-    { button: 7, label: "Jazz FM" },
-  ]);
-  const f = installFetch({ contents: [track("aaa")] });
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(!html.includes(">Jazz FM<"), "the label is not on the wall");
-    assert.ok(!html.includes("Started from the remote"), "and no line to put it under");
-    assert.ok(!/<li class="band fixed slim/.test(html), "no slim band of any kind");
-    // AND IT IS NO LONGER COUNTED. The heading said "The wall — 4 presets"
-    // over two bands: it counted every preset the house configures while the
-    // page drew only the ones above the line. It counts what is drawn now.
-    assert.match(html, /Loaded — 2 presets/);
-    // And a house without one says nothing about them, and describes itself
-    // in the same words: the description counted DJs until 2026-09-22, and
-    // the point of the count was that a labelled preset is never one. It
-    // counts nothing now, so the two houses read identically.
-    const bare = await (await worker.fetch(get(`/buttons/${KEY}`), env())).text();
-    assert.ok(!/saved yourself in the WiiM app/.test(bare));
-    const desc = (h) => h.match(/<meta name="description" content="([^"]*)"/)?.[1];
-    assert.equal(desc(bare), "The programs on the presets: whose set is on each, and since when.");
-    assert.equal(desc(html), desc(bare));
-  } finally { f.restore(); }
-});
-
 // ------------------------------------ the Send button says it is sending (2026-09-10)
 //
 // The owner tapped Send on Monk's page several times and could not tell
@@ -3803,23 +3274,11 @@ const ROOM_UNSEEN = { or: "the radio or the archive", and: "the radio and the ar
 const ROOM_OTHERS = ["Pro Plus", "Everywhere", "Master Bedroom"].map((name) =>
   ({ name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-") }));
 
-test("a slow player: the wall goes out first, and /playing names the band, the track and the room", async () => {
+test("/playing names the key, the track and the room", async () => {
   const e = env();
   const f = installFetch();
   const sp = slowPlayer(1000, HANK_PLAYING);
-  const waits = [];
   try {
-    const t0 = Date.now();
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e, { waitUntil: (p) => waits.push(p) });
-    const took = Date.now() - t0;
-    const html = await res.text();
-    assert.ok(took < 800, `the page went out in ${took} ms, not behind a one-second player read`);
-    assert.match(html, /<main class="page wall tabbed" data-base="[^"]+" data-pending="1">/);
-    assert.ok(!html.includes('class="band playing"'), "nothing marked before it is known");
-    assert.ok(html.includes('fetch(base + "/playing"'), "the page asks after");
-    assert.ok(html.includes('var band = o.dj ? Array.prototype.find.call(main.querySelectorAll("li.band[data-dj]")'));
-    assert.ok(waits.length >= 1, "the read carries on behind the response");
-    await Promise.all(waits);
     const answer = await worker.fetch(get(`/buttons/${KEY}/playing`), e);
     assert.equal(answer.headers.get("cache-control"), "no-store");
     const got = await answer.json();
@@ -3836,26 +3295,7 @@ test("a slow player: the wall goes out first, and /playing names the band, the t
       // since 2026-09-23 the bar may pause any room Spotify plays on.
       artists: "James Brown", device: "Pro Plus", live: "Pro Plus", pausable: "Pro Plus",
       list: "https://open.spotify.com/playlist/0000000000000000000002" });
-    assert.equal(sp.reads, 1, "the wall's own read answers the page's question: Spotify is asked once");
-  } finally { sp.restore(); f.restore(); }
-});
-
-test("a quick player is drawn in the page as before; the page asks again only while it is on screen", async () => {
-  const e = env();
-  const f = installFetch();
-  const sp = slowPlayer(5, HANK_PLAYING);
-  try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.ok(!html.includes('data-pending="1"'));
-    assert.match(html, /<li class="band playing" data-btn="2" data-dj="hank"/);
-    // The same script on every presets page (2026-09-13): it asks at once only
-    // for a page that went out pending, then every thirty seconds while the
-    // page is visible, and rests after ten minutes without a touch.
-    assert.ok(html.includes('if (main.hasAttribute("data-pending")) ask();'));
-    assert.ok(html.includes("var EVERY = 30000, IDLE = 600000;"));
-    assert.ok(html.includes('if (busy || done || document.visibilityState !== "visible") return;'));
-    assert.ok(html.includes('document.addEventListener("visibilitychange"'));
-    assert.equal(sp.reads, 1, "drawing the page asked Spotify once, and the script asked nothing yet");
+    assert.equal(sp.reads, 1, "Spotify is asked once");
   } finally { sp.restore(); f.restore(); }
 });
 

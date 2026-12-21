@@ -6,6 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import realWorker, { __test } from "../worker.js";
+import { tileFor } from "../room.js";
+import { catalogFor, withBudget } from "../services.js";
 import { PERSONAS, ROSTER } from "../djs.js";
 import { makeEnv, installFetch, installTidalFetch, track, PID, TPID, buttons, HOUSE, putTile, withSheet } from "./harness.js";
 const worker = withSheet(realWorker);
@@ -49,38 +51,6 @@ async function roomEnv(over = {}) {
   return e;
 }
 
-test("a button installed with nobody on it says so rather than naming a ghost", async () => {
-  const e = makeEnv();
-  e.PROGRAM_LIBRARY_KEY = KEY;
-  e.BUTTONS = JSON.stringify([{ button: 2, playlist: P(2) }]);
-  const f = installFetch({ contents: [] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /nothing on it yet/);
-    assert.ok(!html.includes("last set"));
-  } finally { f.restore(); }
-});
-
-// Audit finding, fixed 2026-09-04: heading levels ran backwards on the bench.
-test("card headings sit under their zone, and never jump backwards", async () => {
-  const e = await roomEnv();
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    const levels = [...html.matchAll(/<h([1-6])[ >]/g)].map((m) => Number(m[1]));
-    // Never a jump back of two or more, and never a level 2 after a level 3
-    // inside the bench.
-    for (let i = 1; i < levels.length; i++) {
-      assert.ok(levels[i] <= levels[i - 1] + 1, `heading jumps from h${levels[i - 1]} to h${levels[i]}`);
-    }
-    assert.ok(!/<h2 class="bname"/.test(html));
-    const wall = html.slice(html.indexOf("The wall"));
-    assert.match(wall, /<h3 class="bname">/);
-    // The bench left the wall for the DJs tab (MC-14): no zone, no h2 for it.
-    assert.ok(!html.includes('id="bench"'));
-  } finally { f.restore(); }
-});
-
 // Audit finding, fixed 2026-09-04: a select sizes itself to its widest option,
 // and a forty-character room name in ROOM_DEVICES pushed the speaker picker off
 // the phone. The CSS now caps it; this pins that the rule is there, since a
@@ -97,39 +67,6 @@ test("the speaker picker is capped to the page width", async () => {
   }));
   assert.match(html, /\.devsel\{[^}]*max-width:100%/);
   assert.match(html, /\.vact\{[^}]*flex-wrap:wrap/);
-});
-
-// The other half of the same property, without a swap in the way: the fake
-// holds ONE set of contents for every playlist, so this is the honest way to
-// show the control flipping on what a button holds.
-test("a button with a set still offers Play", async () => {
-  for (const [contents, wanted] of [[[track("t1")], true], [[], false]]) {
-    // A fresh env each time: the tile cache lives in KV, and reusing one would
-    // answer the second render from the first render's count.
-    const e = await roomEnv();
-    const f = installFetch({ contents });
-    try {
-      const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-      assert.equal(/action="\/buttons\/[^/]+\/hank\/play"/.test(html), wanted,
-        `${contents.length} tracks`);
-      assert.equal(html.includes("No set yet — ask Hank"), !wanted);
-    } finally { f.restore(); }
-  }
-});
-
-test("an unreadable count is not an empty button — Play stays", async () => {
-  // Withdrawing the control on "unknown" would hide Play on a full button
-  // every time Spotify was slow, which is the wrong way to be wrong.
-  const e = await roomEnv();
-  const f = installFetch({
-    contents: [track("t1")],
-    fail: { [`GET /playlists/${P(2)}`]: "no", [`GET /playlists/${P(7)}`]: "no" },
-  });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /action="\/buttons\/[^/]+\/hank\/play"/);
-    assert.ok(!html.includes("No set yet"));
-  } finally { f.restore(); }
 });
 
 // ------------------------------------------------- what a DJ arrives with
@@ -150,30 +87,6 @@ async function seedProgram(e, slug, { dj, created, uris, title = slug, ...rest }
     ...(uris.length ? { catalog: String(uris[0]).split(":")[0] } : {}) } });
 }
 
-// Reported by the owner, 2026-09-04: button 5 was Hank's and empty, and there
-// was no way from the page to put his own work on it. The picker refuses to
-// put a DJ where they already are — correctly — so it could not be the answer.
-//
-// A control on the card was tried and taken out the same day: the grid is a
-// recall surface and stays one line per fact, and a swap now arrives with a
-// set, so an empty button is the exception rather than the state to design the
-// card around. The remedy lives on the DJ's own page, where the shelf offers
-// every one of their programs — which is what the next test pins.
-test("the grid keeps one line for an empty button and no control", async () => {
-  const e = await roomEnv();
-  await seedProgram(e, "his-set", {
-    dj: "Hank", created: "2026-09-02T00:00:00Z",
-    uris: ["spotify:track:b1"], title: "Durand Jones",
-  });
-  const f = installFetch({ contents: [] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /No set yet — ask Hank/);
-    assert.ok(!html.includes("Durand Jones"), "the grid names no program");
-    assert.ok(!/action="\/notes\/[^"]+\/activate"/.test(html), "and carries no write");
-  } finally { f.restore(); }
-});
-
 test("the DJ's own page offers their program on an empty button of the same service", async () => {
   const e = await roomEnv();
   await seedProgram(e, "his-set", {
@@ -192,34 +105,6 @@ test("the DJ's own page offers their program on an empty button of the same serv
     assert.ok(!html.includes("no longer points at"));
     const prog = await (await worker.fetch(page(`/buttons/${KEY}/programs/his-set?from=hank`), e)).text();
     assert.match(prog, /aria-label="Load Durand Jones on (?:the )?preset/);
-  } finally { f.restore(); }
-});
-
-test("with nothing of theirs that fits, the empty card still just says to ask", async () => {
-  const e = await roomEnv();
-  await seedProgram(e, "wrong-service", {
-    dj: "Hank", created: "2026-09-02T00:00:00Z",
-    uris: ["tidal:track:9"], title: "Written On Tidal",
-  });
-  const f = installFetch({ contents: [] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /No set yet — ask Hank/);
-    assert.ok(!html.includes("Written On Tidal"));
-  } finally { f.restore(); }
-});
-
-test("a button with a set is not offered a program it did not ask for", async () => {
-  const e = await roomEnv();
-  await seedProgram(e, "his-set", {
-    dj: "Hank", created: "2026-09-02T00:00:00Z",
-    uris: ["spotify:track:b1"], title: "Durand Jones",
-  });
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.ok(!html.includes("Put “Durand Jones” on it"));
-    assert.match(html, /action="\/buttons\/[^/]+\/hank\/play"/);
   } finally { f.restore(); }
 });
 
@@ -278,59 +163,32 @@ test("the arrow is bound to its word and hidden from the accessibility tree", as
   } finally { f.restore(); }
 });
 
-test("a keyboard user can skip the wall, and an empty card is one stop", async () => {
-  const e = makeEnv();
-  e.PROGRAM_LIBRARY_KEY = KEY;
-  e.BUTTONS = JSON.stringify([{ button: 2, dj: "hank", playlist: P(2) }, { button: 7, playlist: P(7) }]);
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.ok(!/Skip to the bench/.test(html), "no bench on the wall to skip to (MC-14)");
-    assert.match(html, /<a class="skip" href="#roomfoot">Skip to the notes<\/a>/);
-    assert.match(html, /<footer class="roomfoot" id="roomfoot">/);
-    // The empty card is not a link at all now (the drag is the move), and a
-    // full band is ONE tab stop: the number's link is hidden from the tab
-    // order and the accessibility tree, the name carries the label.
-    assert.match(html, /<li class="band empty" data-btn="\d+">\s*<span class="bnum dim" aria-hidden="true">/);
-    assert.match(html, /<a class="bnum" href="[^"]+" tabindex="-1" aria-hidden="true">2<\/a>\s*<a class="bfill" href="[^"]+" aria-label="Open Hank, preset 2/);
-  } finally { f.restore(); }
-});
-
-test("the player line announces itself when it cannot see", async () => {
-  const e = await roomEnv();
-  const f = installFetch({ contents: [track("t1")], fail: { "GET /me/player": "down" } });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /<p class="quietline" role="status" data-player>Spotify could not be reached/);
-    assert.ok(!/replaceState/.test(html), "nothing rides in the URL any more, so nothing has to leave it");
-  } finally { f.restore(); }
-});
-
-test("the quota's warning is one line: the page's poll rewrites the line it came with", async () => {
-  const e = await roomEnv();
-  await e.PROGRAMS.put("spotify:throttled", JSON.stringify({ until: Date.now() + 600000 }));
-  const f = installFetch({ contents: [track("t1")] });
-  try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-    assert.equal(html.match(/<p class="quietline" role="status" data-player>/g)?.length, 1);
-    assert.match(html, /<p class="quietline" role="status" data-player>Spotify is limiting this account/);
-    assert.match(html, /note = main\.querySelector\("\.quietline\[data-player\]"\)/, "say() starts from that line, not a second one");
-  } finally { f.restore(); }
-});
-
 test("a cached zero is re-read after a minute; any other cached count keeps the ten", async () => {
+  // The tile cache's own rule, asked of it directly (the Loaded tab's page
+  // drew from it until that tab went, 2026-12-19; a DJ's page and the
+  // Speakers keys still read it).
   const e = await roomEnv();
   const stale = Date.now() - 120_000;
   await putTile(e, P(2), { name: "Hank", count: 0, runtime: "0:00", cover: null, at: stale });
   await putTile(e, P(7), { name: "The Selector", count: 3, runtime: "9:00", cover: null, at: stale });
   const f = installFetch({ contents: [track("t1")] });
   try {
-    const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
+    const b = budget(), eb = withBudget(e, b), cat = catalogFor(eb, "spotify");
     // Button 2's zero was two minutes old, so it was read again and found a
-    // track: Play is offered. Button 7's three was trusted and not re-read.
-    assert.match(html, /action="\/buttons\/[^/]+\/hank\/play"/);
+    // track. Button 7's three was trusted and not re-read.
+    assert.equal((await tileFor(eb, cat, P(2), b)).count, 1);
+    assert.equal((await tileFor(eb, cat, P(7), b)).count, 3);
     assert.equal(f.calls.filter((c) => c === `GET /playlists/${P(2)}`).length, 1, "button 2 re-read");
     assert.equal(f.calls.filter((c) => c === `GET /playlists/${P(7)}`).length, 0, "button 7 served from cache");
+    // Past its ten minutes, a count that is not zero is served as it is to
+    // a page that asks for that, and listed for a re-read afterwards.
+    const old = { name: "Old", count: 3, runtime: "9:00", cover: null, at: Date.now() - 11 * 60 * 1000 };
+    const cache = { map: { [P(7)]: old }, dirty: false };
+    const served = await tileFor(eb, cat, P(7), b, cache, { serveStale: true });
+    assert.equal(served.count, 3);
+    assert.equal(served.stale, true);
+    assert.deepEqual(cache.refresh, [P(7)]);
+    assert.equal(f.calls.filter((c) => c === `GET /playlists/${P(7)}`).length, 0, "and not read in front of the page");
   } finally { f.restore(); }
 });
 
@@ -346,32 +204,6 @@ test("a cached zero is re-read after a minute; any other cached count keeps the 
 // onto the bench in Rearrange — all through one function.
 
 
-test("the wall carries no bench: the drop bar is the one take-off target, and the tab bar steps aside for it", async () => {
-  // Two shapes used to matter here — a bare bench (everybody on a button)
-  // that had to be on the page for the drop, and a full one with two hints.
-  // Since MC-14 (2026-09-11) the bench is the DJs tab and the wall lists the
-  // presets only; the drop bar slides up while a band is lifted and the tab
-  // bar hides, because the drag's hit-test measures that bottom region.
-  for (const e of [await roomEnv(), (() => {
-    const all = makeEnv();
-    all.PROGRAM_LIBRARY_KEY = KEY;
-    all.BUTTONS = JSON.stringify(Object.keys(ROSTER).map((dj, i) => ({ button: i + 1, dj, playlist: P(i + 1) })));
-    return all;
-  })()]) {
-    const f = installFetch({ contents: [track("t1")] });
-    try {
-      const html = await (await worker.fetch(page(`/buttons/${KEY}`), e)).text();
-      assert.ok(!html.includes('id="bench"') && !html.includes("benchdrop") && !html.includes("benchtap"));
-      assert.ok(!/Waiting for a preset|nobody waiting/.test(html));
-      assert.match(html, /<div class="dropbar" id="dropbar" role="button" aria-label="Take the picked DJ off their preset">/);
-      const css = html.match(/<style>[\s\S]*?<\/style>/)?.[0] ?? "";
-      assert.match(css, /\.lifting \.dropbar\{display:flex;position:fixed;/);
-      assert.match(css, /\.lifting \.tabbar\{display:none\}/);
-      assert.ok(!/\.zone\.bare|\.benchdrop|\.benchtap|#bench/.test(css), "the bench's rules went with it");
-    } finally { f.restore(); }
-  }
-});
-
 // -------------------------------------- the scripts actually run, 2026-09-05
 //
 // The room pages' CSP named no script-src, so `default-src 'none'` blocked
@@ -386,7 +218,7 @@ test("every inline script on a room page carries the nonce the header names, and
   const e = await roomEnv();
   const f = installFetch({ contents: [track("t1")] });
   try {
-    for (const path of [`/buttons/${KEY}`, `/buttons/${KEY}/djs`, `/buttons/${KEY}/hank`, `/buttons/${KEY}/wiim`]) {
+    for (const path of [`/buttons/${KEY}/djs`, `/buttons/${KEY}/hank`, `/buttons/${KEY}/wiim`]) {
       const res = await worker.fetch(page(path), e);
       const csp = res.headers.get("content-security-policy");
       const nonce = csp.match(/script-src 'nonce-([a-f0-9]{32})'/)?.[1];
@@ -398,8 +230,8 @@ test("every inline script on a room page carries the nonce the header names, and
       for (const t of tags) assert.equal(t, `<script nonce="${nonce}">`, `${path}: ${t}`);
     }
     // Two responses, two nonces.
-    const a = (await worker.fetch(page(`/buttons/${KEY}`), e)).headers.get("content-security-policy");
-    const b = (await worker.fetch(page(`/buttons/${KEY}`), e)).headers.get("content-security-policy");
+    const a = (await worker.fetch(page(`/buttons/${KEY}/djs`), e)).headers.get("content-security-policy");
+    const b = (await worker.fetch(page(`/buttons/${KEY}/djs`), e)).headers.get("content-security-policy");
     assert.notEqual(a, b);
   } finally { f.restore(); }
 });

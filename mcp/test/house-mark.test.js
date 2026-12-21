@@ -29,7 +29,7 @@ const send = (e, body) => worker.fetch(new Request("https://x.test/helper/readin
   body: JSON.stringify(body) }), e);
 const page = async (e, path) => (await worker.fetch(new Request(`https://x.test${path}`), e)).text();
 // Every tab, by its title.
-const TABS = [["Speakers", `/buttons/${KEY}/wiim`], ["DJs", `/buttons/${KEY}/djs`], ["Loaded", `/buttons/${KEY}`],
+const TABS = [["Speakers", `/buttons/${KEY}/wiim`], ["DJs", `/buttons/${KEY}/djs`],
   ["Shelf", `/notes/${KEY}`], ["Talk", `/buttons/${KEY}/talk`]];
 const markOf = (html) => html.match(/<details class="help pagehelp hmark[^"]*"[^>]*>[\s\S]*?<\/details>/)?.[0] ?? null;
 

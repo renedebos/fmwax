@@ -445,27 +445,7 @@ test("review 8: the page's poll finds the guest DJ's opening being made", async 
   } finally { sp.restore(); }
 });
 
-test("the Loaded tab: a Guest DJ band under the requests — who, from which set, when picked, and Play; nobody yet, and how to pick", async () => {
-  const sp = spotifyAt({ now: null });
-  try {
-    const e = env();
-    e.PROGRAM_LIBRARY_KEY = KEY;
-    e.ROOM_DEVICES = JSON.stringify(["Pro Plus"]);
-    const empty = await page(e, `/buttons/${KEY}`);
-    assert.match(empty, /<h3 class="bname"><span class="vh">Guest DJ: <\/span>Nobody yet<\/h3>/);
-    // ▶ is the drawn play icon since MC-30 stage 5, as on the squares.
-    assert.match(empty, /Tap <svg class="ic"[^>]*>[\s\S]*?<\/svg> on any DJ to make them the guest DJ/);
-    await seedProgram(e, "gatefold-one", "Gatefold", PROG);
-    await playEndless(e, { dj: "gatefold", device: "Pro Plus", budget: { remaining: 40 } });
-    const full = await page(e, `/buttons/${KEY}`);
-    assert.match(full, /<h3 class="bname"><span class="vh">Guest DJ: <\/span>Gatefold<\/h3>/);
-    assert.ok(full.includes("Endless · started from “A Gatefold set”"));
-    assert.match(full, /<span class="bmeta">picked /);
-    assert.ok(full.includes(`action="/buttons/${KEY}/gatefold/endless" class="bplay"`), "Play carries on through the DJ's own door");
-  } finally { sp.restore(); }
-});
-
-test("the playing answer names the guest DJ's band, so the Loaded tab lights it and puts its line back after", async () => {
+test("the playing answer names the guest DJ's key", async () => {
   const sp = spotifyAt({ now: { pid: LANE, at: 1 } });
   try {
     const e = env();
@@ -477,9 +457,6 @@ test("the playing answer names the guest DJ's band, so the Loaded tab lights it 
     const o = JSON.parse(await page(e, `/buttons/${KEY}/playing`));
     assert.equal(o.state, "playing");
     assert.equal(o.lane, 7);
-    const loaded = await page(e, `/buttons/${KEY}`);
-    assert.ok(loaded.includes('data-rest="Endless · started from “Seven Sleeves, 1971”"'), "the line the script restores");
-    assert.ok(loaded.includes("7 is the guest DJ: whoever you last played endless"));
   } finally { sp.restore(); }
 });
 
@@ -662,7 +639,7 @@ test("the endless ledger shrugs off a DJ who was cut", async () => {
     assert.deepEqual(endlessSlots(e, parseEndless(e), await endlessLoad(e)).map((p) => p.dj), ["dr-funkenstein"],
       "Monk's hand-off on the ledger finds nobody, so 4 is the config's");
     assert.ok(!events(e).includes("assigned"), "no preset handed to nobody");
-    assert.match(await page(e, `/buttons/${KEY}`), /Guest DJ/);
+    assert.match(await page(e, `/buttons/${KEY}/djs`), /Guest DJ|House DJs/);
     assert.ok((await callTool(e, "list_requests", {}, { remaining: 40 })).endless);
     const r = await playEndless(e, { dj: "americana", device: "Pro Plus", budget: { remaining: 40 } });
     assert.equal(r.status, "making", "the guest DJ is taken by somebody who is here");

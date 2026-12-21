@@ -285,9 +285,6 @@ test("a Tidal button is started from the remote, and every path that would start
     assert.ok(html.includes("press 2 on the remote"), "the page says where to press");
     assert.ok(!html.includes(`/buttons/${KEY}/hank/play`), "no Play form for a Tidal button");
     assert.ok(html.includes("Track 1"), "the tracklist came from Tidal");
-    const grid = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(grid.status, 200);
-    assert.ok((await grid.text()).includes("Hank"));
   } finally { td.restore(); sp.restore(); }
 });
 
@@ -314,7 +311,7 @@ test("a DJ on a Tidal button wears the same face as on Spotify, and the page sti
     // for every band and every DJ page, which makes the catalog just as
     // invisible. Neither draws the service's collage. (The covers still go
     // to Spotify, where the app shows them, in the persona's colour.)
-    for (const path of [`/buttons/${KEY}`, `/buttons/${KEY}/hank`]) {
+    for (const path of [`/buttons/${KEY}/djs`, `/buttons/${KEY}/hank`]) {
       const res = await worker.fetch(get(path), e);
       const html = await res.text();
       assert.ok(!/--(?:dj-)?fill:#C9962B/.test(html), `${path} paints no persona colour`);
@@ -343,7 +340,7 @@ test("a problem on a Tidal button names Tidal, not Spotify", async () => {
   } finally { td.restore(); sp.restore(); }
 });
 
-test("a card whose press could only refuse offers no Play: off the wall, or on a Tidal button", async () => {
+test("the DJs tab lists everyone off the presets, with each DJ's own summary", async () => {
   const e = makeEnv();
   e.PROGRAM_LIBRARY_KEY = KEY;
   e.BUTTONS = JSON.stringify([
@@ -356,15 +353,6 @@ test("a card whose press could only refuse offers no Play: off the wall, or on a
   // empty, so the Tidal fake is needed here.
   const td = installTidalFetch({ contents: ["1"] });
   try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    const forms = [...html.matchAll(/action="\/buttons\/[^/]+\/([a-z-]+)\/play"/g)].map((m) => m[1]);
-    assert.deepEqual(forms, ["dr-funkenstein"], "only the Spotify button can be started from the page");
-    assert.ok(html.includes("Use remote"), "a Tidal band on the wall says to use the remote");
-    // Off the wall used to be a card reading "not on a button here", then a
-    // ZONE under the wall — the bench. Since MC-14 (2026-09-11) the bench is
-    // the DJs tab: the wall carries no bench section, and the tab counts them.
-    assert.ok(!html.includes('id="bench"'), "the bench left the wall");
-    assert.ok(!html.includes("not on a button here"));
     const deck = await (await worker.fetch(get(`/buttons/${KEY}/djs`), e)).text();
     const asking = deck.slice(deck.indexOf('<h2 class="dlabel">Everyone else</h2>'));
     assert.equal((asking.match(/<li class="drow">/g) ?? []).length, Object.keys(ROSTER).length - 2);
@@ -517,12 +505,11 @@ test("a house with no archive preset has no archive card and no archive page", a
   e.BUTTONS = buttons({ 1: P(1), 2: P(2) });
   const f = installFetch({ contents: [track("aaa")] });
   try {
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
+    const html = await (await worker.fetch(get(`/buttons/${KEY}/djs`), e)).text();
     assert.ok(!html.includes(ARCHIVE.name));
     // The archive card's "Press 6 on the remote"; the bar's script carries
     // "press play on the remote" on every page since 2026-10-17.
     assert.ok(!/Press \d+ on the remote/.test(html));
-    assert.ok(html.includes(`content="The programs on the presets: whose set is on each, and since when."`));
     const page = await worker.fetch(get(`/buttons/${KEY}/archive`), e);
     assert.equal(page.status, 404);
     assert.match(await page.text(), /no archive preset/);
@@ -610,34 +597,6 @@ test("while Spotify's note stands, a Tidal preset is read and curated as usual",
     assert.deepEqual(td.state.items.map((it) => it.trackId), ["7", "8"]);
     assert.deepEqual(sp.calls.filter((c) => c.includes("/playlists")), [], "Spotify's playlists were never touched");
   } finally { td.restore(); sp.restore(); }
-});
-
-// An EMPTY Tidal preset is a dead button (measured 2026-09-03), and on
-// 2026-09-06 the wall sent a person to it — "press 12 on the remote" — the
-// day Youp arrived on 12 with nothing. Empty wins over Tidal now.
-test("an empty Tidal preset says no set yet, not press the remote", async () => {
-  const e = makeEnv();
-  e.PROGRAM_LIBRARY_KEY = KEY;
-  e.BUTTONS = buttons({ 2: TPID }, { catalog: "tidal" });
-  const sp = installFetch({ contents: [track("aaa")] });
-  const td = installTidalFetch({ contents: [] });
-  const get = (p) => new Request(`https://x.test${p}`);
-  try {
-    const empty = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.match(empty, /No set yet — ask Hank/);
-    assert.ok(!empty.includes("Use remote"), "a dead button is not a button to press");
-    assert.ok(!empty.includes(`/buttons/${KEY}/hank/play`), "and never a play form on Tidal");
-  } finally { td.restore(); sp.restore(); }
-  // With a set on it, the remote note is back. (Spotify's fake first, then
-  // Tidal's over it — the Tidal fake delegates what is not Tidal's.)
-  const sp2 = installFetch({ contents: [track("aaa")] });
-  const td2 = installTidalFetch({ contents: ["1"] });
-  try {
-    await dropTile(e, TPID);
-    const full = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.match(full, /Use remote/);
-    assert.ok(!full.includes("No set yet"));
-  } finally { td2.restore(); sp2.restore(); }
 });
 
 // ------------------------------------------------------- the labelled preset

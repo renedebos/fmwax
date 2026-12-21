@@ -872,7 +872,7 @@ export function sinceWords(w) {
   return w ? `since ${[w.day, w.time].filter(Boolean).join(" ")}` : null;
 }
 // "loaded 20:02", "loaded Sat 20:02", "loaded 3 Sep": when a set went on a
-// guest, as the Loaded tab says it (the owner, 2026-09-23, of "since 00:15":
+// guest, as the Loaded tab said it (the owner, 2026-09-23, of "since 00:15":
 // "I don't understand this" — "since" read as something still running).
 export function loadedWords(w) {
   return w ? `loaded ${[w.day, w.time].filter(Boolean).join(" ")}` : null;
@@ -916,33 +916,8 @@ export async function guestHolders(env) {
   return out;
 }
 
-// THE NEWEST ASK BOUND FOR EACH LIVE GUEST (2026-09-13, the owner: "I asked
-// for a set but I can't tell which DJ or if it succeeded"). The presets page
-// says it under the guest's band: in flight, or passed on or needing
-// attention since the guest's current set landed and within twelve hours.
-// One ledger read for every guest; empty when the ledger is out of reach,
-// since absent beats wrong. `sig` changes whenever any of them does, which is
-// what a page left open compares.
-export const GUEST_ASK_STATES = ["pending", "claimed", "declined", "needs-attention"];
+// How long a passed ask is news on its DJ's page.
 export const GUEST_ASK_WINDOW_MS = 12 * 60 * 60 * 1000;
-export async function guestAsks(env, holders, now = Date.now()) {
-  if (!env.STATION) return { asks: [], sig: "" };
-  let guests = [];
-  try { guests = Object.values(house(env).guest ?? {}).filter((g) => g?.live); } catch { guests = []; }
-  if (!guests.length) return { asks: [], sig: "" };
-  let rows = [];
-  try { rows = (await station(env, "list", { states: GUEST_ASK_STATES }))?.rows ?? []; } catch { return { asks: [], sig: "" }; }
-  const asks = [];
-  for (const g of guests) {
-    const row = rows.find((r) => r.destination === g.playlist); // newest first
-    if (!row) continue;
-    const settled = row.state === "declined" || row.state === "needs-attention";
-    const landed = Date.parse(holders?.[g.catalog]?.on?.at ?? "") || 0;
-    if (settled && (row.created_at < landed || now - row.created_at > GUEST_ASK_WINDOW_MS)) continue;
-    asks.push({ btn: g.btn, catalog: g.catalog, row });
-  }
-  return { asks, sig: asks.map((a) => `${a.row.id}:${a.row.state}`).join(",") };
-}
 // WHERE MUSIC ON NO BAND COMES FROM, in words, for the line over the wall:
 // Talk and a programme's replay copy play the Replay playlist, which no
 // preset holds (the owner, 2026-09-13, asked Talk for a set and took it to be

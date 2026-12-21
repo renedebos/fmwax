@@ -2,7 +2,7 @@
 // Split out of worker.js on 2026-09-26 (consolidation).
 import { RULES_MD } from "./rules.js";
 import {
-  APP_CSS, APP_CSS_PATH, TEMPLATE_VERSION, clock, renderProgram, standfirst, renderLibrary, renderReading, renderRoom,
+  APP_CSS, APP_CSS_PATH, TEMPLATE_VERSION, clock, renderProgram, standfirst, renderLibrary, renderReading,
   PAUSED_WORDS, renderDjRoom, tuneForm, renderRefusal, renderSpeakersNow, shutWords, helperKeyWords, renderUse, renderRules, renderSay, renderSpotify,
   renderReadings, renderDeck, renderTalk, plural, waitWords, serviceLink, sameName, renderWhichDj, renderSetup,
 } from "./programs.js";
@@ -35,13 +35,13 @@ import {
   deckLane, endlessAfterSkip, endlessAssign, endlessBar, endlessJson, endlessLoad, endlessLogRows, endlessNoStart, endlessOnDeck, endlessOnPage,
   endlessOwed, endlessPageSteer, endlessPresets, endlessSlots, endlessStartFresh,
   endlessUpdate, forgetPreset, houseDjRoom, MAX_HOUSE_DJS, parseEndless, playEndless, readNoStart, retiredKey,
-  nextPressWords, sleptThrough, startsOn, tabOwed, tabState, talkEndless, talkOn, toSaveKey, vibeHourWords,
+  nextPressWords, sleptThrough, startsOn, tabState, talkEndless, talkOn, toSaveKey, vibeHourWords,
   waiting, NO_CURATOR, noCuratorWords, nudgeWatch, nudgeOnPlay,
 } from "./endless.js";
 import {
   askDay, askedTag, atWords, djPlaces, djSlotsExist, findDj, guestAlias,
-  GUEST_ASK_WINDOW_MS, guestAsks, guestFor, guestForPlaylistId, guestHolders, laneKeyLine, ownPresetKeys, requestKeyLines, guestLabel, helperKeyFlash, house,
-  houseClockWords, liveGuests, loadedWords, newestOn, parseButtons, pastTheList, playableKeys, presetFlash,
+  GUEST_ASK_WINDOW_MS, guestFor, guestForPlaylistId, guestHolders, laneKeyLine, ownPresetKeys, requestKeyLines, guestLabel, helperKeyFlash, house,
+  houseClockWords, liveGuests, parseButtons, pastTheList, playableKeys, presetFlash,
   presetOnFile, ownKeyName, ownPresetRows, programDj, rulesFacts, shelfFor, sinceWords, speakerPresetFor, transportFlash, unseenWords,
 } from "./house.js";
 import { SERVER_INFO, handleRpc, requestVersion, rpcError } from "./mcp.js";
@@ -51,23 +51,23 @@ import { WATCH_FACTS, firstSet, helperSaw, setupFacts } from "./setup-watch.js";
 import {
   PAUSE_NOTE_KEY, PAUSE_NOTE_MS, configuredPlaylistId,
   dropPauseNote, helperCommand, helperGot, helperKeyFor, helperPause, helperPress, helperView, helperViewOf, housePlayer,
-  lanOnGuest, listLink, nowAnswer,
+  listLink, nowAnswer,
   otherRooms, parseHelperReading, pauseNoteBeside, pausedFor, pickCheap, pickCookie, pickFor,
   playingFromFor, readPauseNote, roomPlaying, shelfQueueFor, shelfTidalKey, speakerFor,
   speakerKind, sameStation, stationKey,
 } from "./now.js";
 import { startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
-import { SNAP_KEY, pooled, undoToSnapshot } from "./playlists.js";
+import { SNAP_KEY, undoToSnapshot } from "./playlists.js";
 import {
-  ARCHIVE_DJ, ITEMS_TTL_MS, READING_MAX_BYTES, ROOM_ARCHIVE_TILE, ROOM_NEW_PROGRAM_MS,
+  ARCHIVE_DJ, ITEMS_TTL_MS, READING_MAX_BYTES, ROOM_ARCHIVE_TILE,
   catalogAvailable, driftOf, fallbackDevice, keepReading, parseM3uEntries, parseRoomDevices, parseSpeakers,
-  readReadings, readTiles, readingWords, readingsShown, roomRoster, speakerSlug, tileFor, wiimNames,
+  readReadings, readingWords, readingsShown, roomRoster, speakerSlug, wiimNames,
   writeTiles,
   foldName, homeAddress, parseReceivers,
 } from "./room.js";
 import {
-  PLAYER_DEADLINE_MS, PLAYER_PENDING, WALL_PLAYER_WAIT_MS, catalogFor,
-  houseCatalogNames, kvJson, kvMany, kvOps, minutesLeft, playerState, playlistItems, programsKV, reachableDj,
+  PLAYER_DEADLINE_MS, catalogFor,
+  houseCatalogNames, kvOps, minutesLeft, playerState, playlistItems, programsKV, reachableDj,
   askService, deviceDisplayName, nameDevice, resolveDevice, spotify, spotifyCalls,
   subrequest, throttledUntil, tokensKV, totalDuration, withBudget, curatorQuietSince, curatorSeenAt, stampCurator, spotifyLogin,
   CURATOR_SEEN_KEY, fold,
@@ -85,7 +85,7 @@ import { aboutStop, aboutView, askLink, assistantOf } from "./about.js";
 import { LISTEN_CALLS, dropListen, listenId, listenable, makeListen, removeListen } from "./listen.js";
 import { inTvApp, renderTv, tvAnswer, tvFlashWords, tvReadSig, tvSong } from "./tv.js";
 import { renderTvAbout, renderTvCode, renderTvReading, renderTvReadingArtist, renderTvDj, renderTvDjs, renderTvFavorites, renderTvNotes, renderTvPiece, renderTvRead, renderTvShelf, renderTvTalk, renderTvTune } from "./tvpages.js";
-import { songFacts, wikiMore } from "./musicbrainz.js";
+import { actName, songFacts, wikiMore } from "./musicbrainz.js";
 import { geniusForTv, geniusSong } from "./genius.js";
 import { THIN, mainTextOf, songExtra } from "./songextra.js";
 import { guardianId, guardianOn, guardianPiece, readMore, readName } from "./readmore.js";
@@ -1546,377 +1546,21 @@ export async function handleRequest(request, env, ctx) {
       return at ? atWords(houseClockWords(env, new Date(at).toISOString())) : null;
     };
 
+    // THE HOUSE'S OWN ADDRESS, `/buttons/<key>`, was the Loaded tab: the
+    // requests presets, the guest DJ and the house DJs, each with whose set
+    // was on it. The owner, 2026-12-19: "i dont really use loaded page …
+    // loaded page can be removed". Everything it said is said elsewhere: the
+    // twelve keys and keys 1 to 3's lines on Speakers, every DJ on the DJs
+    // tab, what plays on the bar, an ask's progress and what a press would
+    // play on the DJ's own page. So the address goes to Speakers, where the
+    // app opens: an old bookmark, a refusal's way back and a stale form all
+    // land somewhere that exists. Nothing is carried over from the query.
     const room = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})$/);
     if (room) {
       const key = env.PROGRAM_LIBRARY_KEY;
       if (!key || !sameSecret(room[1], key)) return notFound();
-      if (request.method !== "GET") return roomRefuse(405, "The presets page only answers GET.");
-      const base = `/buttons/${key}`;
-      const budget = { remaining: 40 };
-      const envB = withBudget(env, budget);
-
-      // Everything below is independent reads, and walking them one at a time
-      // is what made the first deploy take seven seconds cold. Fan out at the
-      // platform's simultaneous-connection width; getAccessToken single-flights
-      // the refresh, so the fan-out cannot race the token rotation.
-      // An error is NOT silence. A token failure or a Spotify 5xx used to fall
-      // to null and print "quiet on this account" — a confident claim about a
-      // state the server had just failed to read.
-      const watch = env.__watch;
-      const throttle = await throttledUntil(env);
-      watch?.lap("throttle");
-      // The RAW read, which every page maps with roomPlaying (there was a
-      // second mapping, roomHeld, that saw a paused session; gone 2026-09-22,
-      // see roomPlaying): the house's kept answer while the helper says it
-      // holds (MC-29), a read otherwise. A no-op catch keeps an unread
-      // promise from becoming an unhandled rejection.
-      const rawPlayerP = throttle ? null : housePlayer(envB, { deadlineMs: PLAYER_DEADLINE_MS, share: true });
-      if (rawPlayerP) rawPlayerP.catch(() => {});
-      const playingP = throttle
-        ? Promise.resolve({ unknown: true, throttledUntil: throttle })
-        : rawPlayerP.then(roomPlaying).catch(() => ({ unknown: true }));
-      const summariesP = listProgramSummaries(env).catch(() => []);
-      // What the speakers hold, as a phone last read them: a KV read each.
-      const boxes = parseSpeakers(env);
-      const readingsP = readReadings(env, boxes);
-      // THE TAIL'S READS, STARTED NOW (MC-37 step B, 2026-11-02): the stopwatch
-      // found the reads after the tiles waited for each other, about 250 ms in
-      // a row. Those that need neither the tiles nor the player start here,
-      // beside them, and are awaited below where the page needs each, in the
-      // order it always did, so an error still surfaces where it did. The
-      // endless state, the helper's view and the readings are read once and
-      // shared, where each was read up to three times. A promise the page
-      // never reaches (an earlier error) is never an unhandled rejection.
-      const started = (p) => { if (typeof p?.catch === "function") p.catch(() => {}); return p; };
-      const endlessLive = parseEndless(env)?.mode === "live" && !!env.STATION;
-      const endP = started(endlessLive ? endlessLoad(env) : null);
-      const logP = started(endlessLive ? endlessLogRows(env, 200) : null);
-      const hvP = started(helperView(env));
-      const owedP = started(tabOwed(env, { state: endP, recs: readingsP }));
-      const quietP = started(curatorQuiet());
-      // The Tidal request heard by the helper, lit from the first paint
-      // (the review, 2026-09-26: it waited for the 30-second poll).
-      const lanBandP = (async () => { try { const hv = await hvP;
-        return hv.lan ? await lanOnGuest(env, hv.lan, await guestHolders(env)) : null; } catch { return null; } })();
-
-      // ONE READ of the tile cache for the whole wall, and at most one write
-      // after it. Eleven keys meant eleven writes a page load against a free
-      // tier of a thousand a day (2026-09-06).
-      // THE PER-PRESET KEYS IN ONE READ (MC-37 step A): what each preset holds
-      // (`current:`), who and what is on a live guest (`on:`, `ask:`), and each
-      // house DJ's playlist mark for its row below, asked together beside the
-      // tile cache instead of one call each. The keys are the ones the rows
-      // below would read; a key the read missed is read as before.
-      const roster = roomRoster(env);
-      const preKeys = [];
-      for (const r of roster) {
-        if (r.empty || r.fixed || (r.guest && !r.live) || r.key === "archive") continue;
-        if (r.guest) { preKeys.push(`current:${r.playlist}`, `on:${r.playlist}`, `ask:${r.playlist}`, `mark:${r.playlist}`); continue; }
-        if (r.zone === "bench") continue;
-        const pid = configuredPlaylistId(env, r.button);
-        // The mark too: a tile read fresh checks it (driftOf).
-        if (pid) preKeys.push(`current:${pid}`, `mark:${pid}`);
-      }
-      const ecfg = parseEndless(env);
-      if (ecfg?.mode === "live") for (const p of ecfg.presets) if (p.playlist) preKeys.push(`mark:${p.playlist}`);
-      const kvp = programsKV(env);
-      const [tilesMap, pre] = await Promise.all([readTiles(env), kvMany(kvp, preKeys).catch(() => null)]);
-      const preText = (k) => (pre?.has(k) ? pre.get(k) : kvp.get(k).catch(() => null));
-      const preJson = (k) => (pre?.has(k) ? kvJson(pre.get(k)) : kvp.get(k, { type: "json" }).catch(() => null));
-      const preMark = (pid) => (pre?.has(`mark:${pid}`) ? kvJson(pre.get(`mark:${pid}`)) : undefined);
-      const tiles = { map: tilesMap, dirty: false };
-      const tileRows = await pooled(roster, 6, async (r) => {
-        // An empty button and a bench DJ both cost nothing to draw. Neither
-        // has a face and neither has a set worth summarising here, and a tile
-        // read is two calls against a ceiling of fifty — a bench of thirty
-        // would spend the whole budget saying "nobody has this".
-        if (r.empty || r.fixed) {
-          return { ...r, cover: null, archive: false, startable: false, onWall: true };
-        }
-        // A guest that is not live is being saved, not played from here
-        // (MC-18 stage 1): no tile read, no Play, the band says what to do.
-        if (r.guest && !r.live) {
-          return { ...r, cover: null, archive: false, startable: false, onWall: true };
-        }
-        // A LIVE GUEST (MC-18 stage 4) is read like a DJ's preset — its tile,
-        // for the count — and then asked who is on it: `on:` names the DJ and
-        // when, `current:` a programme, `ask:` a request's own words. Three KV
-        // reads, and never djForPlaylistId, which cannot map a guest.
-        if (r.guest) {
-          const gpid = r.playlist;
-          const [gtile, gslug, on, ask] = await Promise.all([
-            !throttle
-              ? tileFor(envB, catalogFor(envB, r.catalog), gpid, budget, tiles, { serveStale: true, mark: preMark(gpid) }).catch(() => null)
-              : (tiles.map[gpid] ?? null),
-            preText(`current:${gpid}`),
-            preJson(`on:${gpid}`),
-            preJson(`ask:${gpid}`),
-          ]);
-          return { ...r, cover: null, archive: false, pid: gpid, slug: gslug, on, ask,
-            count: gtile?.count ?? null, startable: r.catalog === "spotify", onWall: true };
-        }
-        if (r.zone === "bench") {
-          return { ...r, cover: null, archive: false, startable: false, onWall: false };
-        }
-        if (r.key === "archive") {
-          // No m3u read here any more. Parsing the whole file to count takes
-          // and total their seconds fed one line under the cover, and that line
-          // is gone — the archive's own page still reads it, where the takes
-          // are actually listed.
-          // The set parked on it, if there is one — one KV read, and it is
-          // what the band should say instead of a standing description. Reads
-          // are the plentiful side of the KV allowance; writes were the tight
-          // one, and this is not a write.
-          const parked = await readStation(env, env.ARCHIVE_M3U_KEY || ARCHIVE.key);
-          return { key: r.key, name: r.name, btn: r.btn,
-            summary: r.summary, cover: null, archive: true,
-            station: parked
-              ? { title: parked.title, takes: parked.refs.length }
-              : null,
-            lastLoaded: null, fresh: false, playingHere: false };
-        }
-        // Read through whichever service the button is on.
-        const pid = configuredPlaylistId(env, r.button);
-        const [tile, slug] = await Promise.all([
-          // Throttled: the cached tile or nothing — a read would only fail.
-          pid && !throttle ? tileFor(envB, catalogFor(envB, r.catalog), pid, budget, tiles, { serveStale: true, mark: preMark(pid) })
-            : pid ? (tiles.map[pid] ?? null) : null,
-          pid ? preText(`current:${pid}`) : null,
-        ]);
-        // Count, runtime and the `stale` marker that qualified them went with
-        // the meta line; the tile cache still carries all three for the DJ
-        // page, and passing them to a renderer that ignores them is how a
-        // caption gets added back believing it is wired to something.
-        return {
-          key: r.key, name: r.name, btn: r.btn, summary: r.summary,
-          zone: r.zone, programsBy: r.programsBy, colour: r.colour ?? null,
-          // Which service this PRESET is on, for the mark under the name.
-          // The catalog belongs to the button, never to the DJ — which is
-          // why a benched DJ carries none and why a move can change it.
-          catalog: r.catalog ?? null,
-          cover: tile?.cover ?? null, archive: false, pid, slug,
-          // The count is NOT back on the card — it is here to decide whether
-          // the card may offer a Play at all. A swap leaves a button empty,
-          // and the grid was inviting a press that the DJ page correctly
-          // refuses. It costs nothing: the tile read already carried it, and
-          // it was being dropped one line later.
-          count: tile?.count ?? null,
-          // Edited in Spotify's or Tidal's own app since this server last
-          // wrote it. The band says so, because the next set written here
-          // takes those tracks with it.
-          handEdited: tile?.drifted ?? null,
-          // A DJ off the wall, or on a Tidal button: the card keeps its face
-          // and loses its Play, because the POST behind that button can only
-          // refuse — playback from here is Spotify Connect and nothing else.
-          startable: !!pid && r.catalog === "spotify", onWall: !!r.button,
-        };
-      });
-
-      if (tiles.dirty) await writeTiles(env, tiles.map);
-      // The stale tiles are re-read after the page has gone out, on a budget
-      // of their own, and written once; the next load finds them fresh. With
-      // no request context (the node suite) the refresh runs here instead.
-      if (tiles.refresh?.length) {
-        const stale = tiles.refresh.map((pid) => [pid, roomRoster(env).find((r) => configuredPlaylistId(env, r.button) === pid)?.catalog ?? "spotify"]);
-        const refresh = async () => {
-          const later = withBudget(env, { remaining: 40 });
-          const fresh = { map: await readTiles(later), dirty: false };
-          await pooled(stale, 6, ([pid, catalog]) =>
-            tileFor(later, catalogFor(later, catalog), pid, later.__budget, fresh).catch(() => null));
-          if (fresh.dirty) await writeTiles(later, fresh.map);
-          console.log(`wall:refresh tiles=${stale.length}`);
-        };
-        if (ctx?.waitUntil) ctx.waitUntil(refresh().catch(() => {}));
-        else await refresh();
-      }
-      watch?.lap("tiles");
-      const summaries = await summariesP;
-      watch?.lap("shelf");
-      // The player gets a short wait, then the page goes out without it,
-      // marked pending; the read carries on behind the response.
-      const early = await Promise.race([playingP,
-        new Promise((r) => setTimeout(() => r(PLAYER_PENDING), WALL_PLAYER_WAIT_MS))]);
-      const playing = early === PLAYER_PENDING ? { pending: true } : early;
-      watch?.lap(playing?.pending ? "player-pending" : "player");
-      if (playing?.pending && ctx?.waitUntil) ctx.waitUntil(playingP);
-      // And the two that need the player's answer, started the moment it is
-      // known (MC-37 step B). THE NOW BAR (MC-21). Three cases, none of which
-      // spends a read this page did not already make. Pending — the player had
-      // not answered in 250 ms and the page is going out without it — leaves
-      // the bar a skeleton with NO fetch of its own: this page's poll asks
-      // /playing at once for a pending page and hands the answer to the bar, so
-      // a second fetch from the bar would be the double read Codex found.
-      // Otherwise the raw read is in hand and instant.
-      const tg = guestFor(env, "tidal");
-      const hkeyP = started(tg?.live ? helperKeyFor(env, request, tg.btn, playing?.pending ? undefined : playing,
-        { hv: hvP, recs: readingsP }) : null);
-      const barP = started(playing?.pending ? null : (async () => {
-        const recs = await readingsP;
-        if (throttle) return nowAnswer(env, request, null, { recs, throttle, hv: await hvP });
-        const pNow = await rawPlayerP.then(roomPlaying).catch(() => ({ unknown: true }));
-        return nowAnswer(env, request, pNow, { recs, hv: await hvP, note: await pauseNoteBeside(env, pNow) });
-      })());
-      // WHAT A LIVE GUEST HOLDS, IN WORDS (MC-18 stage 4): the DJ its record
-      // names, the programme's title or the request's own words, and since
-      // when, in the house's own clock. The record and the pointers are the
-      // door's, written after every verified write; a stale one costs a wrong
-      // name for a minute, never a wrong write.
-      // The newest set on a guest, as this page draws it: the page's script
-      // reloads when /playing reports a newer one (2026-09-13).
-      const guestsAt = newestOn(tileRows.filter((t) => t.guest && t.live).map((t) => t.on));
-      // The newest ask bound for each live guest, read beside the rest.
-      const asksP = guestAsks(env, Object.fromEntries(tileRows.filter((t) => t.guest && t.live)
-        .map((t) => [t.catalog, { on: t.on && typeof t.on === "object" ? t.on : null }])));
-      for (const t of tileRows) {
-        if (!t.guest || !t.live) continue;
-        const on = t.on && typeof t.on === "object" && !Array.isArray(t.on) ? t.on : null;
-        const dj = on?.dj ? (house(env).djs[on.dj] ?? null) : null;
-        const rec = t.slug ? summaries.find((x) => x.id === t.slug) : null;
-        // The words behind the set: a request's, matched by its id, or —
-        // since 2026-09-27 — Talk's own, which replace_playlist keeps as
-        // `ask:` with no request id. Every write clears `ask:`, so one that is
-        // there belongs to the set on the guest now.
-        const asked = !rec && t.ask?.text && (on?.ref === `request ${t.ask.requestId}` ||
-          (on?.ref === "talk" && !t.ask.requestId)) ? String(t.ask.text) : null;
-        // The set's own title over those words, when its DJ named it (setwords.js).
-        const setNamed = asked ? askSet(t.ask) : null;
-        t.holder = {
-          djKey: dj && !dj.archiveOnly ? dj.key : null, djName: dj?.name ?? null,
-          talk: !dj && on?.ref === "talk", known: !!on,
-          title: rec?.title ?? setNamed?.title ?? null, asked,
-          loaded: loadedWords(houseClockWords(env, on?.at)),
-          open: t.catalog !== "spotify" ? (serviceLink("playlist", t.pid)?.href ?? null) : null,
-        };
-        t.playingHere = !!(playing && !playing.unknown && t.pid && playing.pid === t.pid);
-        delete t.pid; delete t.slug; delete t.on; delete t.ask; delete t.playlist;
-      }
-      for (const t of tileRows) {
-        if (t.archive || t.empty || t.fixed || t.guest || t.zone === "bench") continue;
-        // The loaded programme's title is gone from the card; its AGE is what
-        // stays, as a marker on the count. `created` is already in the listing
-        // metadata, so this costs nothing beyond the lookup that was already
-        // happening. An unparseable or missing date is not fresh — absent
-        // beats wrong, and a badge is not worth guessing at.
-        const rec = t.slug ? summaries.find((x) => x.id === t.slug) : null;
-        const at = Date.parse(rec?.created ?? "");
-        // The age of the set ON THIS BUTTON, and nothing else. It used to ride
-        // along with a count of the DJ's own programmes, and the card only
-        // showed it when that count was non-zero — an accident of packaging
-        // that would have hidden the mark on a button holding a programme
-        // written for somebody else. The count is off the card; the coupling
-        // went with it.
-        t.fresh = Number.isFinite(at) && Date.now() - at < ROOM_NEW_PROGRAM_MS;
-        t.playingHere = !!(playing && !playing.unknown && t.pid && playing.pid === t.pid);
-        delete t.pid; delete t.slug;
-      }
-      if (playing && !playing.unknown) playing.tileName = tileRows.find((t) => t.playingHere)?.name ?? null;
-
-      // No sentence after a swap any more (the owner, 2026-09-05): the wall
-      // itself is the answer, and the one thing the sentence carried that the
-      // wall cannot show — buttons owed a re-save on the speaker — rides as a
-      // count on the Speakers chip — the same count every tab shows, the
-      // endless presets a speaker still names for the DJ who left included
-      // (the owner, 2026-09-24: the badge was on Speakers and not here).
-      const owed = await owedP;
-      watch?.lap("owed");
-      // A GUEST'S PLAY COMES BACK HERE (MC-18 stage 4), its outcome a code and
-      // the guest a number, both checked before a word of either is printed.
-      // "ok" says nothing: the band shows what is playing.
-      const playedCode = String(url.searchParams.get("played") ?? "");
-      const playedGuest = Object.values(house(env).guest ?? {})
-        .find((g) => g && String(g.btn) === url.searchParams.get("g")) ?? null;
-      const played = playedGuest && ["sent", "stuck", "asleep", "failed", "signedout"].includes(playedCode)
-        ? { code: playedCode, name: playedGuest.name,
-            on: parseRoomDevices(env).find((d) => d === (url.searchParams.get("on") ?? "")) ?? null }
-        : null;
-      if (played) played.kind = speakerKind(env, played.on);
-      // The asks under the guests' bands, in words; and the music, when it is
-      // on none of the bands, said over the wall (2026-09-13).
-      const { asks: guestAskRows, sig: asksSig } = await asksP;
-      watch?.lap("asks");
-      const asks = guestAskRows.map((a) => {
-        const iso = Number.isFinite(a.row.created_at) ? new Date(a.row.created_at).toISOString() : null;
-        return { btn: a.btn, dj: a.row.dj, djName: house(env).djs[a.row.dj]?.name ?? null, state: a.row.state,
-          reason: a.row.decline_reason ?? null,
-          at: iso ? atWords(houseClockWords(env, iso)) : null };
-      });
-      // No line over the wall for music on none of the bands (the owner,
-      // 2026-09-24): the now bar, right below, says what is playing and
-      // from which preset, and the two said it twice. The readings are
-      // already on their way for the bands and the bar.
-      const recsNow = await readingsP;
-      watch?.lap("readings");
-      const barNow = await barP;
-      watch?.lap("bar");
-      // The one speaker (MC-28): the bar's answer's, or — the page going out
-      // before the player answered — the rule without Spotify's read.
-      const pickNow = barNow?.pick ?? pickFor(env, request, null, (await hvP).lan);
-      watch?.lap("pick");
-      // THE GUEST DJ'S BAND (the owner, 2026-09-25: "build it"): what 3 plays
-      // if pressed — who, from which set, since when — from the ledger alone.
-      let lane = null;
-      try {
-        const lcfg = parseEndless(env);
-        const lp = lcfg?.mode === "live" ? lcfg.presets.find((x) => x.lane) : null;
-        if (lp && env.STATION) {
-          const lst = await endP;
-          const ldj = lst.lane?.dj && lst.lane.ready !== false ? findDj(env, lst.lane.dj) : null;
-          lane = { btn: lp.button, playlist: lp.playlist,
-            ...(ldj ? { djKey: ldj.key, djName: ldj.name, program: lst.lane.program?.title ?? null, words: lst.lane.words ?? null,
-              picked: loadedWords(houseClockWords(env, new Date(Number(lst.lane.since) || Date.now()).toISOString())) } : {}),
-            making: !!Object.values(lst.jobs ?? {}).some((j) => j?.btn === lp.button && j?.kind === "fresh" && !j.done) };
-        }
-      } catch { lane = null; }
-      watch?.lap("guest-dj");
-      // THE HOUSE DJs (2026-10-24, the owner's A of docs/design/loaded-house:
-      // "show request (1-2), guest 3 and then the presets with house DJs"):
-      // each house DJ's preset and what a press would do, from the ledger, its
-      // log, the playlists' marks and the tuning; no Spotify call. The song is
-      // the bar's to say; the playing row only says how long it goes on.
-      let houseRows = null;
-      try {
-        const hcfg = parseEndless(env);
-        if (hcfg?.mode === "live" && env.STATION) {
-          const hst = await endP;
-          const slots = endlessSlots(env, hcfg, hst).sort((a, b) => a.button - b.button);
-          if (slots.length) {
-            const rows = await logP;
-            const pidNow = playing && !playing.unknown ? playing.pid ?? null : null;
-            houseRows = await Promise.all(slots.map(async (sl) => {
-              const dj = findDj(env, sl.dj);
-              const here = !!pidNow && pidNow === sl.playlist;
-              const bar = here ? await endlessBar(env, sl.button, null, hst).catch(() => null) : null;
-              const mark = here ? null : await preJson(`mark:${sl.playlist}`);
-              const tuned = dj ? tuningSummary(env, dj.key) : "";
-              return { btn: sl.button, djKey: dj?.key ?? sl.dj, djName: dj?.name ?? sl.dj, here,
-                does: here ? (bar?.last ? `The last songs${bar.until ? `: it ends about ${bar.until}` : ""}`
-                  : bar?.until ? `Endless until ${bar.until}` : "Endless")
-                  // Nothing known of the next press: what the DJ plays (the
-                  // owner: "see the different DJs and what music it would be").
-                  : nextPressWords(hst, sl.button, rows, Number.isInteger(mark?.n) ? mark.n : null)
-                    ?? WHICH[dj?.key]?.field ?? dj?.summary ?? "",
-                more: tuned ? `Tuned: ${tuned}` : dj?.key === "vibe" ? vibeHourWords(env) : null };
-            }));
-          }
-        }
-      } catch { houseRows = null; }
-      watch?.lap("house-djs");
-      // Read before the page is drawn, in the order the page asked for them,
-      // so each has its lap.
-      const quiet = await quietP;
-      watch?.lap("curator");
-      const hkey = await hkeyP;
-      watch?.lap("helper-key");
-      const lanBand = await lanBandP;
-      watch?.lap("lan-band");
-      return roomPage(renderRoom({
-        base, notesHref: `/notes/${key}`, now: barNow, lane, house: houseRows, quiet, waits: waiting(env),
-        hkey, hflash: helperKeyFlash(env, url),
-        defaultDevice: fallbackDevice(env), devices: parseRoomDevices(env), pick: pickNow?.name ?? null,
-        playing, tiles: tileRows, owed, talk: talkOn(env), loaded: boxes.length > 0, played, guestsAt, paused: url.searchParams.get("paused"),
-        speakers: boxes.map(({ name, slug }) => ({ name, slug })), ...readingsShown(env, recsNow),
-        asks, asksSig, lanBand,
-      }));
+      if (request.method !== "GET" && request.method !== "HEAD") return roomRefuse(405, "This address only answers GET.");
+      return new Response(null, { status: 303, headers: { location: `/buttons/${key}/wiim`, "cache-control": "no-store" } });
     }
 
     // The speakers. GET /wiim is the ledger: what every preset should read
@@ -1959,10 +1603,10 @@ export async function handleRequest(request, env, ctx) {
         const box = parseSpeakers(env).find((sp) => sp.name === String(form?.get("device") ?? "")) ?? null;
         if (!box || !Number.isInteger(n) || n < 1 || n > 12) return roomRefuse(400, "That is not a key on one of this house's WiiMs. Nothing was pressed.");
         const code = await helperPress(env, box, n);
-        // Back where the press was made: Speakers, Loaded, or a DJ's page.
+        // Back where the press was made: Speakers, the TV, or a DJ's page.
         const bk = String(form?.get("back") ?? "");
         const djBack = /^dj:([a-z0-9-]{1,40})$/.exec(bk)?.[1] ?? null;
-        const page = bk === "loaded" ? base : bk === "tv" ? `${base}/tv` : djBack && (djBack === "archive" || house(env).djs[djBack]) ? `${base}/${djBack}` : `${base}/wiim`;
+        const page = bk === "tv" ? `${base}/tv` : djBack && (djBack === "archive" || house(env).djs[djBack]) ? `${base}/${djBack}` : `${base}/wiim`;
         return new Response(null, { status: 303, headers: {
           location: `${page}?hk=${code}&k=${n}&kon=${encodeURIComponent(box.slug)}`,
           "cache-control": "no-store",
@@ -2212,7 +1856,7 @@ export async function handleRequest(request, env, ctx) {
           // reading, by its number.
           const flash = kp ? { code: kp.code, btn: kp.btn, on: kp.box.name, kind: speakerKind(env, kp.box.name),
             name: recs[kp.box.slug]?.presets?.find((x) => x.btn === kp.btn)?.name || `preset ${kp.btn}` } : null;
-          // Where the music is from, as the Loaded tab would say it: a preset
+          // Where the music is from, as the Loaded tab said it: a preset
           // by its number and name, or where else it is playing from.
           const roster = roomRoster(env);
           const onBand = p?.pid ? roster.find((r) => r.zone === "wall" && r.btn && (
@@ -2335,7 +1979,6 @@ export async function handleRequest(request, env, ctx) {
             playable: playableKeys(env, boxes, recs), endlessKeys,
             keyLines: { ...(await requestLinesP), ...laneLine },
             rooms: parseRoomDevices(env), others: otherRooms(env).filter((n) => !shownSpeakers.some((sp) => sp.name === n)),
-            loaded: !houseKeys,
             tflash: tp ? { code: tp.code, verb: tp.verb, on: tp.box.name } : null,
             ...readingsShown(env, recs),
             fills: roster.filter((r) => r.guest && r.live).map((r) => r.btn),
@@ -2954,10 +2597,14 @@ export async function handleRequest(request, env, ctx) {
           // READ MORE (readmore.js): how many pieces the Guardian has about
           // the artist, asked beside the facts and kept by artist, so the
           // button shows with its count and its list opens at once.
+          // AN ACT NAMED TWICE ("The Staples aka The Staple Singers",
+          // musicbrainz.js actName): the sources are asked for the act's
+          // one name. Find more below keeps the song's own artist line.
+          const act = await actName(env, a, { title: t }).catch(() => a);
           let info;
           [info, read] = await Promise.all([
-            songInfo(env, { isrc, ms: Number(q.get("ms")) || 0, title: t, artist: a, album: String(q.get("al") ?? "") }),
-            a && guardianOn(env) ? readMore(env, a).catch(() => null) : null,
+            songInfo(env, { isrc, ms: Number(q.get("ms")) || 0, title: t, artist: act, album: String(q.get("al") ?? "") }),
+            act && guardianOn(env) ? readMore(env, act).catch(() => null) : null,
           ]);
           ({ facts, genius, extra } = info);
           // Removed pieces are not counted (readindex.js).
@@ -3007,7 +2654,8 @@ export async function handleRequest(request, env, ctx) {
       // fetch any Guardian address at all.
       if (tvMore[2] === "read") {
         const artist = String(q.get("a") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-        const name = readName(artist);
+        // An act named twice reads the list its song page asked for (actName).
+        const name = readName(await actName(env, artist, { keptOnly: true }).catch(() => artist));
         // The song the list was opened from rides along, so the web's pieces
         // (readfind.js) are the ones for the song that was playing then.
         const song = { title: String(q.get("t") ?? "").slice(0, 300), artist, album: String(q.get("al") ?? "").slice(0, 200) };
@@ -3498,10 +3146,13 @@ export async function handleRequest(request, env, ctx) {
       // by artist, so only the first look at an artist waits for it.
       // FIND MORE (readfind.js): the web's pieces for this song, or the button.
       const isrc = String(q.get("isrc") ?? "");
+      // An act named twice is asked for by its one name (actName); Find more
+      // and the page's own lines keep the song's artist as Spotify gave it.
+      const act = await actName(env, artist, { title }).catch(() => artist);
       const [info, read0, find0] = await Promise.all([
         (isrc || (title && artist)) && songLookupAllowed()
-          ? songInfo(env, { isrc, ms: Number(q.get("ms")) || 0, title, artist, album: String(q.get("al") ?? "") }).catch(() => null) : null,
-        artist && guardianOn(env) ? readMore(env, artist).catch(() => null) : null,
+          ? songInfo(env, { isrc, ms: Number(q.get("ms")) || 0, title, artist: act, album: String(q.get("al") ?? "") }).catch(() => null) : null,
+        act && guardianOn(env) ? readMore(env, act).catch(() => null) : null,
         findState(env, { title, artist, album: String(q.get("al") ?? "").slice(0, 200) }).catch(() => null),
       ]);
       let read = read0, find = find0;
@@ -4005,6 +3656,8 @@ export async function handleRequest(request, env, ctx) {
             "right now, so nothing could be sent to it — it is most likely " +
             "asleep. Play anything on it for a moment (the WiiM app, or the " +
             "Spotify app) and press Play again. Nothing was changed.");
+        } else if (played === "signedout") {
+          lines.push("Spotify has signed the house out, so nothing was started. Reconnect it on Speakers, under Spotify.");
         } else if (played === "failed") {
           // Not "nothing was changed": shuffle and repeat are cleared before
           // the play request, so a refused play can still have altered those.
@@ -4287,7 +3940,7 @@ export async function handleRequest(request, env, ctx) {
             openRequest = { state: "declined", ...common,
               djName: dj.name,
               reason: row.decline_reason ?? null,
-              // News for as long as the line on Loaded, then the row's alone.
+              // News for 12 hours (as long as the line on Loaded was), then the row's alone.
               justPassed: Date.now() - (row.updated_at ?? row.created_at ?? 0) < GUEST_ASK_WINDOW_MS,
               suggested: sDj
                 ? { name: sDj.name, href: `${base}/${sKey}`,
@@ -4455,6 +4108,21 @@ export async function handleRequest(request, env, ctx) {
         // see a WiiM without the helper); giving up is for a house DJ preset
         // the setup page made.
         if (!endlessP.lane) {
+          // WHAT A PRESS WOULD PLAY (the Loaded tab's line, until that tab
+          // went, 2026-12-19; the TV's Play says the same): the songs kept
+          // from last time, a fresh set, the last set again — from the ledger
+          // and its log, never Spotify. Only while it is quiet: playing, or a
+          // set being made, the status says that. Vibe's hour when nothing
+          // else is known, as her row had it.
+          if (!endless.playing && !endless.making && !endless.steering && !endless.nostart) {
+            let next = null;
+            try {
+              const mark = await programsKV(env).get(`mark:${endlessP.playlist}`, { type: "json" }).catch(() => null);
+              next = nextPressWords(doc, endlessP.button, await endlessLogRows(env, 200), Number.isInteger(mark?.n) ? mark.n : null);
+            } catch { next = null; }
+            next ??= slugKey === "vibe" ? vibeHourWords(env) : null;
+            if (next) endless.next = next;
+          }
           const owe = await programsKV(env).get(toSaveKey(endlessP.button), { type: "json" }).catch(() => null);
           if (owe) endless.toSave = { name: endlessP.name, list: listLink(endlessP.playlist) };
           if (endlessOnPage(env) && endlessCfg.presets.some((x) => !x.lane && x.button === endlessP.button)) endless.giveUp = true;
@@ -4472,7 +4140,7 @@ export async function handleRequest(request, env, ctx) {
         const btnNow = endlessP?.button ?? n;
         const cap = `Today's ${endlessCfg.dailyRuns} DJ runs are used up. Try again tomorrow.`;
         const askedW = String(url.searchParams.get("w") ?? "").replace(/\s+/g, " ").trim().slice(0, 120) || null;
-        // Spotify took the start and the read-back failed: Loaded's words for it.
+        // Spotify took the start and the read-back failed: the words Loaded had for it.
         const sentWords = `Spotify accepted the request to start ${dj.name}${on ? ` on the ${on}` : ""}, but the check ` +
           "afterwards failed: it may well be playing. Listen, or reload this page in a moment.";
         const ENDLESS_LINES = {
@@ -5247,7 +4915,7 @@ export async function handleRequest(request, env, ctx) {
       let device = String(form?.get("device") ?? "").trim();
       const pause = form?.get("pause") === "1";
       const toSpeakers = form?.get("back") === "wiim";
-      const back = form?.get("back") === "dj" ? `${base}/${slugKey}` : base;
+      const back = form?.get("back") === "dj" ? `${base}/${slugKey}` : `${base}/wiim`;
       // The playing band's circle shows a pause glyph, so its press pauses
       // — a glyph that said one thing while the press did another would be
       // the page lying. Back to the wall, which re-reads the player and draws
@@ -5330,9 +4998,10 @@ export async function handleRequest(request, env, ctx) {
         // message, so a sleeping WiiM read as an error in the service. The
         // speaker being missing from the Connect list is its own outcome: the
         // fix is a nudge on the device, not a retry here.
-        // Loaded has the words for a sign-out; the other pages' "failed" stands.
+        // A DJ's page has the words for a sign-out (Loaded had them, until
+        // that tab went, 2026-12-19); the other pages' "failed" stands.
         played = err?.noSuchDevice ? "asleep"
-          : err?.code === "spotify-signed-out" && target.guest && !target.preset && !toSpeakers ? "signedout" : "failed";
+          : err?.code === "spotify-signed-out" && !target.guest && !target.preset && !toSpeakers ? "signedout" : "failed";
       }
       // AN ENDLESS PLAYLIST, STARTED HERE (2026-09-27): the next run of the
       // watch looks, as after a DJ page's Play. Left to the idle look, a short
@@ -5342,7 +5011,6 @@ export async function handleRequest(request, env, ctx) {
         await nudgeWatch(env);
       }
       // Redirect rather than render: a refresh must not start the room twice.
-      // A guest's comes back to the presets page, which says what went wrong.
       return new Response(null, {
         status: 303,
         headers: {
@@ -5352,8 +5020,10 @@ export async function handleRequest(request, env, ctx) {
             ? `${base}/${form?.get("back") === "tv" ? "tv" : "wiim"}?kp=${played}&k=${target.btn}&kon=${encodeURIComponent(target.preset.box.slug)}`
             : toSpeakers
             ? `${base}/wiim?on=${encodeURIComponent(speakerSlug(device))}&ask=${target.btn}&played=${played}#asked`
+            // A guest's Play with no page named: no page sends one any more
+            // (Loaded's bands did); the Speakers page says how it went.
             : target.guest
-            ? `${base}?played=${played}&g=${target.guest.btn}&on=${encodeURIComponent(device)}`
+            ? `${base}/wiim?kp=${played}&k=${target.guest.btn}&kon=${encodeURIComponent(speakerSlug(device))}`
             : `${base}/${slugKey}?played=${played}&on=${
               encodeURIComponent(device)}${w.length ? `&w=${w.join(",")}` : ""}`,
           "cache-control": "no-store",

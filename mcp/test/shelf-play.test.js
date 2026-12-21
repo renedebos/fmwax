@@ -542,27 +542,17 @@ test("the Shelf's record of what it started: cleared by play_uris, and no play-a
 // DJ or preset). The bar names the DJ, the panel's DJ row opens the program,
 // and Loaded lights a row under the presets while it plays. Nothing is loaded
 // on a preset.
-test("a program played from the Shelf names its DJ on the bar and lights a row on Loaded", async () => {
+test("a program played from the Shelf names its DJ on the bar", async () => {
   const e = env();
   await seed(e);
   const f = installFetch({ contents: [track("zzz")] });
   const restore = playsOn("Master Bedroom");
-  const loaded = async () => (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-  const shelfRow = (html) => { const at = html.indexOf("data-shelfplay"); return html.slice(html.lastIndexOf("<li", at), html.indexOf("</li>", at)); };
   try {
-    assert.match(shelfRow(await loaded()), /data-shelfplay hidden/, "nothing from the Shelf: the row is drawn hidden");
     await worker.fetch(post(`/notes/${KEY}/play`, form({ slug: "prof-1", device: "Master Bedroom" })), e);
     assert.equal(JSON.parse(await e.PROGRAMS.get("queue:shelf")).dj, "the-librarian");
     const o = await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json();
     assert.deepEqual(o.who, { dj: "the-librarian", name: "The Librarian", kind: "program", program: { slug: "prof-1", title: "The Forgery" } });
     assert.equal(o.from, "The Librarian · “The Forgery”");
-    const row = shelfRow(await loaded());
-    assert.doesNotMatch(row, /data-shelfplay hidden/);
-    assert.match(row, /Playing from the Shelf/);
-    assert.match(row, /<h3 class="bname">The Librarian<\/h3>/);
-    assert.match(row, /“The Forgery”/);
-    assert.match(row, /On the Master Bedroom/);
-    assert.match(row, new RegExp(`href="/buttons/${KEY}/programs/prof-1\\?from=the-librarian"`));
     assert.ok(!f.calls.some((c) => /^(PUT|POST|DELETE) \/playlists/.test(c)), "and no preset written");
   } finally { restore(); f.restore(); }
 });

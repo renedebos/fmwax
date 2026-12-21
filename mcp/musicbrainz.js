@@ -437,6 +437,73 @@ export async function artistArticle(env, name, { title = "", deadlineMs = env?._
   return { ...w, artist: mbText(artist.name, 120) };
 }
 
+// AN ACT SPOTIFY NAMES TWICE (2026-12-20, the owner: "God Can" by "The
+// Staples aka The Staple Singers" had an empty About this song). Every
+// source is asked by the artist's name, and none knows that one: the
+// Guardian had 0 pieces for it and 62 for "The Staple Singers", MusicBrainz
+// nothing (measured). So such a name is looked up once, by three rules.
+//   1. The whole name first. One MusicBrainz knows as it stands stays.
+//   2. A name is only taken apart where "aka" stands BETWEEN two names:
+//      "The Special AKA" (a real band, the owner's own example) and "Aka
+//      Moon" have nothing on one side, so they are never split.
+//   3. A half only counts when MusicBrainz has an act of that name, or with
+//      it among its other names, AND that act recorded the song playing.
+//      Then MusicBrainz's own name for the act is the one asked for ("The
+//      Staples" is among The Staple Singers' other names; measured: their
+//      "God Can" is there, credited to The Staples).
+// Nothing proven leaves the name as Spotify gave it: an empty About, never
+// another band's. Any other name costs no call and no read at all.
+const AKA = /\s+[(\[]?(?:aka|a\.k\.a\.?|a\/k\/a)\s+/i;
+export function akaHalves(name) {
+  const whole = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+  const parts = whole.split(AKA).map((p) => p.replace(/^[\s(\[]+|[\s)\]]+$/g, ""));
+  return parts.length >= 2 && parts.length <= 3 && parts.every((p) => nameKey(p).length >= 2) ? parts : [];
+}
+const AKA_KEEP_S = 90 * 24 * 3600, AKA_NONE_S = 24 * 3600, AKA_BUSY_S = 60;
+// The artist line to ask the sources for. Of several artists (Spotify's
+// "A, B") only the first is looked at, as the lookups themselves do.
+// `keptOnly`: what an earlier look found, and no call (the Guardian's list,
+// opened from a song page that has already asked).
+export async function actName(env, artist, { title = "", keptOnly = false, deadlineMs = env?.__mbDeadlineMs ?? DEADLINE_MS } = {}) {
+  const given = String(artist ?? "");
+  const first = given.split(",")[0];
+  const halves = akaHalves(first);
+  if (!halves.length || !artistLookupOn(env)) return given;
+  const whole = first.replace(/\s+/g, " ").trim().slice(0, 120);
+  const swap = (name) => name + given.slice(first.length);
+  const t = luceneWords(bareTitle(title));
+  const kv = programsKV(env), slug = researchSlug(whole);
+  const actKey = `akaname:${slug}`, noneKey = `akanone:${slug}:${researchSlug(t)}`;
+  try {
+    const had = await kv.get(actKey, { type: "json" });
+    if (had) return had.name ? swap(had.name) : given;
+    if (keptOnly || !t) return given;
+    if (await kv.get(noneKey)) return given;
+  } catch { return given; }
+  const keep = async (key, v, ttl) => { try { await kv.put(key, JSON.stringify(v), { expirationTtl: ttl }); } catch { /* asked again next time */ } };
+  // MusicBrainz not answering is not "no such act": asked again after a minute
+  // (2026-12-20, measured from the house's own network: busy two calls in three).
+  const unanswered = async () => { await keep(noneKey, { busy: true }, AKA_BUSY_S); return given; };
+  const deadline = Date.now() + deadlineMs, cap = { left: 8 };
+  const byName = (n) => { const q = n.replace(/["\\]/g, ""); return `/artist?query=${encodeURIComponent(`artist:"${q}" OR alias:"${q}"`)}&fmt=json&limit=10`; };
+  const asWhole = await ask(env, byName(whole), 0, deadline, cap);
+  if (!asWhole) return unanswered();
+  if (asWhole !== MB_NONE && sameNamed(asWhole.artists, whole).length) { await keep(actKey, { whole: true }, AKA_KEEP_S); return given; }
+  for (const half of halves) {
+    const found = await ask(env, byName(half), SPACING_MS, deadline, cap);
+    if (!found) return unanswered();
+    for (const a of (found === MB_NONE ? [] : sameNamed(found.artists, half)).slice(0, 3)) {
+      const name = mbText(a.name, 120);
+      if (!name) continue;
+      const got = await ask(env, `/recording?query=${encodeURIComponent(`recording:"${t}" AND arid:${a.id}`)}&fmt=json&limit=1`, SPACING_MS, deadline, cap);
+      if (!got) return unanswered();
+      if (got !== MB_NONE && Number(got.count) > 0) { await keep(actKey, { name }, AKA_KEEP_S); return swap(name); }
+    }
+  }
+  await keep(noneKey, { none: true }, AKA_NONE_S);
+  return given;
+}
+
 // WHEN THE CODE IS NOT KNOWN (a remaster or a compilation files the song
 // under a code of its own, which MusicBrainz may not have): the song by its
 // title and artist, as one search, a match only at a score of 90 or more and

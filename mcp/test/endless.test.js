@@ -952,53 +952,31 @@ test("the bar's endless line: until the four hours end, then when the last songs
   } finally { sp.restore(); }
 });
 
-// THE HOUSE DJs ON LOADED (2026-10-24, the owner's A of docs/design/loaded-house).
-test("Loaded lists the house DJs under a label, each saying what a press would do", async () => {
-  const { default: worker } = await import("../worker.js");
-  const KEY = "abcdefabcdefabcdefabcdef";
-  const player = { now: { pid: PL, at: 2 } };
-  const sp = spotifyAt(player);
-  const bell = doorbell();
-  try {
-    const e = liveEnv();
-    e.PROGRAM_LIBRARY_KEY = KEY;
-    await endlessWatch(e, Date.now());
-    const page = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();
-    assert.match(page, /<h2 class="hlabel" id="zhouse">House DJs<\/h2>/);
-    assert.match(page, /data-hplay="4"/, "the house DJ playing, for the live script");
-    // Playing: the bars, how long it goes on, no ▶ (the bar has the pause).
-    assert.match(page, /<li class="hrow playing" data-btn="4">[^]*?<span class="hname"><span class="plv"[^]*?Vibe<\/span><span class="hdoes">Endless until \d\d:\d\d<\/span><span class="hmore">The hour decides: the (morning|room|small hours) now<\/span><\/a>\s*<span class="bside"><\/span>/);
-    const rows = page.slice(page.indexOf('<ul class="hlist"'), page.indexOf("</ul>", page.indexOf('<ul class="hlist"')));
-    assert.doesNotMatch(rows, /Track t2/, "the song is the bar's to say, not the row's");
-  } finally { sp.restore(); bell.restore(); }
-});
-
-test("a house DJ not playing: the next press from the log, and ▶ plays their list as it stands", async () => {
+test("a house DJ not playing: their page says what a press would play, from the log", async () => {
+  // The Loaded tab's row said it until that tab went (2026-12-19); the TV's
+  // Play says the same words.
   const { default: worker } = await import("../worker.js");
   const KEY = "abcdefabcdefabcdefabcdef";
   const sp = spotifyAt({ now: null });
   try {
     const e = liveEnv();
     e.PROGRAM_LIBRARY_KEY = KEY;
-    e.DJ_TUNING = JSON.stringify({ vibe: { mood: "late" } });
     await station(e, "endless-log", { events: [{ at: Date.now() - 60000, btn: 4, event: "kept", detail: "13 unplayed songs (50 min) kept: the next press carries on" }] });
-    const page = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();
-    assert.match(page, /<li class="hrow" data-btn="4">[^]*?<span class="hdoes">Carries on: 13 songs kept \(50 min\)<\/span><span class="hmore"><i class="tdot" aria-hidden="true"><\/i>Tuned: always the small hours<\/span>/);
-    assert.match(page, /<form method="post" action="\/buttons\/abcdefabcdefabcdefabcdef\/vibe\/endless" class="bplay"><input type="hidden" name="do" value="start">/);
-    assert.match(page, /data-hplay=""/);
+    const page = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/vibe`), e)).text();
+    assert.match(page, /House DJ · preset 4 · not playing · carries on: 13 songs kept \(50 min\)<\/span>/);
+    assert.match(page, /<button class="lanebtn" type="submit" form="endfresh" name="do" value="start">/, "and Play plays their list as it stands");
   } finally { sp.restore(); }
 });
 
-test("a house DJ the house knows nothing recent of: what they play", async () => {
+test("a house DJ the house knows nothing recent of: the status says only that they are not playing; Vibe's says her hour", async () => {
   const { default: worker } = await import("../worker.js");
-  const { WHICH } = await import("../djs.js");
   const KEY = "abcdefabcdefabcdefabcdef";
   const sp = spotifyAt({ now: null });
   try {
     const e = liveEnv();
     e.PROGRAM_LIBRARY_KEY = KEY;
-    const page = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();
-    assert.ok(page.includes(`<span class="hdoes">${WHICH.vibe.field}</span>`));
+    const page = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/vibe`), e)).text();
+    assert.match(page, /House DJ · preset 4 · not playing · the hour decides: the (morning|room|small hours) now<\/span>/);
   } finally { sp.restore(); }
 });
 

@@ -48,7 +48,11 @@ test("the claim makes the house's keys: the connector answers at the address the
   const page = list.match(/href="\/buttons\/([A-Za-z0-9_-]+)"/)?.[1];
   assert.ok(page, "Open the house links the family's pages");
   assert.match(list, /target="_blank" rel="noopener">Open the house \(a new tab\)</, "the checklist stays open (the owner's second run)");
-  assert.equal((await go(e, `/buttons/${page}`)).status, 200);
+  // The house's own address goes on to Speakers, where the app opens.
+  const opened = await go(e, `/buttons/${page}`);
+  assert.equal(opened.status, 303);
+  assert.equal(opened.headers.get("location"), `/buttons/${page}/wiim`);
+  assert.equal((await go(e, `/buttons/${page}/wiim`)).status, 200);
   assert.doesNotMatch(await (await go(e, "/setup")).text(), new RegExp(k), "a stranger never sees the address");
 });
 

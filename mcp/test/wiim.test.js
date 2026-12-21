@@ -93,13 +93,12 @@ test("the old shortcut addresses are gone, and the wrong key gets nothing", asyn
   assert.equal((await worker.fetch(post(`/buttons/${KEY}/wiim`, "btn=2"), e)).status, 405);
 });
 
-test("the grid points at the Speakers tab, never a shortcut", async () => {
+test("the DJs tab points at the Speakers tab, never a shortcut", async () => {
   const e = houseEnv();
   const f = installFetch({ contents: [track("a")] });
   try {
-    // The grid carries no sentence any more (2026-09-05); its footer names the
-    // ledger always, and never a shortcut.
-    const grid = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
+    // The DJs tab, the grid's heir: the tab bar names Speakers, never a shortcut.
+    const grid = await (await worker.fetch(get(`/buttons/${KEY}/djs`), e)).text();
     assert.ok(grid.includes(`<a class="tab" href="/buttons/${KEY}/wiim">`), "the Speakers tab (MC-14)");
     assert.ok(!grid.includes("shortcuts://") && !grid.includes("Sync DJs"));
   } finally { f.restore(); }

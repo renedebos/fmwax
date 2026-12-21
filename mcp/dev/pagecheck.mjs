@@ -70,7 +70,7 @@ function houseButtons(e) {
 // Every tab and every kind of page a phone opens.
 const slug = PROGRAMS[4].slug;
 const PAGES = [
-  ["Loaded", ROOM], ["DJs", `${ROOM}/djs`], ["Which DJ?", `${ROOM}/djs/map`], ["Speakers", `${ROOM}/wiim`],
+  ["DJs", `${ROOM}/djs`], ["Which DJ?", `${ROOM}/djs/map`], ["Speakers", `${ROOM}/wiim`],
   ["Talk", `${ROOM}/talk`], ["Use", `${ROOM}/use`], ["Spotify", `${ROOM}/spotify`], ["House rules", `${ROOM}/rules`], ["Readings", `${ROOM}/readings`],
   ["Shelf", `/notes/${KEY}`], ["Favorites", `/notes/${KEY}/favorites`], ["Just played", `/notes/${KEY}/favorites/just`],
   ["a programme, keyed", `${ROOM}/programs/${slug}`], ["a programme, public", `/programs/${slug}`],

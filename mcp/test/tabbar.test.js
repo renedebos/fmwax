@@ -1,8 +1,9 @@
 // THE BAR, THE DJs TAB AND THE HOME SCREEN (MC-14, 2026-09-11).
 //
-// Four tabs fixed to the bottom of every keyed page — Loaded, DJs, Shelf,
-// Speakers — so every function is one tap from anywhere; four links and no
-// script, the active one decided by the route. The DJs tab is a new page:
+// The tabs fixed to the bottom of every keyed page — Speakers, DJs, Shelf,
+// and Talk where a voice is set — so every function is one tap from anywhere;
+// links and no script, the active one decided by the route. (Loaded was one
+// of them, and the first, until 2026-12-19.) The DJs tab is a new page:
 // every DJ, one row each, with a tile saying their state, and it took the
 // bench off the wall. The manifest and the icons are what a phone needs to
 // open the site full-screen from its Home Screen. The plan is
@@ -29,8 +30,7 @@ function env() {
   });
   e.PROGRAM_LIBRARY_KEY = KEY;
   e.ROOM_DEVICES = JSON.stringify(["Pro Plus", "Everywhere"]);
-  // A house whose WiiM it can read keeps the Loaded tab (a door-made house's
-  // presets are on Speakers instead: test/speakers-door.test.js).
+  // A house whose WiiMs it can read.
   e.WIIM_SPEAKERS = JSON.stringify({ "Pro Plus": "192.168.4.57" });
   return e;
 }
@@ -50,20 +50,20 @@ async function seedProgram(e, slug, { dj = "The Librarian" } = {}) {
 const bar = (html) => html.match(/<nav class="tabbar" aria-label="Sections">[\s\S]*?<\/nav>/)?.[0] ?? null;
 
 // THE MATRIX (MC-15): the same walk twice — without OPENAI_API_KEY the bar is
-// the four tabs it was; with it, five, Talk last, and the Talk page itself
-// is one of the keyed pages that carry it.
+// three tabs; with it, four, Talk last, and the Talk page itself is one of
+// the keyed pages that carry it. Loaded was the fourth of five until
+// 2026-12-19 (the owner: "loaded page can be removed").
 async function barMatrix(withTalk) {
   const e = env();
   if (withTalk) e.OPENAI_API_KEY = "sk-test";
   await seedProgram(e, "one-aaaaaa");
   const f = installFetch({ contents: [track("t1")] });
-  // Speakers first, Loaded fourth, since 2026-09-27 (the owner).
-  const tabs = [`/buttons/${KEY}/wiim`, `/buttons/${KEY}/djs`, `/notes/${KEY}`, `/buttons/${KEY}`,
+  // Speakers first, since 2026-09-27 (the owner).
+  const tabs = [`/buttons/${KEY}/wiim`, `/buttons/${KEY}/djs`, `/notes/${KEY}`,
     ...(withTalk ? [`/buttons/${KEY}/talk`] : [])];
-  const labels = ["Speakers", "DJs", "Shelf", "Loaded", ...(withTalk ? ["Talk"] : [])];
+  const labels = ["Speakers", "DJs", "Shelf", ...(withTalk ? ["Talk"] : [])];
   try {
     const pages = [
-      [`/buttons/${KEY}`, "presets"],
       [`/buttons/${KEY}/djs`, "djs"],
       [`/buttons/${KEY}/hank`, "djs"],
       [`/buttons/${KEY}/archive`, "djs"],
@@ -86,12 +86,13 @@ async function barMatrix(withTalk) {
       // Exactly one is on, and it is the route's.
       const on = [...nav.matchAll(/<a class="tab on" href="([^"]+)" aria-current="page">/g)].map((m) => m[1]);
       assert.equal(on.length, 1, `${path}: one tab on`);
-      const want = { presets: `/buttons/${KEY}`, djs: `/buttons/${KEY}/djs`, shelf: `/notes/${KEY}`,
+      const want = { djs: `/buttons/${KEY}/djs`, shelf: `/notes/${KEY}`,
         speakers: `/buttons/${KEY}/wiim`, talk: `/buttons/${KEY}/talk` }[active];
       assert.equal(on[0], want, `${path}: ${active} is on`);
       // The words, and nothing but links inside: no script does the switching.
       for (const label of labels) assert.ok(nav.includes(`<span>${label}</span>`), `${path}: ${label}`);
       assert.ok(!nav.includes("<span>Talk</span>") || withTalk, `${path}: no Talk without a key`);
+      assert.ok(!nav.includes("<span>Loaded</span>"), `${path}: no Loaded tab`);
       assert.ok(!/<script|<button|<form/.test(nav));
       // The page pads its bottom for BOTH bars (MC-21: the now bar's 56px on
       // top of the tab bar's 64).
@@ -135,7 +136,23 @@ async function barMatrix(withTalk) {
   } finally { f.restore(); }
 }
 test("every keyed page carries the bar, with the right tab on and every link carrying the key", () => barMatrix(false));
-test("with a voice in the house the bar is five tabs, Talk last, on every keyed page and on Talk itself", () => barMatrix(true));
+test("with a voice in the house the bar is four tabs, Talk last, on every keyed page and on Talk itself", () => barMatrix(true));
+
+test("the house's own address, once the Loaded tab, goes on to Speakers and carries nothing over", async () => {
+  const e = env();
+  const f = installFetch();
+  try {
+    for (const path of [`/buttons/${KEY}`, `/buttons/${KEY}?played=failed&g=1&on=Pro+Plus`]) {
+      const res = await worker.fetch(get(path), e);
+      assert.equal(res.status, 303, path);
+      assert.equal(res.headers.get("location"), `/buttons/${KEY}/wiim`, path);
+      assert.equal(res.headers.get("cache-control"), "no-store");
+    }
+    assert.equal((await worker.fetch(get(`/buttons/wrongwrongwrong1`), e)).status, 404, "a wrong key is still nothing");
+    assert.equal((await worker.fetch(post(`/buttons/${KEY}`, "x=1"), e)).status, 405);
+    assert.equal(f.calls.length, 0, "and Spotify is not asked");
+  } finally { f.restore(); }
+});
 
 test("the bar is on no public page and no refusal", async () => {
   const e = env();
@@ -242,7 +259,7 @@ test("the Shelf stays script-free under its CSP, and the CSP admits the manifest
     // The old /library prefix is gone (2026-10-18).
     assert.equal((await worker.fetch(get(`/library/${KEY}`), e)).status, 404);
     // The keyed room pages admit it too.
-    const room = await worker.fetch(get(`/buttons/${KEY}`), e);
+    const room = await worker.fetch(get(`/buttons/${KEY}/djs`), e);
     assert.match(room.headers.get("content-security-policy"), /manifest-src 'self'; script-src 'nonce-/);
   } finally { f.restore(); }
 });
@@ -351,7 +368,7 @@ test("the manifest is keyed and says what a phone needs; the icons are public PN
       assert.equal(h.status, 200);
     }
     // Every keyed page links the manifest and wears the Apple metas.
-    const wall = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
+    const wall = await (await worker.fetch(get(`/buttons/${KEY}/wiim`), e)).text();
     assert.match(wall, new RegExp(`<link rel="manifest" href="/buttons/${KEY}/manifest.webmanifest">`));
     assert.match(wall, /<meta name="apple-mobile-web-app-capable" content="yes">/);
     assert.match(wall, /<meta name="theme-color" content="#2C3E5C">/);
@@ -587,7 +604,7 @@ test("back on a page, the bar and the page's poll read past the server's ten-sec
   const e = env();
   const f = installFetch({ contents: [track("t1")] });
   try {
-    for (const path of [`/buttons/${KEY}`, `/buttons/${KEY}/wiim`, `/buttons/${KEY}/djs`]) {
+    for (const path of [`/buttons/${KEY}/wiim`, `/buttons/${KEY}/djs`]) {
       const html = await (await worker.fetch(get(path), e)).text();
       assert.ok(/if \(Date\.now\(\) - asked > 5000\) ask\(true\);/.test(html) || /Date\.now\(\) - asked > 5000\) ask\(true\);/.test(html), `${path}: a fresh ask on return`);
       assert.match(html, /fresh=1/, path);
@@ -612,7 +629,7 @@ test("the house rules page shows docs/house-rules.md, and the copy in rules.js i
   assert.match(html, /<ol><li>one<\/li><li>two<\/li><\/ol>/);
 });
 
-test("/rules answers on the key with the house rules, and the Speakers, Loaded and DJs pages link to it", async () => {
+test("/rules answers on the key with the house rules, and the Speakers and DJs pages link to it", async () => {
   const e = env();
   const f = installFetch();
   try {
@@ -626,9 +643,9 @@ test("/rules answers on the key with the house rules, and the Speakers, Loaded a
       assert.ok(html.includes(`<span class="rfh">${h}</span>`), h);
     }
     assert.ok(!/PICK_FIRM_S|house\.json/.test(html), "the notes for whoever edits the code are left out");
-    for (const p of ["/wiim", "", "/djs"]) {
+    for (const p of ["/wiim", "/djs"]) {
       const page = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}${p}`), e)).text();
-      assert.ok(page.includes(`href="/buttons/${KEY}/rules"`), `linked from ${p || "Loaded"}`);
+      assert.ok(page.includes(`href="/buttons/${KEY}/rules"`), `linked from ${p}`);
     }
   } finally { f.restore(); }
 });

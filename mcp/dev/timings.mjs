@@ -15,7 +15,7 @@ if (!key) { console.error("Set FMWAX_KEY or FMWAX_KEY_FILE."); process.exit(2); 
 const base = String(process.env.FMWAX_BASE ?? "").trim().replace(/\/$/, "");
 if (!/^https?:\/\//.test(base)) { console.error("Set FMWAX_BASE to the house's address, https://…"); process.exit(2); }
 const runs = Math.max(1, Number(process.argv[2]) || 5);
-const PAGES = [["Loaded", `/buttons/${key}`], ["poll", `/buttons/${key}/playing`], ["DJs", `/buttons/${key}/djs`],
+const PAGES = [["poll", `/buttons/${key}/playing`], ["DJs", `/buttons/${key}/djs`],
   ["Speakers", `/buttons/${key}/wiim`], ["Talk", `/buttons/${key}/talk`], ["Sessions", `/buttons/${key}/sessions`], ["Shelf", `/notes/${key}`]];
 
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };

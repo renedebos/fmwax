@@ -364,17 +364,12 @@ export async function refreshAccessToken(env, service, stored = null, retried = 
 // costs a REAL one, and a deadline tight enough to trip on a merely slow
 // Spotify would spend most of its firings hiding something the page knew.
 export const PLAYER_DEADLINE_MS = 1200;
-// DRAW FIRST (the owner, 2026-09-12: "draw page first and fill now playing
-// line a moment later"). The presets page gives the player this long; if
-// Spotify has not answered by then the page goes out without it and its
-// script asks /buttons/<key>/playing, which the read still in flight answers.
-export const WALL_PLAYER_WAIT_MS = 250;
-export const PLAYER_PENDING = Symbol("player pending");
 // THE HOUSE'S KEPT SPOTIFY ANSWER (MC-29, tasks/done/mc29-helper-first-player.md).
 // Every player read is kept in the ledger, stamped with when it started, so
 // the pages can be handed it while the home helper says nothing on the WiiMs
-// changed (housePlayer, now.js). Before it there was only the ten-second
-// memo per isolate below, which rarely warmed across pages in production.
+// changed (housePlayer, now.js). Before it there was only a ten-second
+// memo per isolate, which rarely warmed across pages in production; it went
+// with the Loaded tab, its one writer (2026-12-19).
 //
 // Forgotten after every playback write, in spotify() below, and after a
 // helper key press; reads that start in the settling seconds after one are
@@ -392,29 +387,9 @@ export async function keepPlayer(env, at, st) {
   try { await station(env, "player-put", { at, st: keptShape(st) }, { unbudgeted: true }); } catch { /* a kept answer is never worth a failed read */ }
 }
 export async function forgetPlayer(env) {
-  const k = env?.STATION ?? env?.PROGRAMS;
-  if (k && typeof k === "object") PLAYER_MEMO.delete(k);
   if (!env?.STATION) return;
   try { await station(env, "player-forget", { until: Date.now() + PLAYER_SETTLE_MS }, { unbudgeted: true }); } catch { /* the caps still bound it */ }
 }
-// And within one isolate, the read itself for ten seconds, in flight or
-// done: the presets page goes out before a slow Spotify answers and asks
-// /playing at once, and the read still in flight answers it. Cleared with
-// the kept answer; a read that fails leaves nothing behind.
-export const PLAYER_MEMO = new WeakMap();
-export const PLAYER_MEMO_MS = 10_000;
-export function rememberPlayer(env, promise) {
-  const k = env?.STATION ?? env?.PROGRAMS;
-  if (!k || typeof k !== "object") return;
-  PLAYER_MEMO.set(k, { at: Date.now(), promise });
-  promise.catch(() => { if (PLAYER_MEMO.get(k)?.promise === promise) PLAYER_MEMO.delete(k); });
-}
-export function recalledPlayer(env) {
-  const k = env?.STATION ?? env?.PROGRAMS;
-  const m = k && typeof k === "object" ? PLAYER_MEMO.get(k) : null;
-  return m && Date.now() - m.at < PLAYER_MEMO_MS ? m.promise : null;
-}
-
 // A deadline for a read the page can honestly do without. Without it, one slow
 // Spotify call holds the whole render — the tracklist, the shelf, the form —
 // hostage to the one line that has a printed way of saying it does not know.
@@ -1194,50 +1169,12 @@ export function countedKV(env, kv) {
   };
   // And timed (timing.js, MC-37): the store's waits, summed for the page.
   return {
-    // Many keys in one read (kvMany) count a read each, once the store has
-    // answered with them: one that reads a key at a time is asked again.
-    get: (key, opts) => {
-      if (!Array.isArray(key)) { bump("get", key); return timed(env, "store", kv.get(key, opts)); }
-      return timed(env, "store", kv.get(key, opts)).then((got) => {
-        if (got instanceof Map) for (const k of key) bump("get", k);
-        return got;
-      });
-    },
+    get: (key, opts) => { bump("get", key); return timed(env, "store", kv.get(key, opts)); },
     getWithMetadata: (key, opts) => { bump("get", key); return timed(env, "store", kv.getWithMetadata(key, opts)); },
     put: (key, value, opts) => { bump("put", key); return timed(env, "store", kv.put(key, value, opts)); },
     delete: (key) => { bump("delete", key); return timed(env, "store", kv.delete(key)); },
     list: (opts) => { bump("list", opts?.prefix ?? "all"); return timed(env, "store", kv.list(opts)); },
   };
-}
-
-// MANY KEYS IN ONE READ (MC-37 step A, 2026-11-02). The stopwatch found the
-// slow first open after a quiet spell is the store's: its copy near the house
-// lapses after about a minute, and the Loaded page then fetched its 26 small
-// keys one call each, 2,062 ms on one load. The store answers up to a hundred
-// keys in one call, as text; `kvMany` asks that way, and a store that reads
-// one key at a time (an older runtime, the test suite's) is asked key by key,
-// as before. Missing keys are null.
-export const KV_MANY_MAX = 100;
-export async function kvMany(kv, keys) {
-  const want = [...new Set(keys.filter(Boolean))];
-  const out = new Map();
-  for (let i = 0; i < want.length; i += KV_MANY_MAX) {
-    const part = want.slice(i, i + KV_MANY_MAX);
-    let got = null;
-    try { got = await kv.get(part); } catch { got = null; }
-    if (got instanceof Map) {
-      for (const k of part) out.set(k, got.get(k) ?? null);
-      continue;
-    }
-    const one = await Promise.all(part.map((k) => Promise.resolve(kv.get(k)).catch(() => null)));
-    part.forEach((k, j) => out.set(k, one[j] ?? null));
-  }
-  return out;
-}
-// A value kvMany read as text, as `{ type: "json" }` would have answered it.
-export function kvJson(text) {
-  if (text == null) return null;
-  try { return JSON.parse(text); } catch { return null; }
 }
 
 // Hand the tally to the ledger, once, at the end of a request. Never throws:

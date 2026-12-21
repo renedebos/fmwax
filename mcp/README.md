@@ -362,9 +362,10 @@ Other decisions worth knowing:
   names it with the `form` attribute, so the row's own chooser form and the
   page's one speaker select coexist with no script.
 - **The bar, the DJs tab and the Home Screen** (MC-14, 2026-09-11). Every
-  keyed page carries four tabs fixed to its bottom — Speakers, DJs, Shelf,
-  Loaded, and Talk fifth where a voice is set (Speakers first since
-  2026-09-27; Loaded was Presets, and first, until then) — links and no script, the active one decided by the route,
+  keyed page carries the tabs fixed to its bottom — Speakers, DJs, Shelf,
+  and Talk fourth where a voice is set (the Loaded tab, once Presets, was
+  removed on 2026-12-19: the owner did not use it, and `/buttons/<key>`
+  now answers 303 to Speakers) — links and no script, the active one decided by the route,
   the Speakers tab wearing the count of presets owed a re-save. **The Shelf**
   is the page above (Program Notes until then; the routes are unchanged).
   **`/buttons/<key>/djs`** is the DJs tab: every DJ once, a number tile for a

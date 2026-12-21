@@ -239,76 +239,6 @@ test("a legacy playlist takes no write but a restore, and its saved copies stay 
 
 // ------------------------------------------------------------ the pages tell the truth
 
-test("the presets page draws a guest as a band that says it is not live, with no Play and no drop", async () => {
-  const f = installFetch({ contents: [track("a")] });
-  try {
-    const e = houseEnv();
-    const res = await worker.fetch(get(`/buttons/${KEY}`), e);
-    assert.equal(res.status, 200);
-    const html = await res.text();
-    const band = (n) => {
-      const at = html.indexOf(`<li class="band fixed guest tall" data-btn="${n}">`);
-      assert.ok(at > 0, `a guest band for ${n}`);
-      return html.slice(at, html.indexOf("</li>", at));
-    };
-    const one = band(1);
-    // Tall since stage 4 (option C): the name the remote shows as an eyebrow,
-    // and, not live yet, what is being done about it.
-    assert.match(one, /<span class="beyebrow" aria-hidden="true">DJ Guest<\/span><h3 class="bname"><span class="vh">DJ Guest: <\/span>Not live yet<\/h3>/);
-    assert.match(one, /<span class="bsum bset">Being saved on the speakers<\/span>/);
-    assert.match(one, /Sets still go to the DJs’ own presets/);
-    assert.ok(!one.includes("<form"), "no Play on a guest that is not live");
-    assert.ok(!one.includes("Hold a DJ"), "and no invitation to drop one");
-    const two = band(2);
-    assert.match(two, /<span class="beyebrow" aria-hidden="true">DJ Guest · Tidal<\/span>/);
-    assert.match(two, /<span class="bsrc">Tidal<\/span>/);
-    // Neither benched DJ is on the page. THE DESCRIPTION COUNTED THE ROSTER
-    // until the tab became Loaded (2026-09-22) — every DJ, wall and bench —
-    // on a page that has not listed a DJ since the twelve moved to Speakers.
-    // It says what the page is instead, the same words in every house.
-    assert.ok(!html.includes('data-dj="dr-funkenstein"'));
-    assert.ok(!html.includes('data-dj="gatefold"'));
-    assert.match(html, /content="The programs on the presets: whose set is on each, and since when."/);
-    assert.match(html, /<b>A request preset<\/b> is nobody's/);
-  } finally { f.restore(); }
-});
-
-// THE LINE UNDER THE TITLE (the owner, 2026-09-22). The tab was renamed from
-// Presets to Loaded once the twelve moved to the Speakers tab and all this one
-// had left was the guest spots. The owner asked the question the rename turns
-// on: "what if a user only uses Spotify and no Tidal ... in that case there
-// would only be one preset shown". Nothing breaks — a house with no Tidal
-// guest in BUTTONS simply builds one band — but a list of one says nothing
-// about itself, where a list of two shows its own shape (one per service).
-// So the page says what the row IS, in words built from the live guests, and
-// a house with no live guest gets no line at all: those bands say "Not live
-// yet" themselves.
-test("the line under Loaded names the service on each preset, and says it in the singular for a one-guest house", async () => {
-  const f = installFetch({ contents: [track("a")] });
-  try {
-    const line = async (buttons) => {
-      const e = houseEnv({ BUTTONS: JSON.stringify(buttons) });
-      const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-      // Under the bands since 2026-09-23, in the footer above How this works.
-      const at = html.indexOf('<p class="loadnote">');
-      if (at >= 0) assert.ok(at > html.indexOf('<ul class="bands">'), "the line comes after the bands");
-      return html.match(/<p class="loadnote">([^<]*)<\/p>/)?.[1] ?? null;
-    };
-    // Both services live: the shape is visible in the line as well as the page.
-    assert.equal(await line([guest({ live: true }), tidalGuest({ live: true }),
-      { button: 6, archive: true }]),
-      // Short since 2026-09-25 (the owner: the long note "looks weird").
-      "1 and 2 hold the last set you asked for, on Spotify and Tidal.");
-    // Spotify and no Tidal — the owner's question. One band, and a line that
-    // is a sentence about it rather than a plural over a list of one.
-    assert.equal(await line([guest({ live: true }), { button: 6, archive: true }]),
-      "1 holds the last set you asked for, on Spotify.");
-    // Not live yet: the bands already say so, and a line saying where a set
-    // lands would be a claim about presets that do not take one yet.
-    assert.equal(await line([guest(), tidalGuest(), { button: 6, archive: true }]), null);
-  } finally { f.restore(); }
-});
-
 test("the picker refuses a guest in words, the sheet lists it as a row nobody can take, and \"guest\" is not a DJ", async () => {
   const e = houseEnv();
   const reserved = await worker.fetch(get(`/buttons/${KEY}/guest`), e);
@@ -431,10 +361,6 @@ test("a request and a guest's set naming a DJ who was cut still list and draw, a
     assert.equal(row("r-jazz").dj, "monk");
     assert.ok(!("roll_call" in row("r-jazz")), "his roll call went with him");
     assert.ok((await callTool(e, "list_requests", {}, b())).requests.some((r) => r.request_id === "r-gone"));
-    // Under the Spotify guest's band: the ask, with no name the house no longer has.
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    assert.match(html, /<li class="bandreq">[^]*?Asked A DJ/);
-    assert.ok(!/>Baddie<|>The Engineer</.test(html));
     assert.equal((await worker.fetch(get(`/buttons/${KEY}/playing`), e)).status, 200);
     await assert.rejects(callTool(e, "fulfill_request", { request_id: "r-gone", uris: uris("g1") }, b()),
       /names "baddie", which has nowhere here for a set to land — leave it for a person/);
@@ -1006,7 +932,7 @@ test("a block is not a quiet curator: Spotify's waiting work is not counted, Tid
   } finally { td.restore?.(); f.restore(); }
 });
 
-test("in a block, a Spotify ask's card and Loaded's line name Spotify and blame nobody", async () => {
+test("in a block, a Spotify ask's card names Spotify and blames nobody", async () => {
   const f = installFetch({ contents: [track("old")] });
   const td = installTidalFetch({ contents: ["9"] });
   try {
@@ -1018,9 +944,6 @@ test("in a block, a Spotify ask's card and Loaded's line name Spotify and blame 
     assert.match(dj, /Waiting for Spotify\./);
     assert.match(dj, /so the set cannot be written until then\. It is made after that\. Nothing will play until someone presses Play\./);
     assert.ok(!/keeps being asked|plan has hit its limit/.test(dj), "not the curator's fault, and nothing is ringing");
-    const loaded = await pageOf(e, `/buttons/${KEY}`);
-    assert.match(loaded, /its Play buttons are refused until then; the presets on the speakers still work/);
-    assert.ok(!/Play would be refused|plan may have hit its limit/.test(loaded));
   } finally { td.restore?.(); f.restore(); }
 });
 
@@ -1082,11 +1005,11 @@ test("a read-back refused once is read again, so a ticked Keep has its tracklist
   } finally { td.restore?.(); f.restore(); }
 });
 
-test("a band's Play after Spotify signed the house out says that, not that Spotify refused it", async () => {
+test("a Play after Spotify signed the house out says that on the DJ's page, not that Spotify refused it", async () => {
   const f = installFetch({ contents: [track("old")] });
   const td = installTidalFetch({ contents: ["9"] });
   try {
-    const html = await pageOf(liveEnv(), `/buttons/${KEY}?played=signedout&g=1&on=Pro+Plus`);
+    const html = await pageOf(liveEnv(), `/buttons/${KEY}/hank?played=signedout&on=Pro+Plus`);
     assert.match(html, /Spotify has signed the house out, so nothing was started\. Reconnect it on Speakers, under Spotify\./);
   } finally { td.restore?.(); f.restore(); }
 });

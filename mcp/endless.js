@@ -700,7 +700,7 @@ export async function endlessLogRows(env, limit = 200) {
 }
 // Vibe's mood when the hour decides (her brief: before about ten in the
 // morning the morning, after about eleven at night the small hours, the room
-// between), for the line on Loaded.
+// between), for the line on the DJ's page (on Loaded, until 2026-12-19).
 export function vibeHourWords(env, now = Date.now()) {
   let h = 12;
   try { h = Number(new Date(now).toLocaleString("en-US", { timeZone: houseTz(env), hour: "2-digit", hour12: false })) % 24; } catch { /* noon */ }
@@ -2048,11 +2048,17 @@ export async function tabOwed(env, { state = null, recs = null } = {}) {
 // [{ btn, name, speakers: [{ name, slug }] }] — the app renamed the
 // playlist, and a speaker takes a name only when the preset is saved again.
 // A speaker with no reading owes nothing anyone can see.
+// "LIBRARIAN" IS THE LIBRARIAN (the owner, 2026-12-19: "Why is there orange
+// save again note for preset 10"): a speaker keeps the PLAYLIST's name, and a
+// playlist made by hand was named without the DJ's "The". Saving again could
+// never clear it, the speaker took the same name again. So a leading "The" or
+// "DJ" on either side is not a difference.
+const bareName = (s) => String(s ?? "").trim().replace(/^(?:the|dj)\s+/i, "");
 export function endlessOwed(env, slots, recs) {
   const boxes = parseSpeakers(env);
   return slots.map((x) => ({ btn: x.button, name: x.name, speakers: boxes.filter((sp) => {
     const row = recs[sp.slug]?.presets?.find((r) => r.btn === x.button);
-    return row && !sameName(row.name, x.name);
+    return row && !sameName(bareName(row.name), bareName(x.name));
   }) })).filter((o) => o.speakers.length);
 }
 export async function endlessOwedCount(env, { state = null, recs: known = null } = {}) {
@@ -2071,6 +2077,5 @@ export async function endlessOwedCount(env, { state = null, recs: known = null }
 // its doors are 404 without it, so an unset house shows nothing shut.
 export const talkOn = (env) => !!env.OPENAI_API_KEY;
 export async function tabState(env) {
-  // `loaded`: the Loaded tab, only in a house whose WiiMs it can read (tabBar).
-  return { owed: await tabOwed(env), talk: talkOn(env), loaded: parseSpeakers(env).length > 0 };
+  return { owed: await tabOwed(env), talk: talkOn(env) };
 }

@@ -15,7 +15,7 @@ export const FAV_SHOWN = 100;
 const sleeve = (src) => `<span class="fvcv" aria-hidden="true">${/^https:\/\/i\.scdn\.co\//.test(String(src ?? "")) ? `<img src="${esc(src)}" alt="" loading="lazy" width="52" height="52">` : NOTE}</span>`;
 const words = (s, by) => `<span class="fvtx"><b>${esc(s.title)}</b><span>${esc(s.artists)}</span><small>${esc(by)}</small></span>`;
 
-const page = ({ title, about, body, self, room, reading, n, hmark, help, owed, talk, loaded, script }) => `${head(title, about,
+const page = ({ title, about, body, self, room, reading, n, hmark, help, owed, talk, script }) => `${head(title, about,
   ROOM_CSS, WALL_FONTS + appMeta(room))}
 <article class="page notes tabbed">
   <header class="masthead shelfhead">
@@ -23,7 +23,7 @@ const page = ({ title, about, body, self, room, reading, n, hmark, help, owed, t
       shelfSwitch({ programs: self, reading, n, favorites: `${self}/favorites`, on: "favorites" })}
   </header>${body}
 </article>
-${tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk, loaded })}
+${tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk })}
 <script>${script}</script>
 </body>
 </html>

@@ -12,6 +12,7 @@ import worker, { __test } from "../worker.js";
 import { makeEnv, installFetch, track } from "./harness.js";
 import { render } from "../install/config.js";
 import { inlineFn, tidalOffer, steerOf, barWords } from "../programs.js";
+import { endlessOwed } from "../endless.js";
 
 const { endlessWatch, endlessJobs, callTool, endlessAssign, tabState } = __test;
 const KEY = "abcdefabcdefabcdefabcdef";
@@ -200,6 +201,19 @@ test("the recent-songs list belongs to the DJ: an old list kept by preset number
   } finally { sp.restore(); }
 });
 
+test("a speaker's name without the DJ's \"The\" or \"DJ\" owes no save (the owner, 2026-12-19: preset 10 said Save again over \"Librarian\")", () => {
+  const e = env();
+  const recs = (name) => ({ "pro-plus": { presets: [{ btn: 4, name, source: "Spotify" }] } });
+  const slots = (name) => [{ button: 4, name }];
+  assert.deepEqual(endlessOwed(e, slots("The Librarian"), recs("Librarian")), []);
+  assert.deepEqual(endlessOwed(e, slots("The Librarian"), recs("the librarian")), []);
+  assert.deepEqual(endlessOwed(e, slots("Vibe"), recs("DJ Vibe")), []);
+  // Another DJ's name is still owed, and so is a name that only starts alike.
+  assert.equal(endlessOwed(e, slots("The Librarian"), recs("Soul")).length, 1);
+  assert.equal(endlessOwed(e, slots("The Librarian"), recs("Theodore")).length, 1);
+  assert.deepEqual(endlessOwed(e, slots("The Librarian"), recs("Soul"))[0].speakers.map((s) => s.slug), ["pro-plus"]);
+});
+
 test("the pages: Put on a preset for any DJ; the DJs tab numbers who is on it; the Speakers tab owes a save", async () => {
   const sp = spotify({ now: null });
   try {
@@ -221,11 +235,8 @@ test("the pages: Put on a preset for any DJ; the DJs tab numbers who is on it; t
     assert.equal((await tabState(e)).owed, 1, "one preset owed, on both speakers (the review, 2026-10-09: presets, not presets times speakers)");
     const deck = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/djs`), e)).text();
     assert.match(deck, /aria-label="Open Dr\. Funkenstein — on preset 8, and it keeps playing"/);
-    // The badge is the same on every tab (the owner, 2026-09-24: it was on
-    // Speakers and not on Loaded).
+    // The badge is the same on every tab (the owner, 2026-09-24).
     assert.match(deck, /<span class="owed" aria-label="1 preset to save again">1<\/span>/);
-    const loaded = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();
-    assert.match(loaded, /<span class="owed" aria-label="1 preset to save again">1<\/span>/, "Loaded too");
     const spk = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim`), e)).text();
     // A's mark (MC-30 stage 6): a dot and "Save again"; the detail is the key's title and the note under the keys.
     assert.match(spk, /title="Save preset 8 again on the Pro Plus: it plays Dr\. Funkenstein now"><span class="knum">8<\/span><span class="kname">Dr\. Funkenstein<\/span><span class="ksrc kflag"><i aria-hidden="true"><\/i>Save again<\/span>/);
@@ -258,13 +269,10 @@ test("an endless preset's own playlist is that preset on a speaker with no keys,
     const o = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/playing?fresh=1`), e)).json();
     assert.deepEqual(o.preset, { btn: 8, name: "Dr. Funkenstein", dj: "dr-funkenstein", endless: true }, "not Soul, whom the config starts with");
     assert.deepEqual(o.speakerPreset, { btn: 8, name: "Dr. Funkenstein", endless: true }, "the Speakers page's poll says it too, endless");
-    assert.equal(o.btn, null, "no band: the Loaded tab lights only the guests");
-    const loaded = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();
-    assert.match(loaded, /Master Bedroom · preset 8, Dr\. Funkenstein · endless/, "the now bar names it, and says endless (2026-10-13)");
-    assert.ok(!loaded.includes('id="nowline"'), "and no second line above the wall says it again");
-    assert.ok(!loaded.includes("not from a preset"));
+    assert.equal(o.btn, null, "`btn` names a requests key or the guest DJ's, never a house DJ's");
     const spk = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim`), e)).text();
-    assert.match(spk, /Master Bedroom · preset 8, Dr\. Funkenstein · endless/, "the Speakers tab's bar too");
+    assert.match(spk, /Master Bedroom · preset 8, Dr\. Funkenstein · endless/, "the now bar names it, and says endless (2026-10-13)");
+    assert.ok(!spk.includes("not from a preset"));
     // Another playlist on the Echo is still not a preset.
     player.now = { pid: "5zzzzzzzzzzzzzzzzzzzzz", at: 0, device: "Master Bedroom" };
     const other = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/playing?fresh=1`), e)).json();
@@ -406,7 +414,8 @@ test("Play beside Start fresh: the set as it stands on the picked speaker, no ru
     const e = env();
     const vibe = await page(e, `/buttons/${KEY}/vibe`);
     // Play in the header, Start fresh in More, one form ("A DJ's Page, Calmer", 2026-10-24).
-    assert.match(vibe, /<span class="vtag">House DJ · preset 4 · not playing<\/span>/);
+    // Not playing, and what a press would play: nothing known yet, so her hour.
+    assert.match(vibe, /<span class="vtag">House DJ · preset 4 · not playing · the hour decides: the (morning|room|small hours) now<\/span>/);
     assert.match(vibe, /<button class="lanebtn" type="submit" form="endfresh" name="do" value="start"><span class="laneic" aria-hidden="true"><svg[^]*?<\/svg><\/span>Play<\/button>/);
     assert.match(vibe, /<button class="mrow" type="submit" form="endfresh" name="do" value="fresh">[^]*?Start fresh<small>/);
     // The speaker as a pill that opens a list (the owner, 2026-10-24); the select stays in the form.
@@ -456,7 +465,7 @@ test("a song not on a watched session's list is Spotify's pick after the preset,
     o = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/playing?fresh=1`), e)).json();
     assert.deepEqual(o.preset, { btn: 4, name: "Vibe", dj: "vibe", endless: true, autoplay: true });
     assert.equal(o.speakerPreset.autoplay, true);
-    const loaded = await page(e, `/buttons/${KEY}`);
+    const loaded = await page(e, `/buttons/${KEY}/wiim`);
     assert.match(loaded, /Master Bedroom · Spotify&#39;s pick, after preset 4, Vibe/);
     // Not endless: Spotify's own pick (2026-10-13).
     assert.equal(barWords(o).two, "Master Bedroom · Spotify's pick, after preset 4, Vibe");

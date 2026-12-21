@@ -12,8 +12,8 @@ import {
 import { favMark, favsHere } from "./favorites.js";
 import { foldName, parseRoomDevices, parseSpeakers, readReadings, roomRoster, speakerSlug, wiimNames } from "./room.js";
 import {
-  PLAYER_SAVED, SIGNED_OUT_WORDS, fold, forgetPlayer, minutesLeft, parseAliases, playerState, programsKV, recalledPlayer,
-  rememberPlayer, currentSignedOut, spotifyLogin,
+  PLAYER_SAVED, SIGNED_OUT_WORDS, fold, forgetPlayer, minutesLeft, parseAliases, playerState, programsKV,
+  currentSignedOut, spotifyLogin,
 } from "./services.js";
 
 // The account's player, reduced to what the page may honestly claim. Returns
@@ -236,25 +236,21 @@ export function playerReusable(kept, doc, wiims, now = Date.now()) {
 // otherwise (which keeps itself). `fresh` always reads; so does a house with
 // no helper, or with PLAYER_REUSE = "off" (MC-29's switch, house.json
 // `player.reuse: false`). `got` is the ledger's answer when the caller
-// already has it; `share` lends the read to this isolate's next ten seconds. Each answer handed out instead of a read is tallied as
+// already has it. Each answer handed out instead of a read is tallied as
 // `player-saved`, which the Use page shows and leaves out of the total.
-export async function housePlayer(env, { fresh = false, deadlineMs = 0, got, share = false } = {}) {
+// (Until 2026-12-19 one page, the Loaded tab's, also lent its read to the
+// isolate for ten seconds, for the /playing it asked at once; it was the
+// only one that did, and that memo went with it.)
+export async function housePlayer(env, { fresh = false, deadlineMs = 0, got } = {}) {
   const saved = () => { const t = env.__spotifyTally; if (t) t.set(PLAYER_SAVED, (t.get(PLAYER_SAVED) ?? 0) + 1); };
   if (!fresh) {
-    // This isolate's own read of the last ten seconds, in flight or done.
-    const memo = recalledPlayer(env);
-    if (memo) { saved(); return memo; }
     if (env.HELPER_SECRET && env.PLAYER_REUSE !== "off") {
       const g = got === undefined ? await helperGot(env) : got;
       const kept = g?.player;
       if (kept && playerReusable(kept, g?.doc, parseSpeakers(env).map((b) => b.name))) { saved(); return kept.st; }
     }
   }
-  const read = playerState(env, { deadlineMs });
-  // Only a read the page will ask about again at once is shared in the
-  // isolate (`share`, the presets page going out before Spotify answers).
-  if (share) rememberPlayer(env, read);
-  return read;
+  return playerState(env, { deadlineMs });
 }
 // NOTHING FOR THE WATCH TO LOOK AT (the deep review, 2026-10-31: its idle looks
 // were 48 of a quiet day's 92 calls). Two words together, and no Spotify call:
@@ -566,7 +562,7 @@ export async function nowAnswer(env, request, p, { recs = {}, holders = null, no
   const mark = await favP;
   return { ...also, state: "playing", dj: band?.key ?? null, btn: band?.btn ?? guestBand?.btn ?? null,
     ...(guestBand ? { guest: true } : {}),
-    // The guest DJ on 3 (MC-27; 7 until 2026-09-30): the Loaded tab lights its band by this.
+    // The guest DJ on 3 (MC-27; 7 until 2026-09-30): the Loaded tab lit its band by this, until it went (2026-12-19). No page reads it now.
     ...(preset?.lane ? { lane: preset.btn } : {}),
     ...(speakerPreset ? { speakerPreset } : {}),
     ...(preset ? { preset } : {}),
@@ -751,10 +747,8 @@ export const onStream = (r) => !!r?.source && !/spotify/i.test(String(r.source))
 export async function pickCheap(env, request, hv = null) {
   const got = await helperGot(env);
   const kept = got?.player;
-  const memo = recalledPlayer(env);
   let p = { unknown: true };
-  if (memo) { try { p = roomPlaying(await memo) ?? null; } catch { p = { unknown: true }; } }
-  else if (kept && env.PLAYER_REUSE !== "off" && playerReusable(kept, got?.doc, parseSpeakers(env).map((b) => b.name))) {
+  if (kept && env.PLAYER_REUSE !== "off" && playerReusable(kept, got?.doc, parseSpeakers(env).map((b) => b.name))) {
     p = roomPlaying(kept.st) ?? null;
   }
   hv ??= helperViewOf(env, got);

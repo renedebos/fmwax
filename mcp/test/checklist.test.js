@@ -136,6 +136,18 @@ test("the house on the phone: a code for it first, the house's own link beside, 
   assert.match(r.detail, /a code\s+your phone's camera reads/);
 });
 
+// The owner's screenshot of the setup page, 2026-12-20: "Put it on my
+// phoneOpen the house", two links run together as one. The page draws a
+// row's second link straight after its first, so the gap is the sheet's.
+test("a row's two links stand apart (the owner, 2026-12-20)", async () => {
+  const html = (await import("../programs.js")).renderSetup({ state: "yours", checklist: {
+    sections: [{ key: "core", title: "Core", sub: "s", count: "0 of 0", rows: [{ title: "On your phone", state: "unknown", detail: "d",
+      href: "/setup/phone", label: "Put it on my phone", always: true, also: { href: "/buttons/pagekey12345/wiim", label: "Open the house" } }] }],
+    done: 0, total: 0, due: 0, unseen: 1, unseenTitles: ["On your phone"], allDone: false, coreDone: 0, coreTotal: 0, home: null } });
+  assert.match(html, /Put it on my phone<\/a><a href="\/buttons\/pagekey12345\/wiim">Open the house<\/a>/, "the second link follows the first");
+  assert.match(html, /\.use \.setrows a \+ a\{margin-left:1\.5rem\}/, "and the sheet sets it apart");
+});
+
 test("all the house can check done, with steps it cannot see: said so, never \"set up\" (Codex, 2026-10-17)", async () => {
   const html = (await import("../programs.js")).renderSetup({ state: "yours", checklist: {
     sections: [{ key: "core", title: "Core", sub: "s", count: "1 of 1", rows: [{ title: "Claimed", state: "done", detail: "d" },

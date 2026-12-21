@@ -959,7 +959,7 @@ const READ_SAY = { kept: "Kept: it stays after its source runs out.", unkept: "N
   gone: "That piece is no longer here.", failed: "That did not reach the house. Try again.",
   full: "The house holds as many kept or removed pieces as it can: nothing was changed. Stop keeping some first." };
 export function renderReading({ self, room = null, view = null, artist = null, dj = "", q = "", said = "", saidWords = "", n = 0, unreadable = false,
-  owed = 0, talk = false, loaded = true, hmark = null, canAsk = false, djName = (k) => k, favorites = null } = {}) {
+  owed = 0, talk = false, hmark = null, canAsk = false, djName = (k) => k, favorites = null } = {}) {
   const at = `${self}/reading`;
   const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, v); const s = p.toString(); return s ? `?${s}` : ""; };
   const open = (it) => `<a class="rditem" href="${esc(it.href)}" target="_blank" rel="noopener noreferrer"><span class="rdt">${esc(it.title)}</span><span class="rdm">${esc(it.line)}</span></a>`;
@@ -1035,7 +1035,7 @@ export function renderReading({ self, room = null, view = null, artist = null, d
     </form>` : ""}
   </header>
   ${empty || body}
-  ${room ? tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk, loaded, now: false }) : ""}
+  ${room ? tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk, now: false }) : ""}
 </article>
 </body>
 </html>
@@ -1078,7 +1078,7 @@ export function renderLibrary(rows, {
   // what it cannot know.
   // The count the Speakers tab wears (MC-14), and whether the bar has a Talk
   // tab (MC-15).
-  asksOn = true, loaded = true, owed = 0, talk = false,
+  asksOn = true, owed = 0, talk = false,
 } = {}) {
   // The writers who have actually published something, in the order they first
   // appear — so the page describes itself instead of naming a roster that may
@@ -1149,7 +1149,7 @@ export function renderLibrary(rows, {
     // ONE control on the cover: Play for a Spotify set, a quiet word where
     // Play cannot go. Load and Delete moved to the program's own page, where
     // a decision about one program belongs; a set on a preset wears the
-    // preset's number on the cover's corner, as the Loaded tab names it.
+    // preset's number on the cover's corner, as the Loaded tab named it.
     const { playBtn } = shelfControls(r, { live, play, open, archiveBtn, action, remove, active });
     const cat = r?.catalog ?? null;
     const num = presetNum(r);
@@ -1317,7 +1317,7 @@ ${reading || favorites ? shelfSwitch({ programs: self, reading: reading?.href ??
       : `Nothing kept yet. In Claude or ChatGPT, ask the Librarian or Gatefold for a program, or say
          “keep this set” about a DJ's set you like, and it will appear here.`}</p>`}
   
-  ${room ? tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk, loaded, now: false }) : ""}
+  ${room ? tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk, now: false }) : ""}
 </article>
 </body>
 </html>
@@ -1788,7 +1788,7 @@ ${revisions}
 ${punl}${pdel}
   </footer>
 
-  ${shell ? tabBar({ base: shell.base, active: shell.active, owed: shell.owed, talk: !!shell.talk, loaded: shell.loaded !== false }) : ""}
+  ${shell ? tabBar({ base: shell.base, active: shell.active, owed: shell.owed, talk: !!shell.talk }) : ""}
 </article>${actions?.play && ctl?.playBtn ? `
 ${PICK_SELECT}` : ""}
 </body>
@@ -3321,43 +3321,6 @@ export function plural(n, word) {
   return `${k} ${word}${k === 1 ? "" : "s"}`;
 }
 
-// The one line about the player. Account-level and says so: /me/player cannot
-// see the archive, a Tidal preset or another input, and "the room is quiet"
-// over a playing room is exactly the quiet wrongness these pages exist to
-// avoid.
-//
-// The scoping is carried by "on this account", and that is the whole of the
-// claim. The nine words that used to follow it — that other sources are
-// unknown from here — explained an implication a reader can draw, and printed
-// it on every visit where nothing Spotify-ish is on, which is most of them.
-// The fact is real and worth having, so it moved to the footer, where the
-// page's other mechanics are already set out and are read once.
-//
-// The OUTAGE line keeps its tail. "Which is not the same as quiet" is not an
-// implication being spelled out; it is the entire difference between that
-// state and this one, and dropping it would collapse the two.
-// The line over the wall speaks ONLY when the player could not be read. The
-// playing band says what is on (the outline, the pause glyph, the scrolling
-// title) and a quiet account needs no sentence — the owner took both lines off
-// the top of the page, 2026-09-05. An outage is different: nothing on the wall
-// can show it, and "quiet" would be a claim the server just failed to check.
-function playerLine(playing, now = null) {
-  if (playing?.throttledUntil) {
-    const mins = Math.max(1, Math.ceil((playing.throttledUntil - Date.now()) / 60000));
-    return `<p class="quietline" role="status" data-player>Spotify is limiting this account's requests ` +
-      `for about <b>${waitWords(mins)} more</b> (quota exceeded) — ${BLOCK_WORDS}</p>`;
-  }
-  // Signed out is not an outage: the bar says so, and so does this line.
-  if (now?.state === "signedout" && now.notice) {
-    return `<p class="quietline" role="status" data-player>${esc(now.notice)}</p>`;
-  }
-  if (playing?.unknown) {
-    return `<p class="quietline" role="status" data-player>Spotify could not be reached just now — ` +
-      `<b>what is playing is unknown</b> from here, which is not the same as quiet</p>`;
-  }
-  return "";
-}
-
 // A PHONE IS NOT ASLEEP, ITS APP IS SHUT (the owner, 2026-09-24: "call it
 // iPhone"). A phone is in Spotify's list only while its Spotify app is open
 // and has played, so the Echo's "wake it" is the wrong advice.
@@ -3412,7 +3375,6 @@ const ICON_PATHS = {
 export function icon(name, size = 16) {
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 }
-const PLAY_IC = `<svg class="ic" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a.8.8 0 0 0 1.2.7l10.3-6.5a.8.8 0 0 0 0-1.4L9.2 4.8A.8.8 0 0 0 8 5.5z" fill="currentColor"></path></svg>`;
 const ARR = `<span class="arr" aria-hidden="true">&nbsp;${icon("arrow", 14)}</span>`;
 // WHY THE DJ PASSED, IN THE COLOURED HEADER (the owner, 2026-10-30, of a
 // Sessions ask: "didnt see it"). With a DJ playing, the row sat behind the now
@@ -3425,7 +3387,7 @@ export function passLine(request) {
   return `<p class="vpass">Passed on your last ask${why}${next}</p>`;
 }
 // ↗ for a link that leaves the app for Spotify or Tidal, as the bar's panel
-// and the Loaded bands have it (the UI review, 2026-09-26); → stays for a
+// and the Loaded bands had it (the UI review, 2026-09-26); → stays for a
 // page inside the app.
 const OUT_IC = icon("out", 14);
 const OUT = `<span class="arr" aria-hidden="true">&nbsp;${OUT_IC}</span>`;
@@ -3459,519 +3421,6 @@ export const PAUSED_WORDS = {
   gone: "Nothing was playing there any more, so nothing was paused.",
   failed: "Spotify refused the pause, so it plays on. Try the pause on the bar.",
 };
-// "4, 5, 7, 8 and 9 are", or "8 is": the house DJs' numbers for Loaded's line.
-const houseRange = (h) => {
-  const n = h.map((x) => x.btn);
-  return n.length === 1 ? `${n[0]} is` : `${n.slice(0, -1).join(", ")} and ${n.at(-1)} are`;
-};
-export function renderRoom({ base, notesHref, defaultDevice, devices = null, playing, tiles, loaded = true, owed = 0, talk = false,
-  played = null, guestsAt = 0, speakers = [], readings = {}, readAt = 0, asks = [], asksSig = "",
-  now = undefined, hkey = null, hflash = null, pick = null,
-  // A band's pause, back from its 303 (the review, 2026-10-09): "gone" or
-  // "failed" said in words; "ok" needs none, the bar says Paused.
-  paused = null,
-  // THE GUEST DJ ON 7 (MC-27): { btn, playlist, djKey?, djName?, program?, picked?, making }.
-  lane = null,
-  // The Tidal request the helper hears on a WiiM ({ btn, track, artists?, state }).
-  lanBand = null,
-  // When the curator last checked in ("at 16:08"), only when that is over an
-  // hour ago (curatorQuietSince): what is waiting on it says so.
-  quiet = null,
-  // THE HOUSE DJs (2026-10-24, the owner's A): [{ btn, djKey, djName, here,
-  // does, more }], one slim row each under a "House DJs" label.
-  house = null,
-  // The house DJs' presets wait for a curator (MC-40): they play their
-  // songs and stop, so the page never calls them endless.
-  waits = false }) {
-  const rooms = devices && devices.length ? devices : [defaultDevice];
-  // The speaker select is THE ONE SPEAKER (MC-28, the server's pickFor):
-  // chosen in the last half hour, else where the music is, else the last
-  // choice, else the default. The bar's answers keep it current.
-  const selected = pick && rooms.includes(pick) ? pick : defaultDevice;
-  // THE WALL AS BANDS. Chosen 2026-09-05 from the design canvas — "B5" in
-  // the morning, "B6" by the afternoon: one full-width band per button, the
-  // preset number huge on the left IN the band's own colour, the DJ's name
-  // and one-line brief beside it on that same field, one Play on the right.
-  // No cover thumbnail — the colour carries the identity and the words get
-  // the width the picture was using, so every brief fits in full. The
-  // playing band wears a dark outline and its Play goes dark; the number
-  // stays in the colour, because the number IS the band here.
-  //
-  // The band is two tap targets: the ROW (number and name alike) opens the
-  // DJ's page, the CIRCLE plays. A hold anywhere on the row lifts it. The
-  // number stopped being a door to the picker on 2026-09-05 — every move the
-  // picker offered is a drag, and the picker stays reachable from the DJ
-  // page's own pill for anyone who cannot drag.
-  const play = `<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>`;
-  const pause = `<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>`;
-  // WHAT THE SPEAKERS HOLD (2026-09-13, option A of the canvas, the owner's
-  // choice): the presets under the line come from the speakers' own tables as
-  // the Read WiiM Presets shortcut last read them — every one the page has no
-  // band for, not just the archive. Where the speakers agree, one slim band;
-  // where they differ, a line per speaker in the same band. A guest a speaker
-  // still calls by another name says so on its band. With nothing read, the
-  // line is the house's own, as before.
-  const read = speakers.filter((sp) => readings[sp.slug]?.presets);
-  const heldOn = (n) => read.map((sp) => ({ sp, p: readings[sp.slug].presets.find((x) => x.btn === n) ?? null }));
-  const heardNote = (t) => {
-    if (!read.length || !t.btn) return "";
-    const off = heldOn(t.btn).filter(({ p }) => !p || !sameName(p.name, t.name));
-    if (!off.length) return "";
-    // WHEN, because a reading is a moment and not the present: the page
-    // cannot see the speakers. It said "Both speakers still say" after the
-    // owner had re-saved preset 1 and before the phone read them again
-    // (2026-09-13), which read as the page contradicting the WiiM app.
-    const whens = [...new Set(off.map(({ sp }) => readings[sp.slug].when).filter(Boolean))];
-    const at = whens.length === 1 ? ` ${whens[0]}` : "";
-    const names = (list) => list.map(({ sp }) => sp.name).join(" and ");
-    const bare = off.filter(({ p }) => !p);
-    if (bare.length) {
-      return `Not saved on the ${bare.length > 1 && bare.length === read.length ? "speakers" : names(bare)}${
-        at ? ` when read${at}` : ""}`;
-    }
-    const said = [...new Set(off.map(({ p }) => p.name))];
-    if (said.length > 1) return `The speakers said ${said.map((s) => `“${s}”`).join(" and ")}${at}`;
-    const who = off.length < read.length || read.length === 1 ? `The ${names(off)}`
-      : read.length === 2 ? "Both speakers" : "All the speakers";
-    return `${who} said “${said[0]}”${at}`;
-  };
-  // One preset number as the speakers hold it. The archive keeps its door —
-  // the band, or the line, whose name is the archive's opens its page — and
-  // wears the guests' fill, because the app decides what it plays. Every
-  // other band opens "What the speakers hold" at its own number: no dead taps
-  // (the owner, 2026-09-13: "the other presets have nothing when you click
-  // them").
-  // STARTED FROM THE REMOTE (MC-18 stage 4, option C): the presets nothing
-  // here can start or change, as slim dashed bands under one line after the
-  // rest — only the name and the number, which is what a person needs to
-  // press it. `fixed`, so the drag script skips them.
-  const slimBand = (t, lvl = 3) => {
-    // The archive is not a DJ: no picker, no page, no Play.
-    if (t.archive) {
-      // THE ARCHIVE BAND IS A DOOR TOO. It had none — the only band on the wall
-      // that was not a link, so tapping it did nothing and the page listing
-      // what is on the preset could only be reached by typing its address (the
-      // owner, 2026-09-06: "the dj bar for preset 6 doesn't do anything"). It
-      // still offers no Play, because nothing here can start it. The set
-      // parked on it is said on that page, and to a screen reader here.
-      return `
-    <li class="band fixed slim managed" data-btn="${t.btn}">
-      <a class="bnum dim" href="${esc(base)}/archive" tabindex="-1" aria-hidden="true">${t.btn}</a>
-      <a class="bfill plain" href="${esc(base)}/archive" aria-label="Open ${esc(t.name)}, preset ${t.btn}${t.station
-        ? ` — ${esc(t.station.title ?? "a set")}, ${t.station.takes} takes` : ""}"><h${lvl} class="bname">${esc(t.name)}</h${lvl}></a>
-      <span class="bside">${srcMark("files")}</span>
-    </li>`;
-    }
-    // A LABELLED preset: one the household saved themselves in the WiiM app
-    // and named in the config. The page knows the name and nothing else — it
-    // cannot see the speaker — so the band offers no Play, no page and no drop.
-    const held = speakers.length ? `${base}/readings#p${t.btn}` : null;
-    return `
-    <li class="band fixed slim" data-btn="${t.btn}">${held ? `
-      <a class="bnum dim" href="${esc(held)}" tabindex="-1" aria-hidden="true">${t.btn}</a>
-      <a class="bfill plain" href="${esc(held)}" aria-label="Preset ${t.btn}, ${esc(t.label)}: what the speakers hold"><h${lvl} class="bname">${esc(t.label)}</h${lvl}></a>` : `
-      <span class="bnum dim" aria-hidden="true">${t.btn}</span>
-      <span class="bfill plain"><h${lvl} class="bname">${esc(t.label)}</h${lvl}></span>`}
-      <span class="bside">${srcMark("remote")}</span>
-    </li>`;
-  };
-  // A GUEST PRESET (MC-18): nobody's. Tall (option C): the name the remote
-  // shows as a small eyebrow, then whose set is on it, the set, and how many
-  // tracks since when — the Worker's reading of the door's own record, never
-  // a guess from a playlist id. Spotify's has Play; Tidal's is pressed on the
-  // remote and opened in the app. Not live yet, it keeps its height and says
-  // it is being saved, with no Play (stage 1's words, shortened to fit).
-  const nb = (n, word) => `${n}\u00a0${word}${n === 1 ? "" : "s"}`;
-  const guestBand = (t, lvl) => {
-    const svc = SRC_WORDS[t.catalog] ?? t.catalog;
-    const eyebrow = `<span class="beyebrow" aria-hidden="true">${esc(t.name)}</span>`;
-    const heading = (words) => `<h${lvl} class="bname"><span class="vh">${esc(t.name)}: </span>${esc(words)}</h${lvl}>`;
-    if (!t.live) {
-      return `
-    <li class="band fixed guest tall" data-btn="${t.btn}">
-      <span class="bnum dim" aria-hidden="true">${t.btn}</span>
-      <span class="bfill plain">${eyebrow}${heading("Not live yet")}<span class="bsum bset">Being saved on the speakers</span><span class="bmeta">The Speakers tab says how. Sets still go to the DJs’ own presets.</span></span>
-      <span class="bside">${srcMark(t.catalog)}</span>
-    </li>`;
-    }
-    const h = t.holder ?? {};
-    const empty = t.count === 0;
-    const who = h.djName ?? (h.talk ? "A set from Talk" : h.known || !empty ? "A set" : "Nobody yet");
-    const what = h.title ?? (h.asked ? `“${h.asked}”` : h.talk ? "Asked for on the Talk tab"
-      : !h.known && empty ? `Ask any DJ — a set on ${svc} lands here` : null);
-    const meta = [t.count ? nb(t.count, "track") : null,
-      h.loaded ? h.loaded.replace(/ /g, "\u00a0") : null].filter(Boolean).join(", ");
-    const line = t.playingHere && playing?.track
-      ? marqueeLine(`${playing.track}${playing.artists ? ` — ${playing.artists}` : ""}`)
-      : what ? `<span class="bsum bset">${esc(what)}</span>` : "";
-    // A speaker that still calls this preset by another name, from the readings.
-    const heard = heardNote(t);
-    const words = `${eyebrow}${heading(who)}${line}${meta ? `<span class="bmeta">${esc(meta)}</span>` : ""}${
-      heard ? `<span class="bmeta bheard"><span>${esc(heard)}</span></span>` : ""}`;
-    // The band opens the page of the DJ on it; with no DJ named it opens nothing.
-    const num = h.djKey
-      ? `<a class="bnum" href="${esc(base)}/${esc(h.djKey)}" tabindex="-1" aria-hidden="true">${t.btn}</a>`
-      : `<span class="bnum" aria-hidden="true">${t.btn}</span>`;
-    const fill = h.djKey
-      ? `<a class="bfill" href="${esc(base)}/${esc(h.djKey)}" aria-label="Open ${esc(h.djName)} — their set is on ${
-        esc(t.name)}, preset ${t.btn}${heard ? `. ${esc(heard)}` : ""}">${words}</a>`
-      : `<span class="bfill">${words}</span>`;
-    const act = t.catalog === "spotify"
-      ? (empty ? "" : `<form method="post" action="${esc(base)}/guest/play" class="bplay">` +
-        `<input type="hidden" name="btn" value="${t.btn}">` +
-        `<input type="hidden" name="device" value="${esc(selected)}" data-wall>` +
-        (t.playingHere ? `<input type="hidden" name="pause" value="1">` : "") +
-        `<button type="submit" class="go" data-busy="${t.playingHere ? "Pausing…" : "Starting…"}" aria-label="${
-          t.playingHere ? `Pause ${esc(t.name)}` : `Play ${esc(t.name)} on ${esc(selected)}`}">${t.playingHere ? pause : play}</button></form>`)
-      // THE TIDAL GUEST, PLAYED BY THE HOME HELPER (MC-25): while its line
-      // is open, the band's circle presses the key on a WiiM.
-      : (empty ? "" : hkey && hkey.btn === t.btn
-          // Where it plays, when that is not the speaker picked (the owner's
-          // screenshot, 2026-09-24 22:09: the Living Room picked, and the
-          // circle would have started the Pro Plus with nothing saying so).
-          ? helperKeyForm(base, hkey, "loaded", `Play ${t.name} on the ${hkey.on}`, "go", play) +
-            (hkey.elsewhere ? `<span class="bnote gpress">on the ${esc(hkey.on)}</span>` : "")
-          : `<span class="bnote gpress">Press ${t.btn}</span>`) +
-        // Beside the helper's play circle the band needs no second door (the
-        // owner, 2026-09-24); the bar's panel still opens it in the Tidal
-        // app, for the phone.
-        (h.open && !(hkey && hkey.btn === t.btn && !empty) ? `<a class="bopen" href="${esc(h.open)}" rel="noopener noreferrer">Open in ${esc(svc)}${OUT}</a>` : "");
-    return `
-    <li class="band fixed guest live tall${t.playingHere ? " playing" : ""}${heard ? " heard" : ""}" data-btn="${t.btn}" data-name="${esc(t.name)}"${
-      what ? ` data-rest="${esc(what)}"` : ""}>
-      ${num}
-      ${fill}
-      <span class="bside">${srcMark(t.catalog)}${act}</span>
-    </li>`;
-  };
-  // THE GUEST DJ'S BAND (MC-27, the owner, 2026-09-25): the third key whose
-  // DJ changes, drawn like the requests: who is on 7, from which set, when
-  // they were picked, and Play to carry on where it stopped — or, with
-  // nobody, how to pick someone.
-  // The curator, not Claude: a house's curator may be ChatGPT (MC-31 6b).
-  const making = quiet ? `Waiting on the curator, who last checked in ${quiet}: its Claude or ChatGPT plan may have hit its limit` : "An opening is being made — a few minutes";
-  // ENDLESS, SAID (the owner, 2026-10-09): "From “The Other Side of the
-  // Single”" read as one finished set while Camille played on endlessly.
-  // What a DJ was told to play says itself (Deep Dive's artist, 2026-10-10).
-  const laneRest = (l) => (l.words ? `Endless · ${l.words}` : l.program ? `Endless · started from “${l.program}”` : "Endless");
-  const laneBand = (l) => {
-    const eyebrow = `<span class="beyebrow" aria-hidden="true">Guest DJ</span>`;
-    const here = playing?.pid === l.playlist;
-    if (!l.djKey) {
-      return `
-    <li class="band fixed guest live tall" data-btn="${l.btn}">
-      <span class="bnum" aria-hidden="true">${l.btn}</span>
-      <a class="bfill" href="${esc(base)}/djs">${eyebrow}<h3 class="bname"><span class="vh">Guest DJ: </span>${l.making ? "Being picked" : "Nobody yet"}</h3><span class="bsum bset">${
-        l.making ? esc(making) : `Tap ${PLAY_IC} on any DJ to make them the guest DJ`}</span></a>
-      <span class="bside">${srcMark("spotify")}</span>
-    </li>`;
-    }
-    const line = here && playing?.track
-      ? marqueeLine(`${playing.track}${playing.artists ? ` — ${playing.artists}` : ""}`)
-      : `<span class="bsum bset">${esc(l.making ? making : laneRest(l))}</span>`;
-    // (the same words as data-rest below, which the live script puts back)
-    const act = here || l.making ? "" : `<form method="post" action="${esc(base)}/${esc(l.djKey)}/endless" class="bplay">` +
-      `<input type="hidden" name="do" value="lane"><input type="hidden" name="device" value="${esc(selected)}" data-wall>` +
-      `<button type="submit" class="go" data-busy="Starting…" aria-label="Play ${esc(l.djName)}, the guest DJ, on ${esc(selected)}">${play}</button></form>`;
-    const rest = l.making ? making : laneRest(l);
-    return `
-    <li class="band fixed guest live tall lane${here ? " playing" : ""}" data-btn="${l.btn}" data-rest="${esc(rest)}">
-      <a class="bnum" href="${esc(base)}/${esc(l.djKey)}" tabindex="-1" aria-hidden="true">${l.btn}</a>
-      <a class="bfill" href="${esc(base)}/${esc(l.djKey)}" aria-label="Open ${esc(l.djName)} — the guest DJ, preset ${l.btn}">${eyebrow}<h3 class="bname"><span class="vh">Guest DJ: </span>${esc(l.djName)}</h3>${line}${
-        l.picked ? `<span class="bmeta">${esc(l.picked.replace(/^loaded/, "picked"))}</span>` : ""}</a>
-      <span class="bside">${srcMark("spotify")}${act}</span>
-    </li>`;
-  };
-  // A HOUSE DJ'S ROW (2026-10-24, the owner's A of docs/design/loaded-house):
-  // the number, the DJ, what a press would do and, tuned or Vibe, one more
-  // line; ▶ plays their preset's list as it stands, as the DJ page's Play
-  // does. Its own markup, not a band: the live script lights bands by the
-  // bar's answers, and these are drawn by the server (a different house DJ
-  // playing reloads the page, data-hplay).
-  const houseRow = (h) => `
-    <li class="hrow${h.here ? " playing" : ""}" data-btn="${h.btn}">
-      <a class="bnum" href="${esc(base)}/${esc(h.djKey)}" tabindex="-1" aria-hidden="true">${h.btn}</a>
-      <a class="bfill" href="${esc(base)}/${esc(h.djKey)}" aria-label="Open ${esc(h.djName)}, the house DJ on preset ${h.btn}"><span class="hname">${
-        h.here ? '<span class="plv" aria-hidden="true"><i></i><i></i><i></i></span>' : ""}${esc(h.djName)}</span><span class="hdoes">${esc(h.does)}</span>${
-        h.more ? `<span class="hmore">${/^Tuned/.test(h.more) ? '<i class="tdot" aria-hidden="true"></i>' : ""}${esc(h.more)}</span>` : ""}</a>
-      <span class="bside">${h.here ? "" : `<form method="post" action="${esc(base)}/${esc(h.djKey)}/endless" class="bplay">` +
-        `<input type="hidden" name="do" value="start"><input type="hidden" name="device" value="${esc(selected)}" data-wall>` +
-        `<button type="submit" class="go" data-busy="Starting…" aria-label="Play ${esc(h.djName)} on ${esc(selected)}">${play}</button></form>`}</span>
-    </li>`;
-  // THE ASK BOUND FOR A GUEST, under its band (2026-09-13, the owner: "I asked
-  // for a set but I can't tell which DJ or if it succeeded"): who was asked
-  // and when, and whether the set is on its way or the DJ passed. A link to
-  // that DJ's page, where the reason and the way to ask someone else are.
-  const askLine = (t) => {
-    const a = asks.find((x) => x.btn === t.btn);
-    if (!a) return "";
-    const who = esc(a.djName ?? "A DJ");
-    const at = a.at ? ` ${esc(a.at)}` : "";
-    const off = a.state === "declined" || a.state === "needs-attention";
-    const why = a.state === "declined" && a.reason;
-    const words = a.state === "declined" ? `${who} passed on your ask${at}${why ? `: “${esc(a.reason)}”` : " — see why"}`
-      : a.state === "needs-attention" ? `Your ask of ${who}${at} needs attention — open it`
-      : `Asked ${who}${at} — ${a.state === "claimed" ? "being made now" : quiet ? `waiting on the curator, who last checked in ${esc(quiet)}: its Claude or ChatGPT plan may have hit its limit` : "on its way"}`;
-    return `
-    <li class="bandreq${off ? " off" : ""}${why ? " why" : ""}"><a href="${esc(base)}/${esc(a.dj)}">${words}${ARR}</a></li>`;
-  };
-  // PLAYING FROM THE SHELF (shelfPlayOf): drawn hidden and unlit when nothing
-  // from the Shelf plays, so the live script has a row to fill when something
-  // does. No service mark: that names a preset's service, and this is none.
-  const shelfRow = (sp) => {
-    const href = esc(sp?.href ?? notesHref);
-    return `
-    <li class="band tall shelfplay${sp ? " playing" : ""}" data-shelfplay${sp ? "" : " hidden"}>
-      <a class="bnum" href="${href}" tabindex="-1" aria-hidden="true">${icon("shelf", 30)}</a>
-      <a class="bfill" href="${href}"${sp ? ` aria-label="${esc(sp.label)}"` : ""}><span class="beyebrow" aria-hidden="true">Playing from the Shelf</span><h3 class="bname">${
-        esc(sp?.name ?? "")}</h3><span class="bsum bset">${esc(sp?.title ?? "")}</span><span class="bmeta">${esc(sp?.where ?? "")}</span></a>
-    </li>`;
-  };
-  const band = (t, lvl = 3) => {
-    if (t.archive || (t.fixed && !t.guest)) return slimBand(t, lvl);
-    if (t.guest) return guestBand(t, lvl) + askLine(t);
-    // An empty button: a slot with a playlist behind it, no name against it,
-    // and one thing to do about it. Worded from the wall — a move never
-    // clears the button it vacates, so "still holds X's last set" is true by
-    // construction and costs nothing.
-    if (t.empty) {
-      return `
-    <li class="band empty" data-btn="${t.btn}">
-      <span class="bnum dim" aria-hidden="true">${t.btn}</span>
-      <span class="bfill plain"><h${lvl} class="bname">Nobody here</h${lvl}><span class="bsum">${t.left
-        ? `still holds ${esc(t.left)}’s last set. ` : "nothing on it yet. "}Hold a DJ and drop them on ${t.btn}.</span></span>
-      <span class="bside">${srcMark(t.catalog)}</span>
-    </li>`;
-    }
-    // The bench: a band with no number, in the DJ's own colour, waiting.
-    if (t.zone === "bench") {
-      return `
-    <li class="band benched" data-dj="${esc(t.key)}" data-name="${esc(t.name)}">
-      <span class="bnum dim" aria-hidden="true">—</span>
-      <a class="bfill" href="${esc(base)}/${esc(t.key)}" aria-label="Open ${esc(t.name)}"><h${lvl} class="bname">${esc(t.name)}</h${lvl}><span class="bsum">${esc(t.summary ?? "")}</span></a>
-    </li>`;
-    }
-    // Where Play goes is the masthead's select, one answer for the page;
-    // the hidden field carries it (what the select shows, without script).
-    const dev = selected;
-    // A button with nothing on it offers no Play: the press would start an
-    // empty playlist. Exactly zero, never a missing count — an unreadable
-    // tile means unknown, and withdrawing Play on "unknown" would hide it on
-    // a full button whenever the service was slow. A Tidal button is started
-    // from the remote and says so where the circle would be — unless it is
-    // EMPTY, which wins: pressing an empty Tidal preset plays nothing and
-    // shows no error (measured 2026-09-03), so "press 12 on the remote" was
-    // sending a person to a dead button on 2026-09-06, the day Youp arrived
-    // on 12 with nothing. The Tidal adapter reports an empty playlist as
-    // zero, not as no count, so this is the same exact zero as Spotify's.
-    const nothingOnIt = t.count === 0;
-    const act = nothingOnIt
-      ? `<span class="bnote">No set yet — ask ${esc(t.name)}</span>`
-      : !t.startable
-      ? `<span class="bnote rem">Use remote</span>`
-      : `<form method="post" action="${esc(base)}/${esc(t.key)}/play" class="bplay">` +
-        `<input type="hidden" name="device" value="${esc(dev)}" data-wall>` +
-        (t.playingHere ? `<input type="hidden" name="pause" value="1">` : "") +
-        `<button type="submit" class="go" data-busy="${t.playingHere ? "Pausing…" : "Starting…"}" aria-label="${
-          t.playingHere ? `Pause ${esc(t.name)}` : `Play ${esc(t.name)} on ${esc(dev)}`}">${t.playingHere ? pause : play}</button></form>`;
-    const line = t.playingHere && playing?.track
-      ? marqueeLine(`${playing.track}${playing.artists ? ` — ${playing.artists}` : ""}`)
-      : `<span class="bsum">${esc(t.summary ?? "")}</span>`;
-    return `
-    <li class="band${t.playingHere ? " playing" : ""}" data-btn="${t.btn}" data-dj="${esc(t.key)}" data-name="${esc(t.name)}"${
-      t.summary ? ` data-rest="${esc(t.summary)}"` : ""}>
-      <a class="bnum" href="${esc(base)}/${esc(t.key)}" tabindex="-1" aria-hidden="true">${t.btn}</a>
-      <a class="bfill" href="${esc(base)}/${esc(t.key)}" aria-label="Open ${
-        esc(t.name)}, preset ${t.btn}${t.fresh ? " — a new set is on this preset" : ""}">
-        <h${lvl} class="bname">${esc(t.name)}${t.fresh ? `<span class="cflag">new</span>` : ""}${
-          t.handEdited ? `<span class="cflag hand" title="Edited in the app since this server wrote it — ${
-            t.handEdited.was} tracks then, ${t.handEdited.now} now">edited</span>` : ""}</h${lvl}>
-        ${line}
-      </a>
-      <span class="bside">${srcMark(t.catalog)}${act}</span>
-    </li>`;
-  };
-
-  const wall = tiles.filter((t) => t.zone !== "bench");
-  // THE BENCH LEFT THE WALL (MC-14, 2026-09-11). It was a section under the
-  // twelve presets; the DJs tab is the bench now, and every DJ with it. The
-  // drop bar stays the one target that takes a DJ off.
-  const hasArchive = tiles.some((t) => t.archive);
-  const guests = tiles.filter((t) => t.guest).length;
-  // TWO GROUPS (MC-18 stage 4, option C). Every preset something here can
-  // write or start, in number order — the DJs' bands exactly as they were, the
-  // guests tall among them — and then, under one line, the ones only the
-  // remote starts. After the switch-over that is the two guests, then the rest.
-  const remoteOnly = (t) => !!t.archive || (!!t.fixed && !t.guest);
-  const upper = wall.filter((t) => !remoteOnly(t));
-  // WHAT IS LOADED, AND WHOSE IT IS — AND NOTHING ELSE (2026-09-22, the
-  // owner: "aren't we duplicating the same info over and over?"). Under the
-  // line used to come every number 1 to 12 this page had no band for, drawn
-  // FROM THE SPEAKERS' READING: Novato, Sunny, Hank, NPO 3FM, the archive, by
-  // name and service. The Speakers page lists that same twelve per speaker
-  // and plays the Spotify ones (MC-19); "What the speakers hold" lists them a
-  // third time. Three copies of one fact — and two of the pages contradicted
-  // each other, this one saying "press the number" beside presets the
-  // Speakers page gives a play button.
-  //
-  // So the twelve live on the Speakers page, and this tab is the two guests:
-  // who is on each, which set, how many tracks, since when. Those are the
-  // only rows no speaker reading can produce.
-  //
-  // THE ARCHIVE'S BAND WENT WITH THEM, and it was a door — given one on
-  // 2026-09-06 because it "doesn't do anything" without it. Weighed with the
-  // owner and dropped: the DJs tab opens the same page, the band said only
-  // "<the archive> · Web stream" where a guest says whose set and since
-  // when, and one row under a section heading is a heading for one row. If a
-  // second door is wanted, the Speakers page's key 6 is where it goes.
-  //
-  // The reading line went too: it dated a list this page no longer shows, and
-  // the Speakers page carries one of its own.
-  const liveGuest = wall.some((t) => t.guest && t.live);
-  const hasSlots = upper.some((t) => !t.guest);
-  // A guest's Play that did not land, back from its 303 (the Worker checked
-  // the code, the name and the room): the DJ page's own sentences.
-  const playedWords = !played ? "" : played.code === "sent"
-    ? `Spotify accepted the request to start ${played.name}${played.on ? ` on ${played.on}` : ""}, but the check ` +
-      "afterwards failed — it may well be playing. Listen, or reload this page in a moment."
-    : played.code === "stuck"
-    ? `Spotify accepted it, but ${played.name} is not playing${played.on ? ` on ${played.on}` : ""} — the speaker ` +
-      "may be asleep or on another input. Press play on the device once, or try again."
-    : played.code === "asleep" && shutWords(played.on, played.kind)
-    ? shutWords(played.on, played.kind)
-    : played.code === "asleep"
-    ? `${played.on || "That speaker"} is not in Spotify's device list right now, so nothing could be sent to it ` +
-      "— it is most likely asleep. Play anything on it for a moment and press Play again. Nothing was changed."
-    : played.code === "signedout"
-    ? "Spotify has signed the house out, so nothing was started. Reconnect it on Speakers, under Spotify."
-    : played.code === "failed"
-    ? `Could not start ${played.name} — Spotify refused the play request, so the speaker is playing whatever ` +
-      "it was before."
-    : "";
-  // LOADED, NOT PRESETS (the owner, 2026-09-22: "the name 'presets' … no
-  // longer seem apt … How about Program? … These are the programs that you
-  // have loaded"). The twelve presets moved to the Speakers tab that morning,
-  // so what is left on this tab is the guest spots and whatever is sitting on
-  // them — and what sits on one is a PROGRAMME. That is the owner's word and
-  // the right one; it is not the tab's name only because the SHELF already
-  // owns that noun. The shelf's masthead counts itself in programs, its help
-  // calls them the programmes the writing DJs publish, and it was itself
-  // called Program Notes until MC-14. Two tabs full of programmes, with
-  // neither label saying which is which, is one tab too many to guess at. So
-  // this one is named for the STATE instead: the shelf is every programme
-  // ever kept, and this is the ones on a button right now.
-  //
-  // AND THE LINE (under the title until 2026-09-23, under the bands since)
-  // is what makes a one-guest house read (the
-  // owner, the same day: "what if a user only uses spotify and no tidal …
-  // there would only be one preset shown"). Nothing breaks — a house with no
-  // Tidal guest in BUTTONS simply builds one band — but with two the page
-  // shows its own shape, one per service, and with one there is no shape to
-  // see, only a single row under a heading. The line says what the row IS,
-  // which is the thing a list of one cannot say for itself. A house with no
-  // live guest gets no line: those bands say "Not live yet" themselves, and a
-  // wall of DJ bands never needed explaining.
-  const loadGuests = upper.filter((t) => t.guest && t.live).sort((a, b) => a.btn - b.btn);
-  // SHORT, AND IN THE BANDS' OWN TYPE (the owner, 2026-09-25: the note and
-  // the lone ? "look weird like that"): one line of what the numbers are.
-  const loadWords = loadGuests.length
-    ? `${loadGuests.map((g) => g.btn).join(" and ")} hold${loadGuests.length === 1 ? "s" : ""} the last set you asked for, on ${
-      loadGuests.map((g) => SRC_WORDS[g.catalog] ?? g.catalog).join(" and ")}.` +
-      (lane ? ` ${lane.btn} is the guest DJ: whoever you last played endless.` : "") +
-      (house?.length ? (waits ? ` ${houseRange(house)} the house DJs, each with about an hour of their songs: ask one for a set and it lands there.`
-        : ` ${houseRange(house)} the house DJs, each endless on their own preset.`) : "")
-    : "";
-  return `${head("Loaded",
-    "The programs on the presets: whose set is on each, and since when.",
-    ROOM_CSS, WALL_FONTS + appMeta(base))}
-<main class="page wall tabbed" data-base="${esc(base)}"${house?.length ? ` data-hplay="${esc(String(house.find((h) => h.here)?.btn ?? ""))}"` : ""}${playing?.pending ? ' data-pending="1"' : ""}${
-  guestsAt ? ` data-guests-at="${guestsAt}"` : ""}${readAt ? ` data-read-at="${readAt}"` : ""}${
-  asks.some((a) => a.state === "pending" || a.state === "claimed") ? ` data-asks="${esc(asksSig)}"` : ""}${
-  lanBand?.state === "play" ? ` data-lanband="${esc(JSON.stringify({ btn: lanBand.btn, track: lanBand.track, artists: lanBand.artists ?? null }))}"` : ""}>
-  <a class="skip" href="#roomfoot">Skip to the notes</a>
-  <header class="masthead wallhead pagehead">
-    <h1>Loaded</h1>${helperMark(now)}${pageHelp("Loaded", liveGuest && !hasSlots ? `
-      <p><b>What the DJs have loaded</b> on the presets they fill themselves: ${upper.filter((t) => t.guest).map((t) =>
-        `<b>${t.btn}</b> holds your last request on ${esc(SRC_WORDS[t.catalog] ?? t.catalog)}`).join(", ")}${lane ? `, and
-        <b>${esc(String(lane.btn))}</b> is the guest DJ, playing endless` : ""}. Each row says whose set it is and since when;
-        tap it for that DJ's page.</p>${house?.length ? `
-      <p><b>The house DJs</b> (${esc(houseRange(house).replace(/ (is|are)$/, ""))}) ${waits
-        ? `each hold one DJ's songs on their own preset, about an hour. Ask that DJ for a set in Claude or ChatGPT and it
-        takes their place. Once a curator is set up, they add songs by themselves while they play.`
-        : `each play one DJ, endless, on their own
-        preset. Their rows say what a press would play: the songs kept from last time, a fresh set, or, while one plays,
-        how long it goes on. A tuned DJ says so.`}</p>` : ""}
-      <p><b>The round button</b> plays it on the speaker picked on the bar.${upper.some((t) => t.catalog === "tidal") ? ` A Tidal row plays through the home helper
-        on the Chromebook; with the helper off, press its number on the remote.` : ""}</p>
-      <p><b>Playing from the Shelf</b>: a program played from the Shelf goes on no preset. While it plays, a row
-        under the presets says whose it is and where; tap it for the program.</p>
-      <p>All twelve presets are on the <b>Speakers</b> tab, and every DJ on the <b>DJs</b> tab.</p>
-      <p><a href="${esc(base)}/rules">All the house rules</a></p>
-      ` : `
-      <p><b>Each row is one preset on the WiiM remote.</b> The number is the preset,
-      the name is the DJ ${hasSlots ? "who has it" : "whose set is on it"}, and the playlist behind it is what the
-      preset plays.${guests && liveGuest && !hasSlots ? " These are the request presets: nobody's own, so any DJ's new set on that service lands there and replaces the one before. The row says when it went on." : ""}</p>
-      <p><b>Play</b> starts that set on the speaker chosen on the bar at the bottom (its sliders button),
-      through Spotify. It is the same music as pressing that number on the WiiM
-      remote, but it does not press the remote for you.${upper.some((t) => t.catalog === "tidal") ? ` A <b>Tidal</b> row has no Play,
-      because nothing here can start Tidal: press its number on the remote, or open it in the Tidal app.` : ""}</p>
-      <p><b>The highlighted row</b> is what Spotify says is playing. If the
-      speaker is playing something else — ${hasArchive ? "the family archive, " : ""}${upper.some((t) => t.catalog === "tidal") ? "a Tidal preset, " : ""}the
-      radio, or whatever is plugged in — this page cannot see it, so no row
-      lights up.</p>
-      <p><b>Tap a row</b> to open that DJ's page — what is on the preset, the
-      tracklist, and a way to ask them for a set.</p>
-${hasSlots ? `
-      <p><b>To move a DJ</b>, hold their row until it lifts, then drop it on
-      another number — or on the bar at the bottom to take them off. Three
-      things to know: the DJ who was on that preset goes to the bench (the DJs
-      tab); the new
-      DJ arrives with their own newest program, and with nothing if they have
-      none — then pressing the preset plays nothing until a set is cut; and
-      there is no undo, what was on the preset before is gone. The remote also
-      goes on showing the old name until you re-save that preset in the WiiM
-      app; the Speakers page keeps the list of which ones.</p>` : ""}${guests && (!liveGuest || hasSlots) ? `
-      <p><b>A request preset</b> is nobody's: ${liveGuest
-        ? "any DJ's set on its service lands there, one at a time, replacing the one before. Its row says whose set is on it and since when; tap it for that DJ's page."
-        : "once it is live, any DJ's set on that service lands there, one at a time. Until then it is being saved on each speaker, and the Speakers page keeps the list."}</p>` : ""}${`
-      <p><b>The twelve presets</b> are on the <b>Speakers tab</b>: what each speaker holds, as the <b>Read WiiM
-      Presets</b> shortcut on a phone at home last read them, and a tap plays the Spotify ones. This page is what is
-      loaded on the guest presets — the ones a DJ's set lands on by itself.</p>`}
-      <p><a href="${esc(base)}/rules">All the house rules</a></p>
-      `)}
-    <select class="devsel" id="wdev" data-pick hidden aria-label="Speaker to play on">${rooms.map((d) =>
-      `<option${d === selected ? " selected" : ""}>${esc(d)}</option>`).join("")}</select>
-  </header>
-  ${playerLine(playing, now)}${playedWords ? `
-  <p class="quietline" role="status">${esc(playedWords)}</p>` : ""}${PAUSED_WORDS[paused] ? `
-  <p class="quietline" role="status">${esc(PAUSED_WORDS[paused])}</p>` : ""}${helperKeyWords(hflash) ? `
-  <p class="quietline" role="status">${esc(helperKeyWords(hflash))}</p>` : ""}
-  <section class="zone" aria-labelledby="zwall">
-    <h2 class="zlabel wl vh" id="zwall">Loaded — ${upper.length} preset${upper.length === 1 ? "" : "s"}</h2>
-    <ul class="bands">${upper.map((t) => band(t, 3)).join("")}${lane ? laneBand(lane) : ""}${shelfRow(shelfPlayOf(now, base))}</ul>${house?.length ? `
-    <h2 class="hlabel" id="zhouse">House DJs</h2>
-    <ul class="hlist" aria-labelledby="zhouse">${house.map(houseRow).join("")}</ul>` : ""}
-  </section>${hasSlots ? `
-  <div class="dropbar" id="dropbar" role="button" aria-label="Take the picked DJ off their preset">Drop a DJ here to take them off their preset</div>` : ""}
-  <input type="checkbox" id="hap" switch hidden aria-hidden="true" tabindex="-1">
-  <footer class="roomfoot" id="roomfoot">${loadWords ? `
-    <p class="loadnote">${esc(loadWords)}</p>` : ""}
-    <div class="chips footchips">
-    
-    </div>
-  </footer>
-  ${tabBar({ base, active: "presets", owed, talk, loaded, now })}
-</main>
-${SUBMIT_GUARD}
-
-${DEVICE}
-
-${WALL_LIVE}
-</body>
-</html>
-`;
-}
-
 // THE HOME SCREEN (MC-14, 2026-09-11). What a phone needs to open this site
 // full-screen from an icon: the manifest, keyed like the pages it opens, and
 // the Apple metas — Android reads the manifest, iOS reads the metas, and each
@@ -3989,12 +3438,11 @@ export function appMeta(base) {
 }
 
 // THE BAR (MC-14, 2026-09-11): four tabs fixed to the bottom of every keyed
-// page — Loaded, DJs, Shelf, Speakers — so every function is one tap from
+// page — Speakers, DJs, Shelf, Talk — so every function is one tap from
 // anywhere. Four links and no script: the active tab is the route's, decided
 // here, and the Shelf's address is the key's other prefix. The Speakers tab
 // wears the count of presets owed a re-save, as the wall's old chip did.
 const TAB_ICONS = {
-  presets: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`,
   djs: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg>`,
   shelf: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4v16H5zM11 4h4v16h-4zM16.5 5.2l3.8 1-3.6 13.6-3.8-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`,
   speakers: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="14" r="3" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="7.5" r="1.2" fill="currentColor"/></svg>`,
@@ -4224,22 +3672,6 @@ export function steerOf(o) {
     return { why: "No More like this on Tidal: only a Spotify set can be steered." };
   }
   return null;
-}
-// PLAYING FROM THE SHELF, ON LOADED (the owner chose A, 2026-10-10: a
-// programme played from the Shelf showed no DJ and no preset). The Shelf's
-// Play starts the programme's own tracks and touches no preset, so no band
-// lights; a row under the bands says whose set it is, which, and where, and
-// opens its page. From the answer's `who`; null when nothing from the Shelf
-// is playing. Inlined into the Loaded tab's script, like barWords.
-export function shelfPlayOf(o, base) {
-  const w = o && o.state === "playing" && o.who && o.who.kind === "program" && o.who.program ? o.who : null;
-  if (!w) return null;
-  const title = "\u201c" + w.program.title + "\u201d";
-  return {
-    href: base + "/programs/" + encodeURIComponent(w.program.slug) + (w.dj ? "?from=" + encodeURIComponent(w.dj) : ""),
-    name: w.name || "A program", title: title, where: o.device ? "On the " + o.device : "",
-    label: "Open " + title + (w.name ? ", " + w.name + "\u2019s set" : "") + " \u2014 playing from the Shelf" + (o.device ? " on the " + o.device : ""),
-  };
 }
 const NB_NOTE = `<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="16.5" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>`;
 
@@ -4513,7 +3945,7 @@ ${SHEET_JS}(function () {
      is picked; on every other tab, the one the phone picked last there
      (spk:pick, a slug); failing both, the answer is left house-wide. */
   /* The WiiMs first, then the house's other Spotify speakers (an Echo,
-     2026-09-23), which the Loaded, Talk and DJ pickers also offer. */
+     2026-09-23), which the Talk and DJ pickers also offer. */
   /* The remembered choice first (since 2026-09-23 the bar's own panel sets
      it, and may name a speaker with no block on the Speakers page); failing
      that, the Speakers page's picked block. */
@@ -5436,7 +4868,7 @@ ${SHEET_JS}(function () {
   document.addEventListener("house:pick", function () { if (last) paint(last); });
   if (last) paint(last);
   /* A redraw after the bar's own pause goes through the page's draw when it
-     has one (the Loaded and Speakers pages register theirs), so the bands
+     has one (the Speakers page registers its own), so the bands
      and blocks follow the bar; the page's draw hands it back to paint. */
   function redraw(o) { if (window.__housedraw) window.__housedraw(o); else paint(o); }
   var SAY = {
@@ -5554,19 +4986,20 @@ ${SHEET_JS}(function () {
 })();
 </script>`;
 
-// LOADED ONLY WHERE IT ADDS SOMETHING (the owner, 2026-10-17, version A of
-// the Forum Speakers tab canvas): a house with no WiiM addresses shows its
-// presets on Speakers, so `loaded` false drops the tab.
-export function tabBar({ base, active, owed = 0, shelfHref = null, talk = false, now = undefined, script = true, loaded = true }) {
+// FOUR TABS: Speakers, DJs, Shelf and, where a voice is set, Talk. Loaded was
+// the fourth of five until 2026-12-19 (the owner: "i dont really use loaded
+// page … loaded page can be removed"); a house with no WiiM addresses had
+// already gone without it since 2026-10-17.
+export function tabBar({ base, active, owed = 0, shelfHref = null, talk = false, now = undefined, script = true }) {
   const tab = (id, href, label) => `<a class="tab${active === id ? " on" : ""}" href="${esc(href)}"${
     active === id ? ` aria-current="page"` : ""}>${TAB_ICONS[id]}<span>${label}</span>${
     id === "speakers" && owed ? `<span class="owed" aria-label="${owed} ${owed === 1 ? "preset" : "presets"} to save again">${owed}</span>` : ""}</a>`;
-  // SPEAKERS FIRST, LOADED FOURTH (the owner, 2026-09-27): the app opens on
-  // Speakers (the manifest's start_url), and the first tab is where it opens.
+  // SPEAKERS FIRST (the owner, 2026-09-27): the app opens on Speakers (the
+  // manifest's start_url), and the first tab is where it opens.
   return `${now === false ? "" : nowBar({ base, now, script })}<nav class="tabbar" aria-label="Sections">${
     tab("speakers", `${base}/wiim`, "Speakers")}${
     tab("djs", `${base}/djs`, "DJs")}${tab("shelf", shelfHref ?? notesFor(base), "Shelf")}${
-    loaded ? tab("presets", base, "Loaded") : ""}${talk ? tab("talk", `${base}/talk`, "Talk") : ""}</nav>${
+    talk ? tab("talk", `${base}/talk`, "Talk") : ""}</nav>${
     now === false ? "" : nbSheet(base)}`;
 }
 
@@ -5640,7 +5073,7 @@ export function helperMark(o) {
     `<div class="helptext"><p><b class="hm1">${esc(s ? s.title : "")}</b> <span class="hm2">${esc(s ? s.line : "")}</span></p>` +
     `<p class="hm3">${esc(s ? s.more : "")}</p></div></details>`;
 }
-export function renderDeck({ base, tiles, show = null, loaded = true, owed = 0, talk = false, onGuests = {},
+export function renderDeck({ base, tiles, show = null, owed = 0, talk = false, onGuests = {},
   speakers = [], readings = {}, endlessOn = {},
   // THE ENDLESS LANE (MC-27 stage 4): { dj, btn } — whose it is — and the
   // picked speaker a square's ▶ plays on. No lane configured: no ▶ at all.
@@ -5709,9 +5142,6 @@ export function renderDeck({ base, tiles, show = null, loaded = true, owed = 0, 
   // 2026-10-09: the order of the remote, 1 and 2, then 3, then the rest).
   const roles = [["Your requests", "req"], ["Guest DJ", "guest"], ["House DJs", "house"], ["The archive", "archive"]];
   const everyone = djs.filter((t) => rolesOf(t)[0] === "rest").sort((a, b) => bare(a).localeCompare(bare(b)));
-  // A preset a DJ can be dropped on: neither a guest, the archive, nor one
-  // saved by hand in the WiiM app. None after the switch-over.
-  const slots = tiles.some((t) => t.zone === "wall" && !t.guest && !t.fixed && !isArchive(t));
   const liveGuests = tiles.filter((t) => t.guest && t.live).sort((a, b) => a.btn - b.btn);
   const which = show === "wall" || show === "bench" ? show : "all";
   // THE GRID (the owner, 2026-09-24, board B of docs/design/dj-deck): three
@@ -5729,7 +5159,7 @@ export function renderDeck({ base, tiles, show = null, loaded = true, owed = 0, 
     const was = role === "rest" ? saved(t) : null;
     const endless = role === "house" && t.zone !== "wall" ? endlessOn[t.key] ?? null : null;
     const inLane = role === "guest";
-    // The guest DJ by its number, as Loaded and Speakers name it (the
+    // The guest DJ by its number, as Speakers names it (the
     // review, 2026-09-26: it was ∞ here alone).
     const nums = t.zone === "wall" && role !== "req" && role !== "guest" ? [t.btn]
       : on ? on.map((g) => g.btn) : endless ? [endless] : inLane ? [Number(lane.btn) || 3] : was ? [was] : [];
@@ -5748,7 +5178,7 @@ export function renderDeck({ base, tiles, show = null, loaded = true, owed = 0, 
     <li class="drow"><a href="${href}" aria-label="Open ${esc(t.name)} — ${state}" class="dcard${fill ? " fill" : ""}" data-btns="${nums.join(" ")}">${tile}<span class="dghost" aria-hidden="true">${
       esc(letter)}</span><span class="dlv" aria-hidden="true"><i></i><i></i><i></i></span><span class="dwho"><span class="dname">${
       esc(t.name)}</span>${t.programsBy ? `<span class="dby">by ${esc(t.programsBy)}</span>` : ""}<span class="dsum">${esc(t.summary ?? "")}</span></span></a>${
-      // An asked set's ▶ plays that set, as its band's on Loaded does (the
+      // An asked set's ▶ plays that set (the
       // owner, 2026-10-09: "why is there no play disc on preset 1?"); every
       // other square's plays the DJ endless.
       role === "req" ? reqPlay(t, on) :
@@ -5756,21 +5186,22 @@ export function renderDeck({ base, tiles, show = null, loaded = true, owed = 0, 
         device ? `<input type="hidden" name="device" value="${esc(device)}" data-pickfollow>` : ""}<button type="submit" data-busy="…" data-who="${esc(t.name)}" aria-label="Play ${esc(t.name)} endless${device ? ` on the ${esc(device)}` : ""}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"></path></svg></button></form>` : ""}</li>`;
   };
   // THE ▶ ON AN ASKED SET: Spotify's started on the picked speaker, as the
-  // Loaded band's is; Tidal's key pressed by the home helper while it can;
-  // otherwise none. Both come back to Loaded, which says how it went. A DJ
-  // on both requests presets plays the first.
+  // Play on that DJ's page is (the same POST); Tidal's key pressed by the
+  // home helper while it can; otherwise none. Both come back to the DJ's
+  // page, which says how it went (to Loaded, until that tab went, 2026-12-19).
+  // A DJ on both requests presets plays the first.
   const PLAY_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z" fill="currentColor"></path></svg>`;
   const reqPlay = (t, on) => {
     const g = on?.[0];
     if (!g) return "";
     if (g.catalog === "spotify") {
-      return `<form class="dplay" method="post" action="${esc(base)}/guest/play"><input type="hidden" name="btn" value="${g.btn}">${
+      return `<form class="dplay" method="post" action="${esc(base)}/${esc(t.key)}/play">${
         device ? `<input type="hidden" name="device" value="${esc(device)}" data-pickfollow>` : ""}<button type="submit" data-busy="…" aria-label="Play ${
         esc(t.name)}'s set on preset ${g.btn}">${PLAY_SVG}</button></form>`;
     }
     if (guestKey && guestKey.btn === g.btn) {
       return `<form class="dplay" method="post" action="${esc(base)}/wiim/key"><input type="hidden" name="btn" value="${g.btn}">` +
-        `<input type="hidden" name="device" value="${esc(guestKey.on)}"><input type="hidden" name="back" value="loaded">` +
+        `<input type="hidden" name="device" value="${esc(guestKey.on)}"><input type="hidden" name="back" value="dj:${esc(t.key)}">` +
         `<button type="submit" data-busy="…" aria-label="Play ${esc(t.name)}'s set on preset ${g.btn}, on the ${esc(guestKey.on)}">${PLAY_SVG}</button></form>`;
     }
     return "";
@@ -5804,16 +5235,14 @@ ${liveGuests.length ? `
       ${deckHelp}${liveGuests.length ? "" : `
       <p>A number is the preset they
       hold on the WiiM remote; a <b>dashed</b> number, a preset the speakers hold under their name.
-      <b>No number</b>: no preset of theirs.</p>`}${slots ? `
-      <p><b>To put a DJ on a preset</b>, hold their row on the Loaded tab and
-      drop it on a number.</p>` : ""}
+      <b>No number</b>: no preset of theirs.</p>`}
       <p><a href="${esc(base)}/djs/map">Which DJ?</a> Every DJ's card, grouped by the one rule they pick records by, and who to ask for what.</p>
       <p><a href="${esc(base)}/rules">All the house rules</a></p>
       </div>
     </details>
   </header>
   ${which !== "bench" ? roles.map(([label, r]) => section(label, inRole(r), r)).join("") : ""}${which !== "wall" ? section("Everyone else", everyone, "rest") : ""}
-  ${tabBar({ base, active: "djs", owed, talk, loaded })}
+  ${tabBar({ base, active: "djs", owed, talk })}
   ${SUBMIT_GUARD}
   <script>
   /* Whose preset is playing: the now bar's answer, as it paints. */
@@ -5871,14 +5300,9 @@ function guestPut(g) {
   return `<span class="gp"><span class="nw">Load on ${esc(String(g?.btn ?? ""))}</span> ` +
     `<span class="nw">(${esc(guestName(g))})</span></span>`;
 }
-const srcMark = (cat) => {
-  const word = SRC_WORDS[cat ?? ""];
-  return word ? `<span class="bsrc">${word}</span>` : "";
-};
-
 // ONE SPEAKER CHOICE FOR THE WHOLE APP (the owner, 2026-09-23: "make any
 // change here be reflected also on speaker page? So they align always").
-// Every speaker picker — the Loaded tab's, Talk's, a DJ's page's — and the
+// Every speaker picker — Talk's, a DJ's page's — and the
 // tapped block on the Speakers page read and write one remembered choice,
 // spk:pick (a speaker's slug), and the now bar speaks for it. A choice is
 // announced as house:pick so the bar repaints without a fetch. Which
@@ -5937,221 +5361,13 @@ const PICK_SELECT = `<script>
   document.addEventListener("house:picked", function (e) { follow(e.detail && e.detail.slug); });
 })();
 </script>`;
-const DEVICE = `${PICK_SELECT}<script>
-(function () {
-  var sel = document.getElementById("wdev"); if (!sel) return;
-  var inputs = document.querySelectorAll('input[name="device"][data-wall]');
-  /* Every Play on this page goes to the chosen speaker. */
-  function apply() { inputs.forEach(function (i) { i.value = sel.value; }); }
-  apply();
-  sel.addEventListener("change", apply);
-})();
-</script>`;
-
-// WHAT IS PLAYING, KEPT CURRENT WHILE THE PAGE IS LOOKED AT. It began
-// (2026-09-12: "draw page first and fill now playing line a moment later")
-// as one question to /playing on a wall that went out without the player
-// (data-pending). Since 2026-09-13 (the owner: "only checks when the page is
-// open on the phone screen?") it asks again every thirty seconds, but only
-// while the page is on screen: hidden — another app, another tab, the phone
-// locked — it stops, and back on screen it asks at once. Ten minutes without
-// a touch and it stops until the next one, so a phone left open on a charger
-// is not a meter running; Spotify limiting the account stops it for the
-// visit. The answer is drawn as the server would draw it: the band that is
-// playing goes deep, its line scrolls the track and its circle becomes a
-// pause; a band the music left gets its own line back (data-rest) and its
-// Play. When a guest has taken a newer set than this page shows (guestsAt),
-// the page reloads, because the server draws those bands — once for that
-// set, and not twice inside the minute a KV read can lag the write. The
-// speaker select follows the bar (MC-28), not this poll.
-// Every piece of text goes in as text.
+// HOW OFTEN A PAGE LEFT OPEN LOOKS AGAIN, and for how long (2026-09-13, the
+// owner: "only checks when the page is open on the phone screen?"): every
+// thirty seconds while it is on screen, and not at all after ten minutes
+// without a touch, so a phone left open on a charger is not a meter running.
+// The Speakers page's script reads both (the Loaded tab's did, until it went).
 const WALL_EVERY_MS = 30_000;
 const WALL_IDLE_MS = 10 * 60_000;
-const WALL_LIVE = `<script>
-(function () {
-  var main = document.querySelector("main.wall[data-base]"); if (!main) return;
-  var base = main.getAttribute("data-base");
-  var EVERY = ${WALL_EVERY_MS}, IDLE = ${WALL_IDLE_MS};
-  var shelfPlayOf = ${inlineFn(shelfPlayOf)};
-  var shown = Number(main.getAttribute("data-guests-at")) || 0;
-  var PLAY = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
-  var PAUSE = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>';
-  var sel = document.getElementById("wdev");
-  /* THE LINE THE PAGE CAME WITH IS THE NOTE (the owner, 2026-10-31: the
-     quota's warning twice on Loaded). The first poll, 30 seconds in, added its
-     own copy above playerLine's; this way it rewrites that one, and a good
-     answer takes it away. */
-  var timer = null, touched = Date.now(), asked = 0, busy = false, done = false, note = main.querySelector(".quietline[data-player]");
-  function say(words) {
-    if (!note) {
-      note = document.createElement("p"); note.className = "quietline"; note.setAttribute("role", "status");
-      var head = main.querySelector(".wallhead"); if (head) head.insertAdjacentElement("afterend", note);
-    }
-    note.textContent = words;
-  }
-  function marquee(text) {
-    var outer = document.createElement("span");
-    outer.className = "bsum np"; outer.setAttribute("aria-label", "Playing now: " + text);
-    var marq = document.createElement("span");
-    marq.className = "marq"; marq.setAttribute("aria-hidden", "true");
-    marq.style.animationDuration = Math.max(9, Math.round(text.length / 5)) + "s";
-    for (var k = 0; k < 2; k++) {
-      marq.appendChild(document.createTextNode(text));
-      var sep = document.createElement("span"); sep.className = "msep"; sep.setAttribute("aria-hidden", "true"); sep.textContent = "·";
-      marq.appendChild(sep);
-    }
-    outer.appendChild(marq);
-    return outer;
-  }
-  function light(band, text, noPause) {
-    var np = band.querySelector(".bfill .np");
-    if (!np || np.getAttribute("aria-label") !== "Playing now: " + text) {
-      var line = marquee(text), old = np || band.querySelector(".bfill .bsum");
-      if (old) old.replaceWith(line);
-      else { var nm = band.querySelector(".bfill .bname"); if (nm) nm.insertAdjacentElement("afterend", line); }
-    }
-    band.classList.add("playing");
-    var form = band.querySelector("form.bplay"), btn = form && form.querySelector("button.go");
-    /* The Tidal band's Play is the helper's key: pressing it again would
-       start the set over, so it is left alone and the bar pauses. */
-    if (form && btn && !noPause && !form.querySelector('input[name="pause"]')) {
-      var i = document.createElement("input"); i.type = "hidden"; i.name = "pause"; i.value = "1";
-      form.insertBefore(i, btn);
-      btn.setAttribute("data-busy", "Pausing…");
-      btn.setAttribute("aria-label", "Pause " + (band.getAttribute("data-name") || ""));
-      btn.innerHTML = PAUSE;
-    }
-  }
-  function unlight(band) {
-    band.classList.remove("playing");
-    var np = band.querySelector(".bfill .np");
-    if (np) {
-      var rest = band.getAttribute("data-rest");
-      if (rest) {
-        var s = document.createElement("span");
-        s.className = band.classList.contains("guest") ? "bsum bset" : "bsum";
-        s.textContent = rest; np.replaceWith(s);
-      } else np.remove();
-    }
-    var form = band.querySelector("form.bplay"), btn = form && form.querySelector("button.go");
-    var p = form && form.querySelector('input[name="pause"]');
-    if (p) p.remove();
-    if (btn) {
-      btn.setAttribute("data-busy", "Starting…");
-      btn.setAttribute("aria-label", "Play " + (band.getAttribute("data-name") || "") + (sel ? " on " + sel.value : ""));
-      btn.innerHTML = PLAY;
-    }
-  }
-  function reload(at) {
-    var was = null;
-    try { was = JSON.parse(sessionStorage.getItem("wall:reloaded") || "null"); } catch (e) {}
-    if (was && was.at === at && Date.now() - was.t < 65000) return false;
-    try { sessionStorage.setItem("wall:reloaded", JSON.stringify({ at: at, t: Date.now() })); } catch (e) { return false; }
-    location.reload();
-    return true;
-  }
-  function draw(o, first) {
-    /* The now bar (MC-21) gets every answer, before this page decides what
-       to do with it: a throttle or an outage returns early below, and the
-       bar must still say so. */
-    if (window.__nowbar) window.__nowbar(o);
-    if (o.notice) {
-      /* The poll stops only with nothing left to hear: with the helper's line
-         open the speakers still change, and a look asks Spotify nothing. */
-      if (o.state === "throttled") { say(o.notice); if (!(o.lan && o.lan.hands)) { done = true; stop(); } }
-      else if (first) say(o.notice);
-      return;
-    }
-    if (note) { note.remove(); note = null; }
-    if (o.guestsAt && o.guestsAt > shown && reload(o.guestsAt)) return;
-    /* A different house DJ playing, or none (2026-10-24): their rows are
-       drawn by the server, so the page is drawn again. */
-    if (main.hasAttribute("data-hplay")) {
-      var hp = o.state === "playing" && o.preset && o.preset.endless && !o.preset.lane ? String(o.preset.btn) : "";
-      if (hp !== main.getAttribute("data-hplay") && reload("h" + hp)) return;
-    }
-    /* A newer reading of the speakers than this page shows: how Read again,
-       run in the Shortcuts app, comes back to a page that shows it. */
-    if (o.readAt && o.readAt > (Number(main.getAttribute("data-read-at")) || 0) && reload("r" + o.readAt)) return;
-    /* An ask bound for a guest moved on — taken up, made, or passed on
-       (2026-09-13): the server draws its line, so the page reloads. */
-    if (typeof o.asks === "string" && main.hasAttribute("data-asks")
-        && o.asks !== main.getAttribute("data-asks") && reload("a" + o.asks)) return;
-    var hit = o.state === "playing" && o.track && (o.dj || o.guest || o.lane);
-    /* A DJ's band by its DJ; a live guest's by its number (MC-18 stage 4). */
-    var band = o.dj ? Array.prototype.find.call(main.querySelectorAll("li.band[data-dj]"),
-      function (b) { return b.getAttribute("data-dj") === o.dj; })
-      : main.querySelector('li.band.guest.live[data-btn="' + Number(o.lane || o.btn) + '"]');
-    if (!hit) band = null;
-    var text = band ? o.track + (o.artists ? " — " + o.artists : "") : "";
-    /* The Tidal request, heard by the home helper on a WiiM (2026-09-26):
-       lit as the Spotify one is, whenever Spotify lights nothing. */
-    var lb = o.lanBand, viaLan = false;
-    if (!band && lb && lb.state === "play") {
-      band = main.querySelector('li.band.guest.live[data-btn="' + Number(lb.btn) + '"]');
-      text = lb.track + (lb.artists ? " — " + lb.artists : ""); viaLan = true;
-    }
-    Array.prototype.forEach.call(main.querySelectorAll("li.band.playing:not([data-shelfplay])"), function (b) { if (b !== band) unlight(b); });
-    if (band) light(band, text, viaLan);
-    /* A program from the Shelf (2026-10-10): its row, shown while it plays. */
-    var srow = main.querySelector("li[data-shelfplay]"), sp = shelfPlayOf(o, base);
-    if (srow) {
-      srow.hidden = !sp; srow.classList.toggle("playing", !!sp);
-      if (sp) {
-        Array.prototype.forEach.call(srow.querySelectorAll("a"), function (a) { a.setAttribute("href", sp.href); });
-        srow.querySelector(".bfill").setAttribute("aria-label", sp.label);
-        srow.querySelector(".bname").textContent = sp.name;
-        srow.querySelector(".bset").textContent = sp.title;
-        srow.querySelector(".bmeta").textContent = sp.where;
-      }
-    }
-  }
-  /* The now bar's own pause redraws through here, so the bands follow it. */
-  window.__housedraw = function (o) { draw(o, false); };
-  function ask(fresh) {
-    if (busy || done || document.visibilityState !== "visible") return;
-    if (Date.now() - touched > IDLE) { stop(); return; }
-    busy = true; asked = Date.now();
-    var first = main.hasAttribute("data-pending");
-    var ctl = window.AbortController ? new AbortController() : null;
-    var cut = setTimeout(function () { if (ctl) ctl.abort(); }, 10000);
-    function end() { clearTimeout(cut); busy = false; main.removeAttribute("data-pending"); }
-    /* The ledger is read only for a page showing an ask in flight. */
-    var qs = [main.hasAttribute("data-asks") ? "asks=1" : "", fresh ? "fresh=1" : ""].filter(Boolean).join("&");
-    fetch(base + "/playing" + (qs ? "?" + qs : ""),
-      ctl ? { cache: "no-store", signal: ctl.signal } : { cache: "no-store" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (o) { end(); if (o) draw(o, first); })
-      .catch(end);
-  }
-  function go() { if (!timer && !done) timer = setInterval(ask, EVERY); }
-  function stop() { if (timer) { clearInterval(timer); timer = null; } }
-  document.addEventListener("visibilitychange", function () {
-    if (document.visibilityState !== "visible") { stop(); return; }
-    touched = Date.now();
-    /* Back on the page — often from the Spotify app, where a skip was just
-       made: a fresh read, past the server's ten-second memo (2026-09-26). */
-    if (Date.now() - asked > 5000) ask(true);
-    go();
-  });
-  ["pointerdown", "keydown", "scroll"].forEach(function (type) {
-    window.addEventListener(type, function () {
-      var resting = !timer;
-      touched = Date.now();
-      if (resting && !done && document.visibilityState === "visible") { ask(); go(); }
-    }, { passive: true });
-  });
-  /* The Tidal request the server heard, lit at once rather than at the
-     first poll. */
-  try {
-    var lb0 = JSON.parse(main.getAttribute("data-lanband") || "null");
-    var b0 = lb0 && !main.querySelector("li.band.playing:not([data-shelfplay])") ? main.querySelector('li.band.guest.live[data-btn="' + Number(lb0.btn) + '"]') : null;
-    if (b0) light(b0, lb0.track + (lb0.artists ? " — " + lb0.artists : ""), true);
-  } catch (e) {}
-  if (main.hasAttribute("data-pending")) ask();
-  if (document.visibilityState === "visible") go();
-})();
-</script>`;
 
 // The picker: one button, and who could be on it.
 //
@@ -6419,10 +5635,12 @@ function callsBlock(calls) {
 // What the KV allowance went on. Reads and the rest are shown apart because
 // only one of them is scarce: a hundred thousand reads a day against a
 // thousand writes, a thousand deletes and a thousand lists. The breakdown names the key
-// prefix, which is the same as naming the spender — `tiles` is this wall,
-// `items` the DJ pages, `station` the archive's rotation.
+// prefix, which is the same as naming the spender — `tiles` is what each
+// preset's playlist holds (a DJ's page and the Speakers keys read it; the
+// Loaded tab did, as "the presets page", until it went), `items` the DJ
+// pages, `station` the archive's rotation.
 const KV_WORDS = {
-  tiles: "the presets page", items: "DJ tracklists", program: "program pages",
+  tiles: "what the presets hold", items: "DJ tracklists", program: "program pages",
   current: "loaded-program pointers", snap: "backups", station: "the archive rotation",
   ask: "listener asks", mark: "edit marks", house: "the wall", wiim: "the speakers ledger",
   m3u: "the archive file",
@@ -6460,7 +5678,7 @@ function playsBlock(base, plays) {
 // `tidal`: the house has a preset on Tidal (house.js unseenWords), so its
 // words name Tidal; a house with Spotify alone never reads of it (the
 // owner, 2026-12-05: "tidy up the lines you mentioned").
-export function renderUse({ base, calls = null, kv = null, plays = undefined, loaded = true, owed = 0, talk = false, tidal = false }) {
+export function renderUse({ base, calls = null, kv = null, plays = undefined, owed = 0, talk = false, tidal = false }) {
   return `${head("Use", "What this site spent at Spotify and Cloudflare.", ROOM_CSS + USE_CSS, WALL_FONTS + appMeta(base))}
 <main class="page spk use tabbed">
   <header class="masthead wallhead">
@@ -6490,7 +5708,7 @@ export function renderUse({ base, calls = null, kv = null, plays = undefined, lo
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips"><a class="chip" href="${esc(base)}/wiim">${icon("back", 16)}Speakers</a></div>
   </footer>
-  ${tabBar({ base, active: "speakers", owed, talk, loaded })}
+  ${tabBar({ base, active: "speakers", owed, talk })}
 </main>
 <script>
 document.querySelectorAll("time[datetime]").forEach(function (t) {
@@ -6535,7 +5753,7 @@ const SPOTIFY_CSS = `
 .use .sgo:hover,.use .sgo:active{background:var(--q-deep-lift);border-color:var(--q-deep-lift)}
 .use .unote code{font-size:var(--fs-12);overflow-wrap:anywhere}
 `;
-export function renderSpotify({ base, login = {}, flash = null, callback = "", loaded = true, owed = 0, talk = false, reconnect = true, ready = true, setup = false }) {
+export function renderSpotify({ base, login = {}, flash = null, callback = "", owed = 0, talk = false, reconnect = true, ready = true, setup = false }) {
   const day = (ms) => Number.isFinite(ms) ? `<time datetime="${esc(new Date(ms).toISOString())}">${esc(new Date(ms)
     .toLocaleDateString("en-US", { timeZone: "UTC", year: "numeric", month: "short", day: "numeric" }))}</time>` : "a date not known";
   const name = login.account?.name ?? null;
@@ -6590,7 +5808,7 @@ export function renderSpotify({ base, login = {}, flash = null, callback = "", l
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips">${setup ? `<a class="chip" href="/setup">${icon("back", 16)}The setup checklist</a>` : ""}<a class="chip" href="${esc(base)}/wiim">${icon("back", 16)}Speakers</a></div>
   </footer>
-  ${tabBar({ base, active: "speakers", owed, talk, loaded })}
+  ${tabBar({ base, active: "speakers", owed, talk })}
 </main>
 <script>
 document.querySelectorAll("time[datetime]").forEach(function (t) {
@@ -6677,6 +5895,7 @@ const SETUP_CSS = `
 .use .setrows span{display:block;font-size:var(--fs-14);line-height:1.4;color:var(--ink-2);overflow-wrap:anywhere}
 .use .setrows li.due span,.use .setrows li.todo span{color:var(--ink)}
 .use .setrows a,.use .setnext a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--fs-14);font-weight:600;color:var(--q-ink)}
+.use .setrows a + a{margin-left:1.5rem}
 .use .setnext{display:flex;flex-wrap:wrap;gap:4px 20px;margin:.2rem 0 0}
 .use .setcopy{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--rule);background:var(--raised);
   color:var(--ink);font:600 var(--fs-14) "Archivo","Helvetica Neue",Arial,sans-serif;cursor:pointer}
@@ -8181,7 +7400,7 @@ function whichPresets(p, djs) {
   if (never.length) out.push(`${never.join(" and ")} ${never.length > 1 ? "are" : "is"} never endless.`);
   return out.join(" ");
 }
-export function renderWhichDj({ base, now, scripts = [], djs = [], needs = [], presets = null, loaded = true, owed = 0, talk = false }) {
+export function renderWhichDj({ base, now, scripts = [], djs = [], needs = [], presets = null, owed = 0, talk = false }) {
   const byKey = Object.fromEntries(djs.map((d) => [d.key, d]));
   const gc = (id) => `--gc:var(--w-${esc(id)})`;
   const chip = (d) => `<a class="wchip" href="#dj-${esc(d.key)}" data-dj="${esc(d.key)}" style="${gc(d.script)}">${esc(d.name)}</a>`;
@@ -8238,7 +7457,7 @@ export function renderWhichDj({ base, now, scripts = [], djs = [], needs = [], p
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips"><a class="chip" href="${esc(base)}/djs">${icon("back", 16)}DJs</a></div>
   </footer>
-  ${tabBar({ base, active: "djs", owed, talk, loaded })}
+  ${tabBar({ base, active: "djs", owed, talk })}
   <script>
   (function () {
     var cards = [].slice.call(document.querySelectorAll(".wcard")), st = { hits: "all", len: "all", q: "" };
@@ -8477,7 +7696,7 @@ function rulesPresets({ keys = [], kinds = [] } = {}) {
     </ul>` : ""}
   </section>`;
 }
-export function renderRules({ base, md = "", facts = {}, loaded = true, owed = 0, talk = false, version = null }) {
+export function renderRules({ base, md = "", facts = {}, owed = 0, talk = false, version = null }) {
   const doc = rulesDoc(md, facts);
   const numbers = facts.numbers ?? [];
   return `${head("House rules", "How this house behaves, in plain words.", ROOM_CSS + USE_CSS + RULES_CSS, WALL_FONTS + appMeta(base))}
@@ -8502,7 +7721,7 @@ export function renderRules({ base, md = "", facts = {}, loaded = true, owed = 0
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips"><a class="chip" href="${esc(base)}/wiim">${icon("back", 16)}Speakers</a></div>
   </footer>
-  ${tabBar({ base, active: "speakers", owed, talk, loaded })}
+  ${tabBar({ base, active: "speakers", owed, talk })}
 </main>
 </body>
 </html>
@@ -8586,7 +7805,7 @@ function tvSays(tv) {
     <p class="rsub">The volume (the house doesn't change it), a number on its own, and “put on” with words after a DJ's name. If the TV keeps not catching the words (“Didn't catch that”, or TV Bro's “can't recognize”), restarting the TV has helped.</p>
   </section>`;
 }
-export function renderSay({ base, talk = false, alexa = null, examples = null, loaded = true, owed = 0, presses = false, tv = null, unseen = null }) {
+export function renderSay({ base, talk = false, alexa = null, examples = null, owed = 0, presses = false, tv = null, unseen = null }) {
   const row = (r) => `
       <li><span class="slab">${esc(r.label)}</span><q>${esc(r.said)}</q><span class="sres">${esc(r.result)}</span></li>`;
   const card = (s) => `
@@ -8661,7 +7880,7 @@ export function renderSay({ base, talk = false, alexa = null, examples = null, l
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips"><a class="chip" href="${esc(base)}/${talk ? "talk" : "wiim"}">${icon("back", 16)}${talk ? "Talk" : "Speakers"}</a></div>
   </footer>
-  ${tabBar({ base, active: talk ? "talk" : "speakers", owed, talk, loaded })}
+  ${tabBar({ base, active: talk ? "talk" : "speakers", owed, talk })}
 </main>
 <script>
 (function () {
@@ -8695,7 +7914,7 @@ const READINGS_CSS = `
 .readings ol.rlist{list-style:none;margin:0;padding:0;display:grid;gap:.45rem}
 .readings .rlist li{display:grid;grid-template-columns:2.6rem minmax(0,1fr);gap:.8rem;align-items:start;
   padding:.55rem .6rem;border-radius:16px;background:var(--q-tint);scroll-margin-top:1rem}
-/* Arrived at from a band on the Loaded tab: that preset, marked. */
+/* Arrived at with a preset named (?k=): that preset, marked. */
 .readings .rlist li:target{outline:2px solid var(--q-ink);outline-offset:2px}
 .readings .rnum{font-family:"Archivo Black","Arial Black",sans-serif;font-size:var(--fs-20);line-height:1;
   display:flex;align-items:center;justify-content:center;height:2.6rem;border-radius:8px;
@@ -8741,7 +7960,7 @@ document.querySelectorAll("button[data-copy]").forEach(function (b) {
 });
 </script>`;
 export function renderReadings({ base, origin, speakers = [], readings = {}, guests = {}, control = {},
-  loaded = true, owed = 0, talk = false, tidal = false }) {
+  owed = 0, talk = false, tidal = false }) {
   const read = speakers.filter((sp) => readings[sp.slug]?.presets);
   const shown = (p) => `<b>${esc(p.name)}</b><span class="rsrc">${
     esc([p.source, savedWords(p.saved)].filter(Boolean).join(" · "))}</span>`;
@@ -8814,7 +8033,7 @@ export function renderReadings({ base, origin, speakers = [], readings = {}, gue
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips"><a class="chip" href="${esc(base)}/wiim">${icon("back", 16)}Speakers</a></div>
   </footer>
-  ${tabBar({ base, active: "speakers", owed, talk, loaded })}
+  ${tabBar({ base, active: "speakers", owed, talk })}
 </main>
 ${COPY_SCRIPT}
 </body>
@@ -9021,7 +8240,7 @@ function helperKeyForm(base, hkey, back, label, cls = "go", inner = "") {
 // in the footer, the h1 for screen readers only.
 export function renderSpeakersNow({ base, speakers = [], playing = null, readings = {}, readAt = 0,
   fills = [], archive = null, names = {}, defaultDevice = "", flash = null, playable = {}, rooms = [], tflash = null,
-  loaded = true, owed = 0, talk = false, now = undefined, justPaused = null, held = null, others = [], endlessKeys = {}, pick = null, lan = null, hflash = null,
+  owed = 0, talk = false, now = undefined, justPaused = null, held = null, others = [], endlessKeys = {}, pick = null, lan = null, hflash = null,
   login = null, ownKeys = null, setupHref = null, keyLines = {} }) {
   const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   // `live` is a speaker Spotify is PLAYING on. Not "holds": a session
@@ -9061,6 +8280,9 @@ export function renderSpeakersNow({ base, speakers = [], playing = null, reading
   const unknownWords = playing?.throttled
     ? "Spotify is limiting this account's requests for a while, so what is playing cannot be read."
     : noLogin ? "Sign in to Spotify on the setup page, and this says what plays."
+    // Signed out is not an outage (the Loaded tab's line said so until it
+    // went, 2026-12-19; this one said both).
+    : login?.out ? "What is playing cannot be read until Spotify is reconnected."
     : "Spotify could not be reached just now — what is playing is unknown from here, which is not the same as quiet.";
   // WHAT THE BAR'S PAUSE STOPPED, on its speaker's block too (the owner,
   // 2026-09-23: "can we have same for the Ultra speaker box"). The same
@@ -9243,7 +8465,7 @@ export function renderSpeakersNow({ base, speakers = [], playing = null, reading
   // The other speaker's place under the blocks: no keys, and why.
   const noKeys = (sp) => `
   <section class="holds" data-slug="${esc(sp.slug)}" aria-label="The ${esc(sp.name)}"${sp === picked ? "" : " hidden"}>
-    <p class="unread">The ${esc(sp.name)} is not a WiiM, so it has no presets here. A DJ's page, the Loaded tab and
+    <p class="unread">The ${esc(sp.name)} is not a WiiM, so it has no presets here. A DJ's page and
     Talk can still play on it, and the bar can pause it.</p>
   </section>`;
   const holds = speakers.map(grid).join("") + (extra ? noKeys(extra) : "");
@@ -9319,7 +8541,7 @@ export function renderSpeakersNow({ base, speakers = [], playing = null, reading
   <footer class="roomfoot" id="roomfoot">
     <div class="chips footchips">${ownKeys ? "" : `<a class="chip" href="${esc(base)}/readings">What the speakers hold</a>`}<a class="chip" href="${esc(base)}/use">Use</a><a class="chip" href="${esc(base)}/spotify">Spotify</a><a class="chip" href="${esc(base)}/rules">House rules</a><a class="chip" href="${esc(base)}/tv">TV</a><a class="chip" href="${esc(base)}/say#say-tv">Voice on the TV</a></div>
   </footer>
-  ${tabBar({ base, active: "speakers", owed, talk, loaded, now })}
+  ${tabBar({ base, active: "speakers", owed, talk, now })}
 </main>
 ${SUBMIT_GUARD}
 ${SPEAKERS_LIVE}
@@ -9348,7 +8570,7 @@ export function litKey(o) {
 }
 const KEY_PLAY = `<span class="kplay" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"></path></svg></span>`;
 // THE BLOCKS KEPT CURRENT while the page is on screen, as the Loaded tab's
-// are: every thirty seconds while it is visible, stopped after ten minutes
+// were: every thirty seconds while it is visible, stopped after ten minutes
 // without a touch and for the visit once Spotify limits the account. It asks
 // the same /playing and draws its answer in the server's words; a newer
 // reading of the speakers (Read again, back from the Shortcuts app) reloads
@@ -9748,7 +8970,7 @@ function crateBox(base, crate) {
     <p class="crnone">Nothing heard yet. On the Echos, in one breath: “Alexa, ask ${inv} for Hank”.</p>`}
   </section>`;
 }
-export function renderTalk({ base, devices = [], defaultDevice = "", used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5, loaded = true, owed = 0, talk = true, hmark = null, asks = null, crate = null, presses = false }) {
+export function renderTalk({ base, devices = [], defaultDevice = "", used = 0, usedSec = 0, cap = 60, idleMs = 30000, beatMs = 30000, rateCents = 5, owed = 0, talk = true, hmark = null, asks = null, crate = null, presses = false }) {
   const idleSec = Math.max(10, Math.round((Number(idleMs) || 30000) / 1000));
   const chooser = devices.map((d) =>
     `<option${d === defaultDevice ? " selected" : ""}>${esc(d)}</option>`).join("");
@@ -9797,7 +9019,7 @@ export function renderTalk({ base, devices = [], defaultDevice = "", used = 0, u
   <dl class="exchange" id="exchange" hidden><dt>You</dt><dd id="you"></dd><dt>Desk</dt><dd id="desk"></dd></dl>
 
   <audio id="voice" autoplay playsinline></audio>
-  ${tabBar({ base, active: "talk", owed, talk, loaded })}
+  ${tabBar({ base, active: "talk", owed, talk })}
 </main>
 ${talkScript()}
 ${PICK_SELECT}
@@ -10931,9 +10153,13 @@ function endlessStatus(e, dj) {
   const where = e.now?.device ? djDevice(dj, e.now.device) : "";
   // A preset that waits for its curator plays its list and stops: "playing",
   // never "endless" (MC-40).
-  const what = e.waits ? (e.playing ? `playing${where}` : "not playing")
+  // WHAT A PRESS WOULD PLAY, after "not playing" (`e.next`, the route's:
+  // "carries on: 14 songs kept (52 min)", "a fresh set: 20 songs"). It was
+  // the house DJ's row on the Loaded tab until that tab went (2026-12-19).
+  const idle = `not playing${e.next ? ` · ${esc(String(e.next).charAt(0).toLowerCase() + String(e.next).slice(1))}` : ""}`;
+  const what = e.waits ? (e.playing ? `playing${where}` : idle)
     : e.making ? "a fresh set is being made" : e.steering ? "turning" : e.playing
-    ? `${esc(e.last ? "the last songs" : e.until ? `endless until ${e.until}` : "playing endless")}${where}` : "not playing";
+    ? `${esc(e.last ? "the last songs" : e.until ? `endless until ${e.until}` : "playing endless")}${where}` : idle;
   return `${e.lane ? "Guest DJ" : "House DJ"} · preset ${esc(String(e.btn))}${e.lane && e.words ? ` · ${esc(e.words)}` : ""} · ${what}`;
 }
 function djDevice(dj, device) {
@@ -11324,7 +10550,7 @@ export function renderDjRoom({
   // a DJ — after the switch-over none can, and "Put on a preset" goes.
   guests = null, placeable = true,
   // The count the Speakers tab wears (MC-14).
-  loaded = true, owed = 0, talk = false,
+  owed = 0, talk = false,
   // IS A CLAUDE WIRED TO ANSWER THESE? (2026-09-07). The composer's switch and
   // autofulfillment's are separate on purpose — a house can collect asks with
   // nobody automated behind them, which is what a core install does and what a
@@ -12222,7 +11448,7 @@ export function renderDjRoom({
     // Not while a set is being made or turned: that wait reloads the page itself.
     !archive && (endless || laneOffer) && !(endless?.making || endless?.steering)
       ? endlessFollow(dj.key, !!(endless?.playing || laneOffer?.playing)) : ""}
-  ${tabBar({ base, active: "djs", owed, talk, loaded })}
+  ${tabBar({ base, active: "djs", owed, talk })}
 </main>
 ${SUBMIT_GUARD}
 ${PICK_SELECT}

@@ -169,34 +169,18 @@ test("refused in words: a wrong key, a speaker the house does not name, a GET wh
 // What the readings still reach here is the GUESTS' own bands: a speaker that
 // calls a guest by another name, or has nothing saved on its number, is said
 // on the band itself.
-const bandIn = (html, n) => html.match(new RegExp(`<li class="band[^"]*" data-btn="${n}"[\\s\\S]*?</li>`))?.[0] ?? "";
 
-test("the readings reach the guests' bands: a guest the speakers still call by its old name, and the page and /playing carry the same reading time", async () => {
+test("the Speakers page and /playing carry the same reading time, so a page left open reloads for a newer reading", async () => {
   const e = env();
   const f = installFetch();
   try {
-    // Nothing read yet: the house's own line, as before — the archive on 6 and nothing else.
-    const before = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
+    // Nothing read yet: no time on the page.
+    const before = await (await worker.fetch(get(`/buttons/${KEY}/wiim`), e)).text();
     assert.ok(!before.includes("data-read-at="));
-    assert.equal(bandIn(before, 3), "", "no band for a preset the house does not name");
-    assert.ok(!bandIn(before, 6).includes(ARCHIVE.name), "and none for the archive since 2026-09-22");
-    assert.ok(!bandIn(before, 1).includes("bheard"));
 
     await worker.fetch(post(`/buttons/${KEY}/readings/pro-plus`, PRO), e);
     await worker.fetch(post(`/buttons/${KEY}/readings/ultra`, ULTRA), e);
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    // NOT A BAND BETWEEN 3 AND 12 any more, however the speakers are read:
-    // that list is the Speakers tab's, where it can also be played.
-    for (let n = 3; n <= 12; n++) assert.equal(bandIn(html, n), "", `preset ${n} is the Speakers tab's`);
-    assert.ok(!html.includes("Started from the remote"), "no line, and nothing under it");
-    assert.ok(!html.includes('class="slimread"'), "its reading line went with it");
-    assert.ok(!html.includes(`/buttons/${KEY}/archive`), "the archive's door is the DJs tab's");
-    // The guest the house renamed: both speakers still say the old name. The
-    // Tidal guest reads as the house calls it.
-    assert.match(bandIn(html, 1), /^<li class="band fixed guest live tall heard" data-btn="1"/);
-    // Said as a moment, with when: the page cannot see the speakers.
-    assert.match(bandIn(html, 1), /<span class="bmeta bheard"><span>Both speakers said “DJ Guest”( at \d\d:\d\d)?<\/span><\/span>/);
-    assert.ok(!bandIn(html, 2).includes("bheard"));
+    const html = await (await worker.fetch(get(`/buttons/${KEY}/wiim`), e)).text();
     // A page left open reloads for a newer reading: the page and /playing carry the same time.
     const drawn = Number(html.match(/data-read-at="(\d+)"/)?.[1]);
     assert.equal(drawn, Date.parse(JSON.parse(await e.PROGRAMS.get("reading:ultra")).at));
@@ -204,23 +188,14 @@ test("the readings reach the guests' bands: a guest the speakers still call by i
   } finally { f.restore(); }
 });
 
-test("with one speaker read the page says which; another spelling of a guest's name is the same name; a speaker without the guest says so", async () => {
+test("another spelling of a guest's name is the same name on the readings page", async () => {
   const e = env();
   const f = installFetch();
   try {
     await worker.fetch(post(`/buttons/${KEY}/readings/pro-plus`,
       PRO.replace("&lt;Name&gt;DJ Guest&lt;/Name&gt;", "&lt;Name&gt;DJ Guest - Spotify&lt;/Name&gt;")), e);
-    const html = await (await worker.fetch(get(`/buttons/${KEY}`), e)).text();
-    // The reading line and the archive's band are both gone from this tab
-    // (2026-09-22); the guests' own bands still read from the speakers.
-    assert.ok(!html.includes("read at"), "no reading line on this tab");
-    assert.equal(bandIn(html, 6), "", "no archive band");
-    assert.ok(!bandIn(html, 1).includes("bheard"), "DJ Guest - Spotify is the house's DJ Guest · Spotify");
+    // DJ Guest - Spotify is the house's DJ Guest · Spotify.
     assert.ok(!(await (await worker.fetch(get(`/buttons/${KEY}/readings`), e)).text()).includes("The page calls it"),
       "and the readings page agrees");
-    // A speaker with nothing saved on a guest's number.
-    await worker.fetch(post(`/buttons/${KEY}/readings/ultra`, ULTRA.replace(/&lt;Key2&gt;[\s\S]*?&lt;\/Key2&gt;/, "")), e);
-    assert.match(bandIn(await (await worker.fetch(get(`/buttons/${KEY}`), e)).text(), 2),
-      /<span class="bmeta bheard"><span>Not saved on the Ultra when read at \d\d:\d\d<\/span><\/span>/);
   } finally { f.restore(); }
 });

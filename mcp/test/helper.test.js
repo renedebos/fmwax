@@ -336,7 +336,7 @@ test("Spotify's quota: the bar keeps what the helper reads, and its pause and pl
     const o = await (await req("/playing")).json();
     assert.equal(o.state, "throttled");
     assert.equal(o.lan.hands, true, "the answer carries the helper's reading through a block");
-    const loaded = await (await req("")).text();
+    const loaded = await (await req("/djs")).text();
     const view = new Function("spotifyRest", `var who = null;
       function picked() { return { name: who, other: false }; }
       function norm(s) { return String(s || "").toLowerCase(); }
@@ -358,8 +358,7 @@ test("Spotify's quota: the bar keeps what the helper reads, and its pause and pl
     assert.deepEqual(press, { ok: true, code: "ok" });
     assert.deepEqual(asked, [{ cmd: "resume", speaker: "Pro Plus" }]);
     assert.equal(f.calls.length, before, f.calls.slice(before).join(", "));
-    // Both polls go on while the helper's line is open, and stop without it.
-    assert.match(loaded, /if \(o\.state === "throttled"\) \{ say\(o\.notice\); if \(!\(o\.lan && o\.lan\.hands\)\) \{ done = true; stop\(\); \} \}/);
+    // The Speakers page's poll goes on while the helper's line is open, and stops without it.
     assert.match(await (await req("/wiim")).text(), /if \(o\.state === "throttled" && !\(o\.lan && o\.lan\.hands\)\) \{ done = true; stop\(\); \}/);
   } finally { f.restore(); }
 });
@@ -465,7 +464,7 @@ test("3: the helper's preset table is kept as the phone's is, marked as the help
   assert.deepEqual(rec.presets.map((p) => [p.btn, p.source]), [[1, "Spotify"], [2, "Tidal"]]);
 });
 
-test("2 and 1: with the line open every saved key is a helper press, and the Loaded band for the Tidal guest plays", async () => {
+test("2 and 1: with the line open every saved key is a helper press, and a press comes back where it was made", async () => {
   const e = guestEnv();
   const f = installFetch({ contents: [track("a1"), track("a2")] });
   const t = installTidalFetch({ contents: [101, 102] });
@@ -480,23 +479,16 @@ test("2 and 1: with the line open every saved key is a helper press, and the Loa
     const on = await get("/wiim");
     assert.match(on, /action="\/buttons\/[a-f0-9]+\/wiim\/key" class="kform"><input type="hidden" name="btn" value="1">/, "the Spotify key too");
     assert.ok(!on.includes("/preset/play"), "no Spotify path while the helper can press");
-    const loaded = await get("");
-    assert.match(loaded, /<form method="post" action="\/buttons\/[a-f0-9]+\/wiim\/key" class="bplay hkey"><input type="hidden" name="btn" value="2"><input type="hidden" name="device" value="Pro Plus"><input type="hidden" name="back" value="loaded">/);
-    assert.ok(!/class="bopen"[^>]*>Open in Tidal/.test(loaded), "no second door beside the play circle");
-    assert.ok(!loaded.includes('gpress">on the Pro Plus'), "the Pro Plus picked: nothing to say");
-    e.ROOM_DEVICES = JSON.stringify(["Pro Plus", "Ultra", "Living Room"]);
-    const echoPicked = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`, { headers: { cookie: "spk=living-room" } }), e)).text();
-    assert.match(echoPicked, /name="device" value="Pro Plus"[\s\S]*?<span class="bnote gpress">on the Pro Plus<\/span>/, "the Living Room picked: the circle says where it plays");
-    assert.match(loaded, /only Spotify moves between speakers/, "the bar says Tidal stays put");
-    delete e.STATION.endless.hands;
-    assert.ok(!(await get("")).includes("/wiim/key"), "no line: the band says Press 2 again");
-    assert.match(await get(""), /class="bopen"[^>]*>Open in Tidal/, "and its Open in Tidal is back");
-    assert.match(await get(""), /Press 2/);
-    // The press from Loaded comes back to Loaded.
+    assert.match(on, /only Spotify moves between speakers/, "the bar says Tidal stays put");
+    // A press from a DJ's page (the DJs tab's ▶ on an asked Tidal set names it) comes back to that page.
     e.STATION.endless.hands = async () => ({ ok: true, reading: { name: "Pro Plus", state: "play", source: "Tidal" } });
     const r = await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim/key`, { method: "POST",
+      body: new URLSearchParams({ btn: "2", device: "Pro Plus", back: "dj:the-librarian" }) }), e);
+    assert.equal(r.headers.get("location"), `/buttons/${KEY}/the-librarian?hk=ok&k=2&kon=pro-plus`);
+    // "loaded", the old tab's word from a page left open, is Speakers now.
+    const old = await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim/key`, { method: "POST",
       body: new URLSearchParams({ btn: "2", device: "Pro Plus", back: "loaded" }) }), e);
-    assert.equal(r.headers.get("location"), `/buttons/${KEY}?hk=ok&k=2&kon=pro-plus`);
+    assert.equal(old.headers.get("location"), `/buttons/${KEY}/wiim?hk=ok&k=2&kon=pro-plus`);
     const bad = await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim/key`, { method: "POST",
       body: new URLSearchParams({ btn: "2", device: "Pro Plus", back: "https://evil.example/" }) }), e);
     assert.equal(bad.headers.get("location"), `/buttons/${KEY}/wiim?hk=ok&k=2&kon=pro-plus`, "an unknown back is Speakers");
@@ -578,7 +570,7 @@ test("the helper can ask whether the house sees its line; its own secret or 404"
 // THE TIDAL REQUEST, HEARD (the owner, 2026-09-26: Monk's Tidal set on the
 // Pro Plus and the Loaded tab silent): a helper reading whose song is in the
 // Tidal guest's set names that band; a song that is not, nothing.
-test("/playing names the Tidal request's band when the helper hears one of its songs on a WiiM", async () => {
+test("/playing names the Tidal request's key when the helper hears one of its songs on a WiiM", async () => {
   const e = guestEnv();
   const f = installFetch({ contents: [track("a1")] });
   try {
@@ -592,8 +584,6 @@ test("/playing names the Tidal request's band when the helper hears one of its s
     assert.deepEqual(o.lanBand, { btn: 2, speaker: "Pro Plus", state: "play", track: "The Train And The River - Remastered", name: "Dr. Funkenstein", dj: "dr-funkenstein", artists: "Jimmy Giuffre 3" });
     await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "Tidal", track: "Something Else" }] });
     assert.equal((await ask()).lanBand, undefined, "a song not in the set claims nothing");
-    const loaded = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}`), e)).text();
-    assert.match(loaded, /var lb = o\.lanBand, viaLan = false;/);
   } finally { f.restore(); }
 });
 
