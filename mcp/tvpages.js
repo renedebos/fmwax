@@ -105,7 +105,7 @@ export function renderTvShelf({ base, room = null, rows = [], unreadable = false
     var was = document.activeElement;
     setTimeout(function () { if (document.activeElement === was) tvMove(main, dir, home); }, 0);
   });
-  var el = home(); if (el) el.focus();
+  var el = tvPlace(main, "tv:shelf", "a.prog") || home(); if (el) el.focus();
 })();
 </script>
 ${touchJs(touch)}</body>
@@ -255,12 +255,14 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
     }
     return slider({ label: d.name, name: d.id, lo: 0, hi: Math.max(1, d.labels.length - 1), value: d.value, own: d.ownAt, labels: d.labels });
   }).join("");
+  // The year this form calls "now", for a form sent after New Year (tuning.js).
+  const years = dials.find((d) => d.id === "years");
   const fine = runsLeft > 0 ? `Uses 1 of today's ${runsLeft} remaining DJ run${runsLeft === 1 ? "" : "s"}.`
     : "No DJ runs are left today: it is kept, and the next new songs follow it.";
   return `${HEAD(`Tune ${dj.name}, on the TV`, TUNE_CSS, touch)}
 <main class="tvt">
   <form method="post" action="${esc(action)}">
-    <input type="hidden" name="do" value="apply"><input type="hidden" name="back" value="tv"><input type="hidden" name="room" value="${esc(room?.slug ?? "")}">
+    <input type="hidden" name="do" value="apply"><input type="hidden" name="back" value="tv"><input type="hidden" name="room" value="${esc(room?.slug ?? "")}">${years ? `<input type="hidden" name="years_now" value="${years.now}">` : ""}
     <header class="thead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a><h1>Tune ${esc(dj.name)}</h1><span class="gap"></span><button type="button" class="pill" data-reset>Reset</button></header>
     <p class="tsubl">${touch ? "Drag a slider, or tap − and +" : "Press − or + to move a slider"} · <i class="ring" aria-hidden="true"></i>marks ${esc(dj.name)}'s own · changes start after this song</p>
     <div class="tlist">${rows}
@@ -597,7 +599,7 @@ export function renderTvRead({ base, room = null, name = "", items = [], song = 
   return `${HEAD(`Read more about ${name}, on the TV`, READ_CSS, touch)}
 <main class="tvr">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a><h1>Read more about ${esc(name)}</h1><span class="gap"></span>` +
-    `<p class="rhint">Up and down to choose · OK to open</p></header>${said ? `
+    `${touch ? "" : `<p class="rhint">Up and down to choose · OK to open</p>`}</header>${said ? `
   <p class="rsaid" role="status">${esc(said)}</p>` : ""}${guardian}${found}${asked}${ask}${none}${items.length ? `
   <p class="rfoot">Guardian articles courtesy of Guardian News &amp; Media Ltd. The music keeps playing while you read.</p>` : ""}
 </main>
@@ -671,7 +673,7 @@ export function renderTvReading({ base, room = null, dj = "", view = null, n = 0
   return `${HEAD("Reading, on the TV", READ_CSS, touch)}
 <main class="tvr" data-page="list:${esc(dj)}">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Shelf</a><h1>Reading</h1><span class="gap"></span>` +
-    `<p class="rhint">Left and right: the DJs · Down: their artists · OK to open</p></header>${n && view ? `
+    `${touch ? "" : `<p class="rhint">Left and right: the DJs · Down: their artists · OK to open</p>`}</header>${n && view ? `
   <nav class="rchips" aria-label="DJs">${chip("", "All", view.all)}${view.chips.map((c) => chip(c.key, djName(c.key), c.n)).join("")}${view.none ? chip("none", "Not from a DJ", view.none) : ""}</nav>
   <p class="rnote">${esc(note)}</p>
   <div class="rlist">${rows}
@@ -699,7 +701,7 @@ export function renderTvReadingArtist({ base, room = null, dj = "", artist, djNa
   return `${HEAD(`${artist.name}, on the TV`, READ_CSS, touch)}
 <main class="tvr" data-page="artist:${esc(artist.key)}">
   <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}${esc(scope)}</a><h1>${esc(artist.name)}</h1><span class="gap"></span>` +
-    `<p class="rhint">Up and down to choose · OK to open</p></header>
+    `${touch ? "" : `<p class="rhint">Up and down to choose · OK to open</p>`}</header>
   <p class="rnote">${esc(played)}</p>${artist.blocks.map((b) => `
   <p class="rlbl">${esc(label(b))}</p>
   <div class="rlist">${b.items.map(row).join("")}
@@ -845,7 +847,7 @@ main.tvd.one{height:100vh;overflow:hidden}
 .col form{margin:0;flex:0 0 auto}
 .body.one{grid-template-columns:minmax(0,1fr)}
 .ideas3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}
-.ideas3 .idea{min-height:5.25rem;max-height:5.25rem;-webkit-line-clamp:3}
+.ideas3 .idea{min-height:6rem;max-height:6rem;-webkit-line-clamp:3}
 .alt{box-sizing:border-box;height:2rem;padding:0 .875rem;border-radius:999px;border:.125rem solid var(--q-ink);background:transparent;color:var(--q-ink);font:inherit;font-size:.875rem;font-weight:700;white-space:nowrap;cursor:pointer}
 .big{box-sizing:border-box;width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:.25rem;padding:.75rem 1rem;border-radius:.875rem;border:.125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .big b{font-size:1.25rem;font-weight:800}
@@ -909,7 +911,7 @@ const DJ_SCRIPT = (extra = "", key = null) => `<script>
     var was = document.activeElement;
     setTimeout(function () { if (document.activeElement === was) tvMove(main, dir, home); }, 0);
   });
-  var el = home(); if (el) el.focus();
+  var el = tvPlace(main, "tv:djs", "a.dtile") || home(); if (el) el.focus();
 })();
 </script>`;
 

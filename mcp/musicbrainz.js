@@ -12,7 +12,7 @@
 // with `discography` on top: the live albums that matter, a songwriter's
 // songs. Off with ARTIST_LOOKUP="off".
 import { artistLookupOn, programsKV, subrequest } from "./services.js";
-import { cleanResearch, keepResearch, researchSlug } from "./endless.js";
+import { cleanResearch, keepResearch, researchSlug, wideSlug } from "./endless.js";
 
 export const MB_UA = "fmwax-house/1.0 ( https://fmwax.com )";
 const MB = "https://musicbrainz.org/ws/2";
@@ -22,6 +22,9 @@ const TIMEOUT_MS = 6000;
 // A name that found nothing, or a MusicBrainz that would not answer, is not
 // asked again for an hour: a curator calling twice does not double the wait.
 const MISS_TTL_S = 3600;
+// NO ANSWER IS NOT "NOTHING THERE" (2026-12-24): what was found while one of
+// the sources was down is kept this long, then asked again.
+const SOON_S = 6 * 3600;
 // CODEX'S REVIEW (2026-10-24): list_requests waits on a Deep Dive lookup, and
 // three calls with their retries could take a minute when MusicBrainz is slow.
 // The whole lookup stops at twelve seconds (the measured ones took 3.5 to 6),
@@ -78,9 +81,14 @@ export async function houseLookUp(env, name, { wait = 0, deadlineMs = env?.__mbD
   if (!asked) return null;
   const deadline = Date.now() + deadlineMs;
   const q = encodeURIComponent(`artist:"${asked.replace(/"/g, "")}"`);
-  const found = await ask(env, `/artist?query=${q}&fmt=json&limit=3`, wait, deadline);
-  // MusicBrainz scores a match out of 100; under 90 is someone else.
-  const artist = (found?.artists ?? []).find((a) => Number(a?.score) >= 90);
+  const found = await ask(env, `/artist?query=${q}&fmt=json&limit=10`, wait, deadline);
+  // Only an act of that very name (sameNamed: Ace of Base came first for
+  // "Ace"), its own name before another act's alias, then the best scored;
+  // the folder says which one it is. A name with no Latin letters cannot be
+  // held against another here: the best score of 90 or more, as before.
+  const named = sameNamed(found?.artists, asked);
+  const artist = nameKey(asked) ? named.find((a) => nameKey(a.name) === nameKey(asked)) ?? named[0]
+    : (found?.artists ?? []).find((a) => Number(a?.score) >= 90);
   if (!artist?.id) return null;
   const full = await ask(env, `/artist/${artist.id}?inc=aliases+artist-rels&fmt=json`, SPACING_MS, deadline);
   const groups = (full?.relations ?? [])
@@ -104,7 +112,9 @@ export async function houseLookUp(env, name, { wait = 0, deadlineMs = env?.__mbD
   if (!albums.length) return null;
   const kept = cleanResearch({ artist: artist.name, mbid: artist.id, disambiguation: artist.disambiguation ?? null, names, albums });
   // Marked as the house's, so the folder says it holds studio albums only.
-  return kept ? { ...kept, by: "house" } : null;
+  // `soon`: their groups and other names were not answered (null, not "none"),
+  // so the list may miss the Trio's records: kept for hours, not for months.
+  return kept ? { ...kept, by: "house", ...(full ? {} : { soon: true }) } : null;
 }
 
 // Looked up and kept, or null: what look_up_artist and an endless job with
@@ -126,8 +136,10 @@ export async function lookUpAndKeep(env, name, opts = {}) {
     try { await kv.put(missKey(name), "1", { expirationTtl: MISS_TTL_S }); } catch { /* asked again, then */ }
     return null;
   }
+  const { soon, ...folder } = kept;
+  kept = folder;
   let key = null;
-  try { key = await keepResearch(env, name, kept); } catch { key = null; }
+  try { key = await keepResearch(env, name, kept, soon ? SOON_S : undefined); } catch { key = null; }
   return key ? { ...kept, key } : null;
 }
 
@@ -277,29 +289,34 @@ export function songFactsOf(rec) {
 }
 
 // The English Wikipedia article a Wikidata entry names, and its opening.
+// Here and below: null when there is none, undefined when the site did not
+// answer (or there was no time left to ask), so it is asked again soon.
+const silent = (r) => !r?.ok && r?.status !== 404;
 const WIKI_H = { headers: { "user-agent": MB_UA, accept: "application/json" } };
 const leftOf = (deadline) => Math.max(500, Math.min(TIMEOUT_MS, deadline - Date.now()));
 async function wikiOpening(env, q, deadline) {
   try {
     const r = await subrequest(env, `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${q}&props=sitelinks&sitefilter=enwiki&format=json`,
       { ...WIKI_H, signal: AbortSignal.timeout(leftOf(deadline)) });
-    const title = r?.ok ? (await r.json())?.entities?.[q]?.sitelinks?.enwiki?.title : null;
-    if (!title || Date.now() > deadline - 500) return null;
-    return await wikiSummary(env, title, deadline);
-  } catch (e) { if (e?.budgetExhausted) throw e; return null; }
+    if (silent(r)) return undefined;
+    const title = r.ok ? (await r.json())?.entities?.[q]?.sitelinks?.enwiki?.title : null;
+    return title ? await wikiSummary(env, title, deadline) : null;
+  } catch (e) { if (e?.budgetExhausted) throw e; return undefined; }
 }
 // An article's opening by its title (a disambiguation page or a missing one: null).
 async function wikiSummary(env, title, deadline) {
-  if (!title || Date.now() > deadline - 500) return null;
+  if (!title) return null;
+  if (Date.now() > deadline - 500) return undefined;
   try {
     const s = await subrequest(env, `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(String(title).replace(/ /g, "_"))}`,
       { ...WIKI_H, signal: AbortSignal.timeout(leftOf(deadline)) });
-    const d = s?.ok ? await s.json() : null;
+    if (silent(s)) return undefined;
+    const d = s.ok ? await s.json() : null;
     if (!d || d.type !== "standard") return null;
     const text = mbText(d.extract, 1400);
     const url = String(d.content_urls?.desktop?.page ?? "");
     return text ? { title: mbText(d.title, 160), text, url: /^https:\/\/en\.wikipedia\.org\//.test(url) ? url : null } : null;
-  } catch (e) { if (e?.budgetExhausted) throw e; return null; }
+  } catch (e) { if (e?.budgetExhausted) throw e; return undefined; }
 }
 
 // THE ALBUM'S ARTICLE (2026-11-17, the owner: "yes build it", after a
@@ -332,20 +349,24 @@ export const cleanAlbum = (v) => String(v ?? "").replace(/\s+/g, " ").trim()
 const COLLECTION = /\b(greatest hits|best of|the best|gold|anthology|collection|essential|definitive|ultimate|singles|retrospective|hits)\b/i;
 async function albumBySearch(env, album, artist, deadline) {
   const a = fold(album);
-  if (!a || !fold(artist) || Date.now() > deadline - 1000) return null;
+  if (!a || !fold(artist)) return null;
+  if (Date.now() > deadline - 1000) return undefined;
   try {
     const r = await subrequest(env, `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(`${album} ${artist} album`)}&srlimit=3&format=json&formatversion=2`,
       { ...WIKI_H, signal: AbortSignal.timeout(leftOf(deadline)) });
-    const hits = r?.ok ? (await r.json())?.query?.search ?? [] : [];
+    if (silent(r)) return undefined;
+    const hits = r.ok ? (await r.json())?.query?.search ?? [] : [];
+    let none = null;
     // The album's own title ("Super Fly (soundtrack)" for "Superfly"), at
     // most two tried: a song of the same name may come first.
     const same = (h) => fold(String(h?.title ?? "").replace(/\s*\([^)]*\)$/, "")).replace(/ /g, "") === a.replace(/ /g, "");
     for (const hit of hits.slice(0, 3).filter(same).slice(0, 2)) {
       const s = await wikiSummary(env, hit.title, deadline);
       if (isAlbumArticle(s, artist)) return s;
+      if (s === undefined) none = undefined;
     }
-    return null;
-  } catch (e) { if (e?.budgetExhausted) throw e; return null; }
+    return none;
+  } catch (e) { if (e?.budgetExhausted) throw e; return undefined; }
 }
 // An album's article says so in its first sentence ("… is the third studio
 // album by …"), and names the artist. A song's article that mentions its
@@ -356,27 +377,36 @@ export function isAlbumArticle(s, artist) {
   // The first sentence only: a song's article calls itself "the second
   // single from the album" further on.
   const first = fold(text.split(/(?<=[a-z0-9)"'\u201d])\.\s+(?=[A-Z])/)[0]);
-  const who = fold(artist).replace(/^the /, "").split(" ")[0];
-  return !!(s && who && fold(text).includes(who) && /\b(is|was) (a|an|the)( [a-z0-9]+){0,6} (album|soundtrack|lp|ep|record)\b/.test(first));
+  // The artist in whole words ("Al" is in "album"): the name, or the first
+  // two words of a longer one (Miles Davis, for his Quintet).
+  const plain = (v) => fold(String(v ?? "").replace(/&/g, " and ")).replace(/^the /, "");
+  const has = (n) => !!n && ` ${plain(text)} `.includes(` ${n} `);
+  const who = [String(artist ?? ""), String(artist ?? "").split(",")[0]].map(plain);
+  return !!(s && who.some((n) => has(n) || (n.split(" ").length > 2 && has(n.split(" ").slice(0, 2).join(" ")))) && /\b(is|was) (a|an|the)( [a-z0-9]+){0,6} (album|soundtrack|lp|ep|record)\b/.test(first));
 }
 async function albumArticle(env, rg, spotifyAlbum, artist, deadline, cap) {
+  let none = null;
   if (rg) {
     const g = await ask(env, `/release-group/${encodeURIComponent(rg.id)}?inc=url-rels&fmt=json`, SPACING_MS, deadline, cap);
+    if (!g) none = undefined;
     const urls = g && g !== MB_NONE ? (Array.isArray(g.relations) ? g.relations : []).map((r) => String(r?.url?.resource ?? "")) : [];
     const q = urls.map((u) => u.match(/^https:\/\/www\.wikidata\.org\/wiki\/(Q\d{1,12})$/)?.[1]).find(Boolean);
     let w = q ? await wikiOpening(env, q, deadline) : null;
     const en = w ? null : urls.map((u) => u.match(/^https:\/\/en\.wikipedia\.org\/wiki\/([^?#]+)$/)?.[1]).find(Boolean);
     if (en) { try { w = await wikiSummary(env, decodeURIComponent(en).replace(/_/g, " "), deadline); } catch (e) { if (e?.budgetExhausted) throw e; } }
+    if (w === undefined) none = undefined;
     if (w && !isAlbumArticle(w, artist)) w = null;
     if (!w) w = await albumBySearch(env, rg.title, artist, deadline);
     if (w) return { ...w, album: rg.title };
+    if (w === undefined) none = undefined;
   }
   const sp = cleanAlbum(spotifyAlbum);
   if (sp && !COLLECTION.test(sp) && fold(sp) !== fold(rg?.title)) {
     const w = await albumBySearch(env, sp, artist, deadline);
     if (w) return { ...w, album: sp };
+    if (w === undefined) none = undefined;
   }
-  return null;
+  return none;
 }
 
 // THE ARTIST'S ARTICLE (2026-11-20, the owner: "some of the about songs are
@@ -387,7 +417,7 @@ async function albumArticle(env, rg, spotifyAlbum, artist, deadline, cap) {
 // when its opening reads as music, since a name alone can be someone else.
 // Four requests as a rule (MusicBrainz twice, Wikidata, Wikipedia), seven
 // when MusicBrainz is busy and is asked again. Null when
-// there is none; undefined when MusicBrainz did not answer (ask again later).
+// there is none; undefined when a source did not answer (ask again later).
 const MUSIC_WORDS = /\b(band|singer|musician|group|rapper|songwriter|composer|duo|trio|quartet|quintet|orchestra|ensemble|producer|dj|guitarist|bassist|pianist|organist|drummer|saxophonist|trumpeter|vocalist|instrumentalist|collective|project)\b/i;
 // THE ARTIST BY NAME, EXACTLY (2026-11-23, the owner: Ace's "Time Ain't
 // Long" showed Ace of Base). MusicBrainz's search scores a name that CONTAINS
@@ -404,9 +434,11 @@ export function sameNamed(artists, asked) {
   return (Array.isArray(artists) ? artists : []).filter((a) => a?.id && Number(a?.score) >= 60 &&
     [a.name, a["sort-name"], ...(Array.isArray(a.aliases) ? a.aliases.map((x) => x?.name) : [])].some((n) => nameKey(n) === k));
 }
+// `acts.shared` is set when several acts have the name: the answer is then
+// this song's, not the name's.
 // More time and calls than one name needs: telling acts apart asks a
 // recording search each, a second apart, and the answer is kept 90 days.
-export async function artistArticle(env, name, { title = "", deadlineMs = env?.__mbDeadlineMs ?? 14000 } = {}) {
+export async function artistArticle(env, name, { title = "", acts = {}, deadlineMs = env?.__mbDeadlineMs ?? 14000 } = {}) {
   if (!artistLookupOn(env)) return null;
   const asked = String(name ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!asked) return null;
@@ -417,6 +449,7 @@ export async function artistArticle(env, name, { title = "", deadlineMs = env?._
   const named = found === MB_NONE ? [] : sameNamed(found.artists, asked);
   let artist = named.length === 1 ? named[0] : null;
   if (named.length > 1) {
+    acts.shared = true;
     const t = luceneWords(bareTitle(title));
     if (!t) return null;
     for (const a of named.slice(0, 3)) {
@@ -433,6 +466,7 @@ export async function artistArticle(env, name, { title = "", deadlineMs = env?._
   let w = q ? await wikiOpening(env, q, deadline) : null;
   const en = w ? null : urls.map((u) => u.match(/^https:\/\/en\.wikipedia\.org\/wiki\/([^?#]+)$/)?.[1]).find(Boolean);
   if (en) { try { w = await wikiSummary(env, decodeURIComponent(en).replace(/_/g, " "), deadline); } catch (e) { if (e?.budgetExhausted) throw e; } }
+  if (w === undefined) return undefined;
   if (!w || !MUSIC_WORDS.test(w.text)) return null;
   return { ...w, artist: mbText(artist.name, 120) };
 }
@@ -519,8 +553,9 @@ async function songBySearch(env, title, artist, durationMs, deadline, cap) {
   if (!t || !a) return null;
   const q = encodeURIComponent(`recording:"${t}" AND artist:(${a})`);
   const got = await ask(env, `/recording?query=${q}&fmt=json&limit=10`, cap.left < 5 ? SPACING_MS : 0, deadline, cap);
+  if (!got) return undefined;
   const near = (r) => !durationMs || !Number.isFinite(r?.length) || Math.abs(r.length - durationMs) <= 10000;
-  const pick = (got && got !== MB_NONE ? got.recordings ?? [] : []).find((r) => r?.id && Number(r?.score) >= 90 && near(r));
+  const pick = (got !== MB_NONE ? got.recordings ?? [] : []).find((r) => r?.id && Number(r?.score) >= 90 && near(r));
   return pick ? pick.id : null;
 }
 
@@ -535,7 +570,7 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
   if (!artistLookupOn(env)) return null;
   const code = String(isrc ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const byCode = ISRC_RE.test(code);
-  const named = researchSlug(`${artist} ${bareTitle(title)}`);
+  const named = wideSlug(`${artist} ${bareTitle(title)}`);
   if (!byCode && !(named && String(artist).trim() && String(title).trim())) return null;
   const kv = programsKV(env);
   const tag = byCode ? code.toLowerCase() : `n-${named}`;
@@ -551,7 +586,7 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
   } catch { /* asked, then */ }
   const deadline = Date.now() + deadlineMs;
   const cap = { left: 5 };
-  let facts = null, answered = false, rg = null;
+  let facts = null, answered = false, soon = false, rg = null;
   try {
     const got = byCode ? await ask(env, `/isrc/${code}?fmt=json`, 0, deadline, cap) : MB_NONE;
     const recs = got && got !== MB_NONE ? (Array.isArray(got.recordings) ? got.recordings : []).filter((r) => r?.id) : [];
@@ -563,7 +598,7 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
       // The code is unknown: by name, or nobody knows it.
       id = await songBySearch(env, title, artist, durationMs, deadline, cap);
       byName = !!id;
-      if (!id) answered = got === MB_NONE || !!got;
+      answered = id === null;
     }
     if (id) {
       const rec = await ask(env, `/recording/${encodeURIComponent(id)}?inc=${SONG_INC}&fmt=json`, SPACING_MS, deadline, cap);
@@ -571,7 +606,8 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
         answered = true;
         const f = songFactsOf(rec);
         rg = firstAlbumOf(rec);
-        const wiki = f.wikidata ? await wikiOpening(env, f.wikidata, deadline) : null;
+        const own = f.wikidata ? await wikiOpening(env, f.wikidata, deadline) : null, wiki = own ?? null;
+        soon = own === undefined;
         const { wikidata, ...rest } = f;
         facts = byName
           ? { writers: rest.writers, recorded: null, place: null, live: false, released: null, album: null, wiki, byName: true }
@@ -581,15 +617,18 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
     }
     // No article of the song's own: its album's, said as the album's.
     if (answered && !facts?.wiki) {
-      const albumWiki = await albumArticle(env, rg, spotifyAlbum, artist, deadline, cap);
+      const found = await albumArticle(env, rg, spotifyAlbum, artist, deadline, cap), albumWiki = found ?? null;
+      if (found === undefined) soon = true;
       if (facts) facts.albumWiki = albumWiki;
       else if (albumWiki) facts = { writers: [], recorded: null, place: null, live: false, released: null, album: null, wiki: null, albumWiki, byName: true };
     }
   } catch { answered = false; }
   // Asked again and not answered (MusicBrainz busy): what was kept stands.
-  if (!answered && old) return old;
+  if ((!answered || (soon && !facts?.albumWiki)) && old) return old;
+  // Nothing found while a source was down is not "nobody knows it".
+  if (soon && !facts) answered = false;
   try {
-    if (answered) await kv.put(key, JSON.stringify({ at: Date.now(), v: 2, facts }), { expirationTtl: facts ? SONG_KEEP_S : SONG_NONE_S });
+    if (answered) await kv.put(key, JSON.stringify({ at: Date.now(), v: 2, facts }), { expirationTtl: soon ? SOON_S : facts ? SONG_KEEP_S : SONG_NONE_S });
     else await kv.put(miss, "1", { expirationTtl: SONG_MISS_S });
   } catch { /* asked again, then */ }
   return facts;

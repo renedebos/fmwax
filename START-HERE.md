@@ -14,7 +14,7 @@ You install Level 1 first, in about an hour. Everything after it is added later 
 |---|---|---|---|
 | **Level 1 · Ask a DJ** | Ask any of the twelve DJs for a set, in Claude or ChatGPT. It plays on your WiiM and stays on one preset button, Requests. Your house's own app on your phone. | Spotify Premium. Free Cloudflare and GitHub accounts. Claude or ChatGPT (a free ChatGPT account worked in our test). | about an hour |
 | **Level 2 · DJ presets** | A DJ on a preset button of their own, with an hour of their songs on it from the start. For new songs, ask that DJ for a set. | Nothing more. | a few minutes per added preset |
-| **Level 3 · Endless** | Your DJ presets add songs by themselves for as long as you listen. A guest DJ preset for any DJ. Ask from the DJ pages in your house's app. | A paid plan: Claude Pro or ChatGPT Plus (or higher). | 30 to 45 minutes |
+| **Level 3 · Endless** | Your DJ presets add songs by themselves while you listen. A guest DJ preset for any DJ. Ask from the DJ pages in your house's app. | A paid plan: Claude Pro or ChatGPT Plus (or higher). | 30 to 45 minutes |
 | **Extra · Home helper** | A small program on a computer at home. While it runs, your house sees what is saved on each WiiM preset, and can press them for you. | A computer at home (Mac, Windows or Linux). It helps whenever that computer is on; it need not stay on. | 15 minutes |
 | **Extra · Talk** | Ask by voice in your house's app: a DJ, a preset, "more like this". | Your own OpenAI API key, paid by the minute (about 5 cents). Not part of ChatGPT Plus. | 10 to 15 minutes |
 | **Extra · On your TV** | Your house as one screen on the TV, worked with its remote: presets, what's playing, the DJs, the Shelf, and About this song. Ask by voice too. | A Google TV or Android TV, with the fmwax TV app (a download) or the free TV Bro browser. Nothing to install on the house. | 15 minutes |
@@ -39,7 +39,7 @@ Nothing else is paid. Nothing is shared with the author: everything runs on your
 
 - **A WiiM speaker** (Mini, Pro, Pro Plus, Ultra, Amp, Sound…), already set up in the WiiM Home app, on the same Wi-Fi as your phone.
 - **A computer with a web browser**, a laptop or a desktop. Some steps only work in a browser on a computer.
-- **Under an hour.** The two sign-ups and the Spotify step take the longest.
+- **About an hour.** The two sign-ups and the Spotify step take the longest.
 
 ## Before you start: two free accounts
 
@@ -136,7 +136,7 @@ If the build fails, see [If something goes wrong](docs/install/troubleshooting.m
 Your house's setup page opens and asks for the setup key.
 
 1. **Paste your setup key** (the start page has just copied it for you) and click **Claim this house**. From now on, only a browser you have signed in can change your house's settings.
-2. You are shown a **recovery code**, once. Click **Copy the code** and paste it into your note, beside the setup key: it signs you in on another browser, or on this one if it ever forgets you, and a password saved in this browser may not be on your other devices. **Save it in my passwords** keeps it in this browser too, like any password.
+2. You are shown a **recovery code**, once. Click **Copy the code** and paste it into your note, beside the setup key: it signs you in on another browser, or on this one if it ever forgets you, and a password saved in this browser may not be on your other devices. **Save it in my passwords** keeps it in this browser too, like any password. Then click **I have saved it: on to the checklist**.
 3. **Bookmark this page.** Its address is your house's address with `/setup` at the end, and you come back to it for everything you add later. Your house's address without `/setup` says *not found*, on purpose: nothing is wrong.
 
 This browser stays signed in for a year.
@@ -210,7 +210,7 @@ On the setup page, click **Download a backup**. It's a small file with your hous
 ## What next
 
 - **[DJ presets](docs/install/dj-presets.md)** (Level 2): a DJ on a preset button of their own, with an hour of their songs on it from the start. A few minutes per added preset, and nothing more to set up.
-- **[Endless DJs](docs/install/endless.md)** (Level 3): your DJ presets add songs by themselves for as long as you listen, and a guest DJ preset for any DJ. About 30 to 45 minutes to set up; it needs a paid Claude or ChatGPT plan.
+- **[Endless DJs](docs/install/endless.md)** (Level 3): your DJ presets add songs by themselves while you listen, and a guest DJ preset for any DJ. About 30 to 45 minutes to set up; it needs a paid Claude or ChatGPT plan.
 - **[The home helper](docs/install/home-helper.md)** (an extra, at any level): a small program on a computer at home, so your house can see and press the WiiM's presets.
 - **[Talk](docs/install/talk.md)** (an extra, at any level): ask by voice in your house's app. It needs your own OpenAI API key, paid by the minute.
 - **[On your TV](docs/install/tv.md)** (an extra, at any level): your house as one screen on a Google TV, worked with the TV's remote, voice from it too, and Talk in the fmwax TV app (a download). About 15 minutes, all of it on the TV. The same screens by touch on a tablet, with nothing to set up ([On a tablet](docs/install/tv.md#on-a-tablet)).

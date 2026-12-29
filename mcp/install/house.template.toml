@@ -279,7 +279,7 @@ HOUSE_CLOCK = "24"
 #{{if talkHandsFree}}
 # Hands-free Talk, a trial (house.json `talk.handsFree`, 2026-12-02): in the
 # fmwax TV app the Talk screen opens a line that waits for a voice, nothing
-# held (GPT-Live's standby), and hangs up after thirty quiet seconds. Absent,
+# held (GPT-Live's standby), and hangs up after fifteen quiet seconds. Absent,
 # Talk is hold-to-talk everywhere.
 TALK_HANDSFREE = "trial"
 
@@ -435,8 +435,8 @@ PLAYLIST_ALIASES = '{{aliasesJson}}'
 #                           a [vars] literal: this repo has been bitten by a
 #                           secret in a tracked file.
 #   AGENT_SECRET            only with the request pipe: the curating routine's
-#                           key to /mcp — the six request verbs and nothing
-#                           else (toollist.js AGENT_TOOLS). openssl rand -hex 32.
+#                           key to /mcp — the curator's tools only
+#                           (toollist.js AGENT_TOOLS). openssl rand -hex 32.
 #   OPENAI_API_KEY          only with the Talk page: the Worker mints each
 #                           voice session with it and the phone never sees it.
 #   LASTFM_KEY              optional: a free Last.fm API key, the DJs'

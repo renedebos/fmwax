@@ -130,7 +130,7 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     const songs = !spot && TRACKED.test(String(v.source || ""));
     // AND A SPOTIFY SONG THE SPEAKER HOLDS, PAUSED OR STOPPED (2026-11-25, the
     // owner: "Summer Breeze, Pro Plus" with no cover and no info, while
-    // Spotify played on Sound1): the same, from the speaker's own words.
+    // Spotify played on another WiiM): the same, from the speaker's own words.
     const held = spot && v.lanState !== "play";
     if (songs || held) {
       band.art = String(v.art || "");
@@ -168,9 +168,15 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     band.line2 = [p.artists, p.album].filter(Boolean).join(" · ");
     band.artist = String(p.artists || ""); band.album = String(p.album || "");
     band.line3 = `Paused · ${w.two}`;
-    band.art = String(p.art || "");
+    band.art = String(p.sleeve || p.art || "");
     if (p.uri && typeof p.fav === "boolean") band.heart = { uri: String(p.uri), on: p.fav, dj: String((p.preset?.endless && p.preset.dj) || "") };
     if (p.again) { band.tone = "held"; band.ctl = { do: "again", device: String(p.device), label: `Play it again on the ${p.device}` }; }
+    // THE DJ'S SCREEN AND THE DIALS STAY IN MORE (the owner, 2026-12-28): both
+    // are only ways to a screen, which the DJ's own page gives at any time.
+    // Play the album and Move stay out: each starts music somewhere, and only
+    // a song that plays may do that from here.
+    if (p.dj?.key) band.more = { album: null, dj: { key: String(p.dj.key), name: String(p.dj.name || "") } };
+    if (canTune && p.tune && dialsOf(String(p.tune)).length) band.tune = { dj: String(p.tune), name: String(p.dj?.name || "") };
   } else if (st === "quiet") {
     band.title = v.known ? `Nothing is playing on the ${who}` : `Nothing on Spotify on the ${who}`;
     band.line2 = v.elsewhere ? `Spotify is playing on the ${v.elsewhere}.`
@@ -436,6 +442,9 @@ export const TV_ARROWS_JS = `
     var flat = dir === "left" || dir === "right";
     function inBar(el) { return !!(el.closest && el.closest("[data-bar]")); }
     var fromBar = inBar(cur);
+    /* SURPRISE ME stands over the ideas' right end, nearer the settings: down
+       from it is the idea under it (the review, 2026-12-24). */
+    var over = dir === "down" && cur.classList.contains("alt");
     all.forEach(function (el) {
       if (el === cur) return;
       var b = el.getBoundingClientRect(), dx = b.left + b.width / 2 - cx, dy = b.top + b.height / 2 - cy;
@@ -444,7 +453,7 @@ export const TV_ARROWS_JS = `
       if (flat && (b.bottom <= r.top + 2 || b.top >= r.bottom - 2)) return;
       var off = flat ? Math.abs(dy) : Math.abs(dx);
       var s = flat ? along : along * 4 + off;
-      if (!flat && !fromBar && inBar(el)) { if (s < lastScore) { lastScore = s; last = el; } return; }
+      if ((!flat && !fromBar && inBar(el)) || (over && (b.right <= r.left || b.left >= r.right))) { if (s < lastScore) { lastScore = s; last = el; } return; }
       if (s < score) { score = s; best = el; }
     });
     best = best || last;
@@ -468,6 +477,20 @@ export const TV_ARROWS_JS = `
       });
     }
     if (best) best.focus();
+  }
+  /* BACK TO A LIST: the tile that was pressed, as the Reading list does (the
+     review, 2026-12-24: the browser put the old scroll back and the hand was
+     on the first tile, off the screen). A page without such tiles leaves the
+     note for the list. */
+  function tvPlace(root, key, sel) {
+    if (!root.querySelector(sel)) return null;
+    var f = null;
+    try { f = sessionStorage.getItem(key); sessionStorage.removeItem(key); } catch (e) {}
+    root.addEventListener("click", function (ev) {
+      var a = ev.target && ev.target.closest ? ev.target.closest(sel) : null;
+      if (a) { try { sessionStorage.setItem(key, a.getAttribute("data-f")); } catch (e) {} }
+    });
+    return f ? root.querySelector(sel + '[data-f="' + f.replace(/["\\\\]/g, "") + '"]') : null;
   }
   /* ONE PRESS, ONE ACT (the review, 2026-11-16): OK held down, or pressed
      again within half a second of a screen or a view opening, does nothing,
@@ -653,7 +676,9 @@ main.tv.hued .vctl .bmain{background:var(--h-bright);color:#131417}
 .iconbtn.news,.pill.news{position:relative}.iconbtn.news::after,.pill.news::after{content:"";position:absolute;top:-.1875rem;right:-.1875rem;width:.875rem;height:.875rem;border-radius:50%;background:var(--focus);border:.1875rem solid var(--ground)}
 .bicons{display:flex;align-items:center;gap:.5rem;flex:0 0 auto}
 .vdis{position:relative;overflow:hidden;background:#0B0C0E}
-.dbg{position:absolute;left:-12%;top:-22%;width:124%;height:144%;opacity:.36;transform:translateZ(0)}
+/* .15, not .36: the small grey words keep 4.5 to 1 over any cover, a white
+   one too, and the glow keeps the cover's own colour (the review, 2026-12-24). */
+.dbg{position:absolute;left:-12%;top:-22%;width:124%;height:144%;opacity:.15;transform:translateZ(0)}
 .dbg img{width:100%;height:100%;object-fit:cover;display:block;filter:blur(5rem)}
 .dwrap{position:relative;box-sizing:border-box;width:100%;height:100%;padding:1.5rem 3rem 1.375rem;display:flex;flex-direction:column;gap:.875rem;transition:opacity 2s}
 .vdis.dimmed .dwrap{opacity:.42}
@@ -727,6 +752,7 @@ html.scroll main.tv{width:100%;height:auto;min-height:100vh}
 .ocover svg{width:3.5rem;height:3.5rem}
 .o1{font-size:1.375rem;font-weight:800;line-height:1.15}
 .o2{font-size:1.0625rem;color:var(--ink-2)}
+.o1,.o2{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4}.o2{-webkit-line-clamp:3}
 .olist{display:flex;flex-direction:column;gap:.75rem;flex:1 1 auto;max-width:42rem;min-width:0}
 .orow{box-sizing:border-box;min-height:4.75rem;border-radius:.875rem;border:.125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;font-size:1.375rem;font-weight:700;text-align:left;padding:.75rem 1.25rem;display:flex;align-items:center;gap:1.25rem;cursor:pointer;text-decoration:none;min-width:0}
 .orow b{font-weight:700;flex:0 0 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1087,11 +1113,14 @@ const TV_SCRIPT = `<script>
     set(q(".dp0"), mmss(at)); set(q(".dp1"), "\\u2212" + mmss(p.of - at));
     if (!tick) tick = setInterval(progress, 1000);
   }
+  /* The band's third line steps out while a message shows: a long one takes
+     three lines, and four with it did not fit (the review, 2026-12-24). */
+  function third() { show(q(".b3"), sayEl.hidden && !!(band && band.line3)); }
   /* The line in the band, and the same words over the song page, so a
      message is read wherever the screen is. */
   function say(t, keep) {
     clearTimeout(sayTimer);
-    set(sayEl, t || ""); show(sayEl, !!t);
+    set(sayEl, t || ""); show(sayEl, !!t); third();
     var ds = q(".dsay"); set(ds, t || ""); show(ds, !!t);
     progress();
     if (t && !keep) sayTimer = setTimeout(function () { say(""); }, 20000);
@@ -1234,7 +1263,7 @@ const TV_SCRIPT = `<script>
     var b = band || { tone: "off" };
     main.setAttribute("data-tone", b.tone); q(".band").setAttribute("data-tone", b.tone);
     set(q(".b1 span"), b.title || ""); set(q(".b2 span"), b.line2 || ""); show(q(".b2"), !!b.line2);
-    set(q(".b3 span"), b.line3 || ""); show(q(".b3"), !!b.line3);
+    set(q(".b3 span"), b.line3 || ""); third();
     pic(q(".sleeve"), b.art); pic(q(".dcover"), b.art); pic(q(".dbg"), b.art);
     var c = b.ctl || null;
     all("[data-t=main]").forEach(function (m) {
@@ -1641,7 +1670,8 @@ const TV_SCRIPT = `<script>
     var what = btn.getAttribute("data-do"), dev = btn.getAttribute("data-device"), n = btn.getAttribute("data-btn");
     if (!what || !dev || btn.getAttribute("aria-busy") === "true") return;
     btn.setAttribute("aria-busy", "true"); say("");
-    var body = "do=" + enc(what) + "&device=" + enc(dev) + (n ? "&btn=" + enc(n) : "");
+    /* A pause asks for the look with its answer (tv=1): see below. */
+    var body = "do=" + enc(what) + "&device=" + enc(dev) + (n ? "&btn=" + enc(n) : "") + (what === "pause" ? "&tv=1" : "");
     fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: body, headers: HEAD })
       .then(function (r) { return r.json(); })
       .then(function (out) {
@@ -1658,7 +1688,18 @@ const TV_SCRIPT = `<script>
             if (skipHold && Date.now() >= skipHold.until) { skipHold = null; all("[data-t]").forEach(function (t) { t.removeAttribute("aria-busy"); }); }
           }, 4100);
         }
-        setTimeout(function () { ask(true); }, 1500);
+        /* THE HOUSE'S YES IS BELIEVED AT ONCE (the owner, 2026-12-28: "why
+           does it take a moment for it to pause"; the house answered in 0.5
+           to 0.7 s and this page then waited 1.5 s before it looked). A pause
+           is answered with the look itself, made from the house's own pause
+           note: drawn now, with the wait kept, so a late "playing" from
+           Spotify is still not believed, and with no look at 1.5 s: one read
+           of Spotify fewer. A play is looked for now, and at 1.5 s only if
+           that look was not believed. A skip waits as before. */
+        var skips = /^h?(next|prev)$/.test(what), drawn = what === "pause" && !!(out.now && out.now.band);
+        if (drawn) { var kept = hold; paint(out.now); hold = kept; }
+        else if (!skips) ask(true);
+        setTimeout(function () { if (skips || (hold && !drawn)) ask(true); }, 1500);
         setTimeout(function () { ask(true); }, 4000);
       })
       .catch(function () { btn.removeAttribute("aria-busy"); say("The house could not be reached. Try again."); });

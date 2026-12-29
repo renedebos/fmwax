@@ -12,12 +12,13 @@ Nobody else has a copy. There is no fmwax server and no fmwax account.
 
 ## What your house remembers
 
-All of it sits in your Cloudflare account:
+All of it sits in your Cloudflare account (the playlists themselves are in Spotify):
 
 - **Your Spotify sign-in,** so it can write playlists and start music.
 - **Your settings and keys:** speakers, presets, DJs, time zone.
 - **The songs its DJs put on in the last 30 days,** and each endless DJ's last 150 songs, so DJs don't repeat themselves.
 - **The songs played, for good.** Your house keeps its own list of what played: every song your Spotify account played for 30 seconds or more, on any speaker or phone and not only from a DJ's set, as Spotify's own history of the account reports it. The **Songs played** card shows it (in your house's app: the **Speakers** tab, then **Use**). It stays until you remove your house.
+- **The songs you hearted,** and when. The list itself is a private playlist, *Favorites*, in your Spotify account.
 - **A copy of every playlist it rewrites,** for 90 days, so a set can be put back.
 - **What is asked of the DJs** on the DJ pages or by voice, in the asker's own words, and the sets written for it. An ask is kept up to 30 days while it waits, and 90 days more once it is answered or turned down.
 - **The pages on the Shelf** (the Librarian's and Gatefold's notes), until you take them off.
@@ -48,11 +49,11 @@ Your house has no usernames or passwords. Its addresses carry long keys instead,
 - **The address you gave Claude or ChatGPT:** it can do everything the DJs can. Never post it, and leave it out of screenshots.
 - **The setup key and the recovery code:** they open the setup page. Keep them in your passwords.
 - **The square code that signs your phone in:** it opens the setup page too, for whichever phone reads it first, once, within five minutes. Show it to your own phone only; afterwards a photo of it is no use.
-- **A page kept on the Shelf** has a link of its own that needs no key, so you can send it to a friend. It is listed nowhere, but anyone who has that link can read the page.
-- **A backup file** holds all of the keys above. Keep it as safe as a password.
+- **A page kept on the Shelf** has a link of its own that needs no key, so you can send it to a friend. It is listed nowhere, but anyone who has that link can read the page. If you make a Spotify playlist of a kept set (its page asks first), that playlist is **public**: it shows on your Spotify profile.
+- **A backup file** holds the keys in your house's links: the app's, Claude or ChatGPT's, the curator's and the helper's. It does not hold the setup key or the recovery code. Keep it as safe as a password.
 
 If a link gets out, open the setup page, then **Keys and signed-in browsers**, and make a new key for it. The old link stops working at once.
 
 ## Taking it all away
 
-[Remove your house](remove.md) lists every place something sits, and how to delete it.
+[Remove your house](remove.md) goes through the places something sits, and how to delete it.

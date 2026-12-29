@@ -9,15 +9,17 @@
 // (2026-10-03) and a stream's quality (2026-10-25) with `getMetaInfo`, and
 // the EQ in use with `EQGetBand` (2026-11-08, a read; never an EQ write). Since stage 2 it also keeps
 // one line open to the house (a WebSocket, its secret in the header) and
-// takes three commands down it, "pause", "resume" and (stage 3) "key" with
-// a preset number 1-12, for a speaker the house names. Nothing else is ever sent to a speaker, and nothing but the house
+// takes commands down it for a speaker the house names: "pause", "resume",
+// "key" with a preset number 1-12, "next" and "prev" (since 2026-11-16), and
+// "vol", one volume step on the WiiM or on the receiver the house names
+// behind it (since 2026-11-19). Nothing else is ever sent to a speaker, and nothing but the house
 // can send it a command: the line goes out from here, never in. One more
 // since 2026-10-21, for itself and never a speaker: "remove", the setup
 // page's Remove, which a helper the install made obeys by taking itself off
 // this computer (the owner's word: the first command that changes anything
 // here, and only ever the helper's own files).
 //
-//   node helper/fmwax-helper.mjs          run, reading every 10 s
+//   node helper/fmwax-helper.mjs          run, reading every 3 s
 //   node helper/fmwax-helper.mjs --once   one reading, printed and posted
 //
 // Its settings are in ~/.config/fmwax-helper/env, never in the repo:
@@ -43,7 +45,7 @@
 import https from "node:https";
 import http from "node:http";
 import net from "node:net";
-import { appendFileSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir, networkInterfaces } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
@@ -70,6 +72,8 @@ const SEARCH_AT_MOST_MS = 5 * 60_000;
 const KNOWN_FILE = join(homedir(), ".config/fmwax-helper/speakers.json");
 const PRESETS_AT_LEAST_MS = 60 * 60_000;
 const STUCK_MS = 3 * 60_000;
+// How long a helper leaves the line to another one that took it (line()).
+const REPLACED_WAIT_MS = 5 * 60_000;
 const PLAYQUEUE_NS = "urn:schemas-wiimu-com:service:PlayQueue:1";
 const READ_ENVELOPE = `<?xml version="1.0" encoding="utf-8"?>` +
   `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" ` +
@@ -165,7 +169,7 @@ function unhex(h) {
 
 // A RADIO STATION'S NAME (2026-10-03, the bar's move for the radio):
 // getPlayerStatus gives the programme ("The Sam Sanders Show-…"), and
-// getMetaInfo's subtitle the station as its preset is named ("KQED-FM",
+// getMetaInfo's subtitle the station as its preset is named ("WNYC-FM",
 // measured on the Pro Plus playing preset 10). WiiM's own radio leaves the
 // subtitle "unknow" and names the station as the title ("Radio Paradise",
 // the Pro Plus on 12, the same morning). Asked of a radio source only, and
@@ -196,7 +200,7 @@ function streaming(st) {
 const PLAYING = /^(play|load|pause)$/;
 // A SPOTIFY SONG THAT STOPPED (2026-11-25, the owner: the TV showed "Summer
 // Breeze, Pro Plus" with no cover and no About this song, while Spotify
-// played on Sound1). Spotify lets go of a speaker it left, so the song's
+// played on another WiiM). Spotify lets go of a speaker it left, so the song's
 // parts can only come from the speaker, whose getMetaInfo still holds them
 // (measured on the Pro Plus that evening, stopped: album, cover, track id).
 // A stopped song does not change, so it is asked once a song, not each read.
@@ -756,7 +760,28 @@ async function post(cfg, readings) {
   const r = await fetch(`${cfg.url}/helper/reading`, { method: "POST",
     headers: { authorization: `Bearer ${cfg.secret}`, "content-type": "application/json" },
     body: JSON.stringify({ speakers: readings }), signal: AbortSignal.timeout(10_000) });
-  return r.ok;
+  return r.ok || r.status;
+}
+// A HOUSE THAT DOES NOT TAKE THE READINGS (2026-12-24): a helper whose key
+// was replaced posted every 3 seconds for good, a third of a free house's
+// requests a day, and logged nothing. Each miss in a row doubles the wait
+// before the next post, to a minute, and the reason is logged when it changes.
+// `done` takes true, a status, or an error's words.
+export function postPace(log = (t) => console.error(new Date().toISOString(), t)) {
+  let wait = 0, next = 0, why = true;
+  return {
+    due: (now) => now >= next,
+    done(out, now) {
+      wait = out === true ? 0 : Math.min(wait ? wait * 2 : READ_EVERY_MS, 60_000);
+      next = now + wait;
+      if (out !== why) {
+        log(out === true ? "the house takes the readings again" : out === 404
+          ? "readings refused (404): the house does not know this key. Run the setup page's Home helper command again on this computer, or remove this helper if another computer has taken over."
+          : typeof out === "number" ? `readings refused (${out}): trying again, a minute apart at most` : `readings not sent: ${out}`);
+      }
+      why = out;
+    },
+  };
 }
 
 // A command from the house: the allow-list, a speaker this house names,
@@ -833,7 +858,15 @@ export function line(cfg, WS = WebSocket, get = fetch) {
       if (ws !== s || LEAVING) return;
       console.log(new Date().toISOString(), "line closed", ev?.code ?? "?", ev?.reason || "-",
         `after ${Math.round((Date.now() - opened) / 60_000)} min`);
-      ws = null; retry = setTimeout(open, wait); wait = Math.min(wait * 2, 60_000);
+      ws = null;
+      // ANOTHER HELPER TOOK THE LINE (2026-12-24): a second computer's. Opening
+      // again at once would close theirs, and theirs ours, every two seconds.
+      if (ev?.reason === "replaced") {
+        console.error(new Date().toISOString(), "another helper is connected to this house, on this computer or another. One is enough: remove the one you do not use. This one tries again in 5 minutes.");
+        retry = setTimeout(open, REPLACED_WAIT_MS);
+        return;
+      }
+      retry = setTimeout(open, wait); wait = Math.min(wait * 2, 60_000);
     };
     s.onerror = () => { /* onclose follows */ };
   };
@@ -918,12 +951,13 @@ async function main() {
     }
     const readings = await readAll(cfg.speakers);
     console.log(JSON.stringify(readings, null, 2));
-    console.log((await post(cfg, readings)) ? "posted" : "the house refused it");
+    console.log((await post(cfg, readings)) === true ? "posted" : "the house refused it");
     return;
   }
   line(cfg);
   presetsLoop(cfg);
   let sent = "", sentAt = 0;
+  const pace = postPace();
   // READING OR GONE (the review, 2026-11-19): a helper that has not finished
   // a round of readings for three minutes is stuck in a way nothing here
   // foresaw, while its process lives and its line stays open, so the house
@@ -941,8 +975,10 @@ async function main() {
       // A song's place moves at every read: it rides along, but only a change
       // in anything else (or a minute) sends the readings.
       const said = JSON.stringify(readings, (k, v) => (k === "pos" ? undefined : v));
-      if (said !== sent || Date.now() - sentAt >= POST_AT_LEAST_MS) {
-        if (await post(cfg, readings)) { sent = said; sentAt = Date.now(); }
+      if ((said !== sent || Date.now() - sentAt >= POST_AT_LEAST_MS) && pace.due(Date.now())) {
+        const out = await post(cfg, readings).catch((e) => String(e?.message ?? e));
+        if (out === true) { sent = said; sentAt = Date.now(); }
+        if (!LEAVING) pace.done(out, Date.now());
       }
     } catch (e) {
       console.error(new Date().toISOString(), String(e?.message ?? e));
@@ -951,4 +987,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+// Run, not imported. By its real path: under a linked home folder the two
+// differ, and the helper ended at once without a word (2026-12-24).
+const runAs = (f) => { try { return realpathSync(f); } catch { return f; } };
+if (process.argv[1] && fileURLToPath(import.meta.url) === runAs(process.argv[1])) main();

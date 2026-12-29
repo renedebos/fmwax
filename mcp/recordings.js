@@ -164,7 +164,10 @@ const personId = (parts, family) => {
 // of its names. `namesake` is a credit with the family name and other given
 // names; `given` the credit's given names, which tell one Kleiber's recordings
 // from another's; `mentioned` whether the name stands in an album's title.
-// `id` is what the kept answer is filed by.
+// `id` is what the kept answer is filed by. `loose`: a band's credit that
+// holds more words of its own than the name asked ("Royal Liverpool
+// Philharmonic" for the Royal Philharmonic; a choir and its orchestra in one
+// credit): it may be another band, so it is asked about, never just taken.
 export function matcher(name) {
   const said = String(name ?? "").replace(/\s+/g, " ").trim();
   const own = distinctive(said);
@@ -175,6 +178,7 @@ export function matcher(name) {
     return {
       name: said, kind: "ensemble", id: researchSlug(group ? group[0] : said), spotifyName: group ? group[0] : said,
       on, namesake: () => false, given: () => [], mentioned: on,
+      loose: (credit) => on(credit) && !needs.some((need) => need.every((w) => hasWord(credit, w)) && distinctive(credit).every((w) => need.some((n) => hasWord(w, n)))),
     };
   }
   const asked = nameParts(said);
@@ -184,7 +188,7 @@ export function matcher(name) {
     name: said, kind: "person", id: personId(asked, spellings[0] ?? ""), spotifyName: said,
     on: (credit) => { const c = nameParts(credit); return sameFamily(c) && givenAgree(asked.given, c.given); },
     namesake: (credit) => { const c = nameParts(credit); return sameFamily(c) && !givenAgree(asked.given, c.given); },
-    given: (credit) => nameParts(credit).given,
+    given: (credit) => nameParts(credit).given, loose: () => false,
     mentioned: (text) => spellings.some((f) => hasWord(text, f)),
   };
 }
@@ -717,7 +721,8 @@ export function recordingKey(ask) {
 }
 // The kept answer's shape. A version, so a kept answer from older rules is
 // looked up again rather than trusted.
-const KEPT_VERSION = 1;
+// 2 (2026-12-24): a band under a longer name is a question (looseBand).
+const KEPT_VERSION = 2;
 
 // The search: the work's key in the title, the first named performer among
 // the artists, and nothing else. Never the composer as a second artist (the
@@ -769,11 +774,24 @@ function notFound(ask, weighed, searched, calls) {
     spotify_calls: calls,
   };
 }
-function choicesAnswer(ask, recordings, calls, { unsettled = false, namesakes = null } = {}) {
+// The named band a track credits only under a longer name: { asked, credited },
+// or null when each is credited as itself.
+export function looseBand(track, ask) {
+  const credits = creditsOf(track);
+  for (const p of ask.performers) {
+    const by = credits.filter((c) => p.on(c));
+    if (by.length && by.every((c) => p.loose(c))) return { asked: p.name, credited: by[0] };
+  }
+  return null;
+}
+function choicesAnswer(ask, recordings, calls, { unsettled = false, namesakes = null, band = null } = {}) {
   return {
     status: "choices", composer: ask.composer, work: ask.work, performers: ask.performers.map((p) => p.name),
     choices: recordings.map((r) => choiceRow(r, recordings)),
-    note: namesakes
+    note: band
+      ? `The recording found credits "${band.credited}", which may not be the ${band.asked.replace(/^the /i, "")} that was asked for. Put it to the ` +
+        `listener; if it is the one meant, ask again with "${band.credited}" as the performer.`
+      : namesakes
       ? `More than one ${namesakes.family} is on these recordings (${namesakes.names.join(", ")}), and only the family ` +
         "name was given. Put the choices to the listener, or ask again with the full name."
       : (unsettled
@@ -920,6 +938,10 @@ export async function findRecording(env, args) {
     say("choices");
     return choicesAnswer(ask, pick.choices, calls(), { unsettled: pick.unsettled, namesakes: pick.namesakes });
   }
+
+  // ANOTHER BAND WITH THE SAME WORDS IN ITS NAME (2026-12-24): a question.
+  const band = looseBand(pick.album.hits[0].track, ask);
+  if (band) { say("choices"); return choicesAnswer(ask, [pick.recording], calls(), { band }); }
 
   // THE ALBUM'S OWN LIST: one read; one more page only for a long album
   // whose first fifty do not hold the whole work.

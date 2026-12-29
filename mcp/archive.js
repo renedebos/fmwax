@@ -250,7 +250,7 @@ export function archiveProgramRecord(env, { slug, key, takes, title, loop, reque
     dj: PERSONAS[ARCHIVE_DJ].name,
     shape: "setlist",
     title: String(title || "Archive set").slice(0, PROGRAM_TITLE_MAX),
-    thesis: `${takes.length} takes from the family tapes, three at a time on preset ${slot?.btn ?? "?"}.`,
+    thesis: `${takes.length} takes from the archive's tapes, three at a time on preset ${slot?.btn ?? "?"}.`,
     sections: [{ label: null, years: null, heading: null, prose: [], tracks }],
     complications: [], coda: [], sources: [], notes: [],
     playlistId: `archive:${key}`,

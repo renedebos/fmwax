@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 
 import worker from "../worker.js";
 import { pausedFor } from "../now.js";
+import { tvBand } from "../tv.js";
 import { makeEnv, installFetch, track, buttons } from "./harness.js";
 
 const KEY = "abcdefabcdefabcdefabcdef";
@@ -81,4 +82,32 @@ test("the panel draws a pause's sleeve and its artist and album line", async () 
     assert.ok(html.includes('held && held.art ? String(held.art) : ""'), "the sleeve in place of the note");
     assert.ok(html.includes('var big = w.tone === "live" && o.sleeve ? String(o.sleeve) : ""'), "the big sleeve still only while Spotify plays here");
   } finally { f.restore(); }
+});
+
+// THE BIG SLEEVE STAYS TOO (the owner, 2026-12-28: "when i pause a song why is
+// the cover art so low resolution?"). The note kept only the 64 px picture the
+// phone's bar draws; the TV's and the tablet's band, and their song screen,
+// drew that one across hundreds of px. The note now keeps the 640 beside it.
+test("a pause keeps the big sleeve as well, and the TV's band draws it while paused", async () => {
+  const e = env();
+  const f = installFetch({ contents: [track("aaa")] });
+  const p = player();
+  try {
+    await worker.fetch(new Request(`https://x.test/buttons/${KEY}/hank/play`, { method: "POST",
+      body: new URLSearchParams({ device: "Pro Plus", pause: "1" }) }), e);
+    const note = JSON.parse(await e.PROGRAMS.get("pause:last"));
+    assert.equal(note.sleeve, `${SLEEVE}-640`, "the 640, from the same read");
+    assert.equal(note.art, SLEEVE, "the small one stays for the phone's bar");
+    const o = await (await worker.fetch(get(`/buttons/${KEY}/playing`), e)).json();
+    assert.equal(o.paused.sleeve, `${SLEEVE}-640`);
+    assert.equal(tvBand(o, { name: "Pro Plus" }).art, `${SLEEVE}-640`, "the band's cover and the song screen's");
+  } finally { p.restore(); f.restore(); }
+});
+
+test("the big sleeve from Spotify's own picture host only; a note from before draws the small one", () => {
+  const E = { ROOM_DEVICES: JSON.stringify(["Pro Plus"]) };
+  const base = { at: Date.now(), device: "Pro Plus", track: "T", artists: "A", pid: P(2), art: SLEEVE };
+  assert.equal(pausedFor(E, { ...base, sleeve: "https://evil.example/x.jpg" }).sleeve, undefined);
+  assert.equal(pausedFor(E, { ...base, sleeve: `${SLEEVE}-640` }).sleeve, `${SLEEVE}-640`);
+  assert.equal(tvBand({ state: "quiet", paused: pausedFor(E, base) }, { name: "Pro Plus" }).art, SLEEVE);
 });

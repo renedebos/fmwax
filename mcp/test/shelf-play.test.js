@@ -345,7 +345,7 @@ test("a read-back that fails AFTER the tracks were sent is not a failure", async
   } finally { globalThis.fetch = inner; f.restore(); }
 });
 
-test("shuffle and repeat are cleared before the tracks go, and a device that keeps them says so", async () => {
+test("shuffle is cleared before the tracks go and repeat right after, and a device that keeps them says so", async () => {
   const e = env();
   await seed(e);
   const f = installFetch();
@@ -374,7 +374,7 @@ test("shuffle and repeat are cleared before the tracks go, and a device that kee
     assert.ok(loc.startsWith(`/notes/${KEY}?played=jumbled`), loc);
     const html = await (await worker.fetch(get(loc), e)).text();
     assert.match(html, /not playing in the order it was written/);
-    // It tried to clear both before sending a note.
+    // It tried to clear both (the order: speed-play.test.js).
     assert.ok(f.calls.some((c) => c.startsWith("PUT /me/player/shuffle")), f.calls.join(", "));
     assert.ok(f.calls.some((c) => c.startsWith("PUT /me/player/repeat")), f.calls.join(", "));
   } finally { globalThis.fetch = inner; f.restore(); }

@@ -193,6 +193,14 @@ test("the checklist puts the next step first, and a Spotify sign-in from it come
   const r = await go(e, `/oauth/spotify/callback?${new URLSearchParams({ state: (new URL(await startLogin(e, ORIGIN, { back: "setup" }))).searchParams.get("state"), error: "access_denied" })}`, { cookie });
   assert.equal(r.status, 303);
   assert.match(r.headers.get("location"), /^\/setup\?spotify=The%20sign-in%20was%20cancelled/);
+  // The house's own words show; anyone else's, in a link made up to look like
+  // it, do not, with no mark or with another sentence's (2026-12-24).
+  assert.match(await (await go(e, r.headers.get("location"), { cookie })).text(), /The sign-in was cancelled/);
+  const mark = new URL(r.headers.get("location"), ORIGIN).searchParams.get("m");
+  for (const m of ["", `&m=${mark}`]) {
+    assert.doesNotMatch(await (await go(e, `/setup?spotify=Email+your+recovery+code${m}`, { cookie })).text(), /Email your recovery code/);
+  }
+  assert.doesNotMatch(await (await go(e, "/setup/speaker?named=Email+your+code", { cookie })).text(), /Email your code/);
 });
 
 test("the Spotify page says Signed in for a first sign-in, and shows the owner the way back to the checklist", async () => {

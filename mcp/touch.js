@@ -53,6 +53,7 @@ html.touch main.talk .thist{justify-content:flex-start;overflow-y:auto;-webkit-o
 html.touch main.talk .thist>:first-child{margin-top:auto}
 /* Pressed, not "in hand". */
 html.touch a:active,html.touch button:active{opacity:.72}
+html.touch .seg button,html.touch .alt{min-height:44px}
 /* THE TYPED ASK. */
 .tabask{display:flex;align-items:center;gap:.625rem;margin:0 0 .25rem;flex:0 0 auto}
 .tabask input[type=text]{flex:1;min-width:0;box-sizing:border-box;height:3rem;padding:0 1rem;border-radius:.875rem;border:.125rem solid var(--rule);background:var(--raised);color:var(--ink);font:inherit;font-size:1.0625rem;-webkit-appearance:none;appearance:none}
@@ -81,11 +82,20 @@ html.touch .rooms .room{padding:0 .875rem}
 /* THE SONG, LARGE: the sleeve over its words. */
 html.touch .dwrap{padding:1.5rem 2rem 1.375rem}
 html.touch .dmid{flex-direction:column;align-items:stretch;justify-content:center;gap:1.5rem}
-html.touch .dcover{width:22rem;height:22rem;align-self:center}
-html.touch .dtext{height:auto;flex:0 1 auto;min-height:0;overflow:hidden}
+/* The words keep their height; the cover takes what they leave (--dc, the
+   script: TOUCH_COVER_JS). A short screen shows one song of Up next. */
+html.touch .dcover{width:var(--dc,22rem);height:var(--dc,22rem);align-self:center}
+html.touch .dtext{height:auto;flex:0 0 auto}
 html.touch .dbot{grid-template-columns:minmax(0,1fr);height:auto;row-gap:.75rem;justify-items:center}
 html.touch .dright{justify-content:center;flex-wrap:wrap}
 html.touch .vcard{width:auto;max-width:calc(100% - 2rem)}
+/* ABOUT THIS SONG: the bar takes the height its buttons need, over the words
+   and never on them; a finger turns the page. */
+html.touch .vabout{padding-top:0}
+html.touch .vabout .vhead{position:sticky;margin:0 -2.5rem;flex-wrap:wrap}
+html.touch .vabout .vhead h1{white-space:nowrap}
+html.touch .apage{display:none}
+html.touch .aside{position:static}
 /* A DJ: one column, the options under the ideas. */
 html.touch main.tvd.one{height:auto;min-height:100dvh;overflow:visible}
 html.touch .body,html.touch .body.two{grid-template-columns:minmax(0,1fr);overflow:visible}
@@ -120,7 +130,24 @@ html.touch .tfoot{white-space:normal}
 /* ABOUT: one column. */
 html.touch main.tvd.about{height:auto;min-height:100dvh}
 html.touch .acols{grid-template-columns:minmax(0,1fr)}
-}`;
+}
+@media (orientation:portrait) and (min-aspect-ratio:5/7){html.touch .dn~.dn{display:none}}
+/* THE SONG, LARGE, HELD WIDE: the cover as tall as the middle of the screen
+   (--dc, the script), its words as tall beside it; the TV's 21rem until the
+   script has measured (the owner, 2026-12-28: "can the cover art be a bit
+   larger? we seem to have enough space for that?"). */
+@media (orientation:landscape){html.touch .dcover{width:var(--dc,21rem);height:var(--dc,21rem)}html.touch .dtext{height:var(--dc,21rem)}}`;
+
+// HOW BIG THE SONG'S COVER IS, in px (the owner, 2026-12-28: "build the larger
+// cover on the song screen"). Held wide it is as tall as the middle of the
+// screen, never more than 28rem and never less than the TV's 21rem (on the
+// iPad, 413 became 550). Upright it is what the song's words leave of the
+// height, never more than 30rem or the screen's width, never less than 8rem
+// (451 became 492; 22rem was the cap). Measured in a browser at 1180 by 820,
+// 820 by 1180, 1024 by 768, 768 by 1024, 1366 by 1024 and 1024 by 1366.
+export const TOUCH_COVER_JS = `function coverSide(tall, rem, midW, midH, wordsH) {
+    return Math.floor(tall ? Math.max(8 * rem, Math.min(30 * rem, midW, midH - wordsH - 1.5 * rem)) : Math.max(21 * rem, Math.min(28 * rem, midH)));
+  }`;
 
 // THE SCRIPT. What a screen does by touch; what it says is drawn by its
 // renderer. No backticks in here: it lives inside a template literal.
@@ -217,6 +244,20 @@ const JS = `
       window.addEventListener("resize", keep);
       keep();
     }
+  }
+
+  /* THE SONG, LARGE: the cover takes the room there is. Upright that is what
+     the song's words leave of the height (the review, 2026-12-24: at 768 by
+     1024 the title was sliced); held wide, the height of the middle. */
+  ${TOUCH_COVER_JS}
+  var mid = D.querySelector(".dmid"), words = mid ? mid.querySelector(".dtext") : null;
+  if (words && window.ResizeObserver) {
+    var fit = new ResizeObserver(function () {
+      if (!words.offsetHeight) return;
+      var rem = parseFloat(getComputedStyle(D.documentElement).fontSize);
+      mid.style.setProperty("--dc", coverSide(window.matchMedia("(orientation:portrait)").matches, rem, mid.clientWidth, mid.clientHeight, words.offsetHeight) + "px");
+    });
+    fit.observe(mid); fit.observe(words);
   }
 
   /* HOME: THE VOLUME, the phone panel's own step and its own words. Shown

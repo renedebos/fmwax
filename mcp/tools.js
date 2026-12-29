@@ -28,7 +28,7 @@ import {
 import {
   aliasForPlaylistId, anyLiveGuest, contextLabel, destinationFor, djForPlaylistId, findDj, findSpokenDj,
   guestAlias, guestFor, guestForPlaylistId, guestLabel, guestNote, guestPhrase, house, howToPlay,
-  legacyAliasFor, programDj,
+  legacyAliasFor, programDj, briefFor,
 } from "./house.js";
 import { SHELF_QUEUE_KEY, configuredPlaylistId, helperPress } from "./now.js";
 import {
@@ -63,8 +63,8 @@ import { FIND_NOTE, findJobs, findOn, saveFind } from "./readfind.js";
 import { findRecording } from "./recordings.js";
 import { longReadSentBack, weighLongRead } from "./longread.js";
 import { ARCHIVE } from "./archive-identity.js";
-import { playNow, playNowMode, playNowPlaces, sayFor } from "./playnow.js";
-import { playNowPlays, pressFor, startDjWithWords, startPlayNow } from "./playnow-start.js";
+import { playNow, playNowMode, sayFor } from "./playnow.js";
+import { playNowPlacesNow, playNowPlays, pressFor, startDjWithWords, startPlayNow } from "./playnow-start.js";
 
 // A DJ NAMED: by voice, the name was heard, so a near miss finds its DJ
 // (findSpokenDj); typed, it must be the DJ's name, as it always was.
@@ -210,7 +210,7 @@ export async function callTool(env, name, args, budget) {
             on: "guest", catalog: guestCatalog(env), guest_note: guestNote(env, dj, endlessBtn) } : {}),
         ...(endlessBtn ? { endless_preset: endlessBtn } : {}),
         how_to_play: howToPlay(env, dj, endlessBtn),
-        brief: dj.brief,
+        brief: briefFor(env, dj),
         // THE LISTENER'S TUNING (MC-32): the dials moved on the DJ's page,
         // in words that say what they replace. Absent while none is moved.
         ...(() => { const t = tuningWords(env, dj.key); return t ? { tuning: t } : {}; })(),
@@ -725,6 +725,7 @@ export async function callTool(env, name, args, budget) {
       let result = null;
       let resetSession = false;
       let leftOut = [];
+      let stayed = 0;
       try {
         // STEERED AGAIN SINCE (the owner, 2026-11-19: "the Ubiquity label on
         // Hank, right away" by Talk on the TV was done twice. Play now filed a
@@ -767,14 +768,18 @@ export async function callTool(env, name, args, budget) {
             return { status: "failed", job_id: jobId, what_happened: out.what_happened,
               note: "The fresh set did not land; say so in one line and stop. Do not retry." };
           }
-          let started = null, how = "";
+          let started = null, unread = false, how = "";
           if (startOn) {
             try {
               // The fresh set's own songs, so a start on the playlist's old
               // ones is asked again (the Sam Cooke night, 2026-11-14).
               const sr = await startPlaylistOnDevice(env, { id: p.playlist, name: djName, catalog: "spotify" }, startOn, budget, null, { expect: keep });
+              // Taken by Spotify and silent is no start: kept as one that
+              // missed, so the page offers Play it now (2026-12-24).
+              if (!sr?.preset_safe && !sr?.unverified) throw new Error(`Spotify took the start, but the ${startOn} is not playing it`);
               started = startOn;
-              how = `${sr?.stale_start === "restarted" ? "; Spotify began on the old songs, so it was started again"
+              unread = !!sr.unverified;
+              how = `${unread ? ", not confirmed" : ""}${sr?.stale_start === "restarted" ? "; Spotify began on the old songs, so it was started again"
                 : sr?.stale_start ? "; Spotify began on the old songs and kept to them" : ""}${
                 sr?.lossless?.pressed ? `; preset ${sr.lossless.pressed} pressed for lossless (${sr.lossless.code})` : ""}`;
               await endlessNoStart(env, p.button, null);
@@ -789,7 +794,7 @@ export async function callTool(env, name, args, budget) {
           logEvents.push({ event: "fresh-landed", detail: `${keep.length} songs for the next press${started ? `; started on ${started}${how}`
             : startOn ? `; Spotify would not start it on the ${startOn}`
             : job.device ? `; not started on the ${job.device}: asked too long ago` : ""}` });
-          result = { status: "fresh", ...(started ? { started_on: started } : {}),
+          result = { status: "fresh", ...(started ? { started_on: started, ...(unread ? { start_unverified: true } : {}) } : {}),
             note: "The fresh set is on the preset. Report one line and stop." };
         } else {
           // A top-up, or a fresh set that found the preset pressed again before
@@ -814,6 +819,7 @@ export async function callTool(env, name, args, budget) {
           let listed = null;
           try { listed = await endlessTracks(env, p.playlist); } catch { listed = null; }
           const was = Array.isArray(listed) ? listed : before;
+          stayed = was?.length ?? 0;
           // A song already on the list is not added again from another
           // album (the owner, 2026-12-02): the whole list stays, so all of it counts.
           const less = await lessTheStaying(env, keep, was);
@@ -880,6 +886,14 @@ export async function callTool(env, name, args, budget) {
             return {};
           }
           const sess = st.sessions[bkey];
+          // The guest DJ's opening came late and went on the end of the last
+          // DJ's set, still playing (the review, 2026-12-24): the lane is
+          // theirs all the same, or no look would ever follow it. The songs
+          // before it stay the last DJ's.
+          if (kind === "fresh" && !resetSession && p.lane && st.lane?.ready === false) {
+            st.lane.ready = true;
+            st.lane.head = tracks ? Math.max(0, tracks.length - keep.length) : stayed;
+          }
           if (resetSession) {
             // A new set is a new start: the watch begins a session (and its
             // four hours) when it is next seen playing.
@@ -941,7 +955,7 @@ export async function callTool(env, name, args, budget) {
       const device = said ? rooms.find((r) => r.toLowerCase() === said.toLowerCase()) ?? null : null;
       if (said && !device) throw new Error(`no speaker called "${said.slice(0, 40)}". The speakers: ${rooms.join(", ")}.`);
       const x = await playNow(words, { catalog: catalogFor(env, "spotify"), rooms, fallback: device ?? fallbackDevice(env) ?? null,
-        places: playNowPlaces(parseEndless(env)) });
+        places: await playNowPlacesNow(env) });
       const base = { kind: x.kind, ...(x.dj ? { dj: findDj(env, x.dj)?.name ?? x.dj } : {}), ...(x.place ? { preset: x.place.button } : {}),
         title: x.title, ...(x.by ? { by: x.by } : {}), device: x.device, songs: x.songs.map((t) => `${t.name} — ${t.artist}`) };
       if (x.kind === "dj") {
@@ -1078,6 +1092,7 @@ export async function callTool(env, name, args, budget) {
         if (file) {
           if ((st.runs ?? 0) >= (cfg?.dailyRuns ?? 12)) return { abort: true, status: "day-cap" };
           endlessFile(st, file, bells);
+          s.pending = file.id;
         }
         st.sessions[bkey] = s;
         return { status: "ok" };
@@ -2507,7 +2522,7 @@ export async function callTool(env, name, args, budget) {
         ...(firstGuest ? { first_set: `This requests preset was empty: likely the house's first set, and preset ${firstGuest.btn} ` +
           `may not be saved on any speaker yet, so pressing it would play whatever was there before. ${begun?.started ? "It is playing now: tell"
             : `Start the set now with play_playlist rather than saying "press ${firstGuest.btn}", and tell`} the user how to keep it: while it plays, ` +
-          `in the WiiM Home app, hold ${firstGuest.btn} on that speaker (the house's setup page shows the same).` } : {}),
+          `in the WiiM Home app, choose that speaker, tap the song bar at the bottom, then "…", then Preset, then ${firstGuest.btn} (the house's setup page shows the same).` } : {}),
       };
     }
 
@@ -2632,6 +2647,10 @@ export async function callTool(env, name, args, budget) {
       }
       let confirmed = 0;
       let uncertain = 0;
+      // The mark of the last whole write (room.js) no longer describes the
+      // list: left there, the next read said somebody had edited it by hand
+      // (2026-12-24). No mark makes no claim.
+      const unmark = () => programsKV(env).delete(`mark:${pl.id}`).catch(() => { /* one wrong warning */ });
       try {
         for (let i = 0; i < args.uris.length; i += cat.batch) {
           const batch = args.uris.slice(i, i + cat.batch);
@@ -2641,6 +2660,7 @@ export async function callTool(env, name, args, budget) {
           uncertain = 0;
         }
       } catch (e) {
+        if (confirmed || uncertain) await unmark();
         // THE HOUSE'S WEEK (week.js): what is confirmed landed is this week's;
         // a batch that may or may not have is not logged.
         if (confirmed) await logWeek(env, { uris: args.uris.slice(0, confirmed), catalog: cat.name, playlist: pl.id, check: false });
@@ -2664,6 +2684,7 @@ export async function callTool(env, name, args, budget) {
           // A count is a courtesy; the append already succeeded.
         }
       }
+      await unmark();
       // The tile summary's count and runtime just changed. The ask is KEPT:
       // an extended set still answers the request it was cut for.
       await dropTile(env, pl.id);
@@ -3113,6 +3134,18 @@ export async function callTool(env, name, args, budget) {
                 "alone. Call again with confirm: true if that is what they want.",
         };
       }
+      // THE REQUEST IT WAS KEPT FROM forgets the page, as the Shelf's delete
+      // does (routes.js, 2026-12-24): its row went on naming a page that 404s.
+      // A row already pruned is clean. Before the delete, so it can be tried again.
+      if (rec.requestId && env.STATION) {
+        let cleared = null;
+        try { cleared = await station(env, "keep-removed", { id: rec.requestId }); } catch { /* said below */ }
+        if (!cleared?.ok && cleared?.code !== "unknown-request") {
+          throw new Error(
+            `"${rec.title}" was kept from a request, and the house's request list did not answer just now. ` +
+            "NOTHING WAS CHANGED: the page is still up. Try again in a little while.");
+        }
+      }
       // ITS OWN SPOTIFY PLAYLIST (listen.js) leaves the library first: once
       // the record is gone nothing knows its id. Spotify not answering keeps
       // the page, so the call can be made again.
@@ -3120,7 +3153,7 @@ export async function callTool(env, name, args, budget) {
       if (hadListen && !(await dropListen(env, rec, budget))) {
         throw new Error(
           `"${rec.title}" has a Spotify playlist of its own, and Spotify would not take it out ` +
-          "of the library just now. NOTHING WAS CHANGED: the page is still up. Try again in a little while.");
+          `of the library just now. ${rec.requestId ? "Nothing was deleted" : "NOTHING WAS CHANGED"}: the page is still up. Try again in a little while.`);
       }
       await kv.delete(`program:${args.id}`);
       // A pointer to a program that no longer exists would make read_playlist
@@ -3672,7 +3705,7 @@ export async function callTool(env, name, args, budget) {
       const press = btnNow ? `press ${btnNow}` : "press the archive button";
       const START_WORDS = {
         ok: `Started on the ${start?.on}: the home helper pressed ${btnNow}.`,
-        "helper-off": `The home helper on the Chromebook is off, so it could not be started: ${press} on the WiiM.`,
+        "helper-off": `The home helper is off, so it could not be started: ${press} on the WiiM.`,
         "not-wiim": `The ${start?.on} is not a WiiM, so it cannot play the archive: ${press} on a WiiM.`,
       };
 

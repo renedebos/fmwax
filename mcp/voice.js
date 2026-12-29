@@ -255,7 +255,7 @@ export function parseToolCall(body, allowed) {
 // A set asked of a DJ (MC-36) names its speaker too: the house starts it there
 // when it lands. So does a press (MC-39): the WiiM it is pressed on.
 // And a move (deploy 2): the speaker it moves to.
-const STARTS = new Set(["play_playlist", "play_program", "play_uris", "ask_dj", "press_preset", "move_music"]);
+const STARTS = new Set(["play_playlist", "play_program", "play_uris", "play_endless", "play_now", "ask_dj", "press_preset", "move_music"]);
 const SPEAKER_TOOLS = new Set([...STARTS, "playback_control"]);
 export function speakerRule(name, args, devices) {
   if (!SPEAKER_TOOLS.has(name)) return null;
@@ -515,7 +515,7 @@ A DJ NAMED TO PLAY is play_endless with \`dj\` and \`device\`: "play Hank",
 "put on Gatefold in the kitchen", "<DJ>, play endless", "keep Hank going on the
 Ultra", "make Gatefold the guest DJ". The house DJs play their own
 preset, as its key would — no new set, no DJ run; anyone else becomes the
-GUEST DJ on preset 3 and starts at once from their newest program (or makes
+GUEST DJ, on the guest DJ's preset, and starts at once from their newest program (or makes
 an opening, about four minutes). ${now ? `A DJ named WITH WORDS and no length
 ("Hank, some 70s soul", "Sessions, acoustic grunge", "Deep Dive, Prince") is
 this call with \`words\` too: it plays now, a house DJ's own preset steered
@@ -588,7 +588,7 @@ function pressRule(wiims) {
   if (!wiims.length) return "";
   return `# Preset buttons on a WiiM (${wiims.join(", ")})
 "Press 6", "preset 12 on the Ultra", "button 2" is press_preset with \`n\`.
-A preset asked for by what is saved on it ("put on Radio Paradise", "KQED")
+A preset asked for by what is saved on it ("put on Radio Paradise", "WNYC")
 is press_preset with \`name\`, as the person said it. It is pressed on the
 WiiM as its remote would: whatever the key holds plays, with any settings
 saved with it (never promise an EQ).
@@ -700,7 +700,8 @@ Use "${defaultDevice}" unless the person named another. Every speaker is
 equal; none needs special permission.
 
 # Discovery
-"Something new" or "what has X put out" is recently_played for what has been
+("Play something new", with no artist, is New Arrivals where the steering rules
+above name them.) Otherwise "something new" or "what has X put out" is recently_played for what has been
 on, search_tracks for what exists, and web search for what is recent; then
 offer, do not play, until the person says yes.`;
 }

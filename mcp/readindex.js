@@ -51,6 +51,9 @@ const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ")
 export const pieceKey = (source, item) => (source === "guardian" ? (item?.id ? `g:${item.id}` : null) : (item?.url ? `w:${item.url}` : null));
 export const pieceKeyOk = (pk) => typeof pk === "string" && pk.length <= 300 && /^(g:[a-z0-9-]+(\/[a-z0-9-]+){2,8}|w:https:\/\/\S+)$/.test(pk);
 
+// undefined when the store did not answer, null when there is no list: a list
+// that was not read is never written back (the review, 2026-12-24: one missed
+// read left the removed and kept lists with only the newest piece).
 async function read(kv, key, shape = "list") {
   try {
     const v = await kv.get(key, { type: "json" });
@@ -84,7 +87,9 @@ async function weekDjs(env) {
 // The DJs list, learnt: the week's DJs for the artists in `keys` added to
 // what was known. Written only when something was learnt.
 async function learnDjs(env, kv, keys, known = undefined) {
-  const map = known === undefined ? (await read(kv, DJS, "map")) ?? {} : known ?? {};
+  const list = known === undefined ? await read(kv, DJS, "map") : known;
+  if (list === undefined) return {};
+  const map = list ?? {};
   const week = await weekDjs(env);
   if (!week) return map;
   let changed = false;
@@ -122,7 +127,8 @@ export async function indexGuardian(env, artist, name, items, at = new Date().to
   if (!key || !items?.length) return;
   const kv = programsKV(env);
   try {
-    await put(kv, GUARDIAN, (await read(kv, GUARDIAN)) ?? [], (e) => e.key === key, { key, at, name: first(artist), guardian: name, items });
+    const list = await read(kv, GUARDIAN);
+    if (list !== undefined) await put(kv, GUARDIAN, list ?? [], (e) => e.key === key, { key, at, name: first(artist), guardian: name, items });
     await learnDjs(env, kv, [key]);
   } catch { /* listed next time */ }
 }
@@ -295,7 +301,9 @@ export async function readingAct(env, { act, pk = "", slug = "" }) {
       return "unsearched";
     }
     if (!pieceKeyOk(pk)) return "gone";
-    const kept = (await read(kv, KEPT)) ?? [];
+    const keptL = await read(kv, KEPT);
+    if (keptL === undefined) return "failed";
+    const kept = keptL ?? [];
     if (act === "unkeep") {
       if (!kept.some((k) => k.pk === pk)) return "gone";
       await kv.put(KEPT, JSON.stringify(kept.filter((k) => k.pk !== pk)));
@@ -313,7 +321,9 @@ export async function readingAct(env, { act, pk = "", slug = "" }) {
       return "kept";
     }
     if (act === "remove") {
-      const hidden = (await read(kv, HIDDEN)) ?? [];
+      const hiddenL = await read(kv, HIDDEN);
+      if (hiddenL === undefined) return "failed";
+      const hidden = hiddenL ?? [];
       if (!hidden.includes(pk)) {
         if (hidden.length >= HIDDEN_MAX) return "full";
         await kv.put(HIDDEN, JSON.stringify([pk, ...hidden]));

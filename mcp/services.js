@@ -226,15 +226,45 @@ export const SERVICES = {
 // freely; KV is the durable copy.
 export const cachedAccess = {}; // service -> { token, expiresAt }
 
+// A NEW TOKEN IS NEVER LOST TO A FAILED WRITE (the review, 2026-12-24). The
+// service ends the old refresh token as it hands over the new one, so when KV
+// refused the write (the day's thousand spent, two writes in a second) the
+// next refresh sent a dead token and the house called itself signed out. Now
+// the new record is kept in this isolate first, the write is tried twice, and
+// a record KV still will not take goes to the station object (station.js,
+// tokenKeep), under the fingerprint of the token KV holds. It counts only
+// while KV holds that one: a reconnect, or a write that landed, supersedes it.
+// THE COST: one question to the object before a refresh, so about one an hour
+// and none while the stored access token is good. A fresh isolate has no
+// other way to know, and KV, the store that failed, cannot carry the word.
+export const keptTokens = {}; // service -> { follows, rec }, what neither store has taken yet
+const FOLLOWS = Symbol("follows"); // on a loaded record, never in its JSON: the mark of the token KV holds
+const KV_AGAIN_MS = 1100; // KV takes one write a second to a key
+
+const accessGood = (rec, service) => !!rec?.access_token && Number(rec.expires_at) > Date.now() + 60_000
+  && rec.access_token !== refusedAccess[service];
+
 export async function loadTokens(env, service) {
-  const stored = await tokensKV(env).get(service, { type: "json" });
-  if (stored?.refresh_token) return stored;
-  // First run: seed durable storage from the bootstrap secret.
-  const { refresh } = SERVICES[service];
-  if (!env[refresh]) {
-    throw new Error(`no ${service} refresh token in KV and ${refresh} is unset — see mcp/README.md`);
+  let stored = await tokensKV(env).get(service, { type: "json" });
+  if (!stored?.refresh_token) {
+    // First run: seed durable storage from the bootstrap secret.
+    const { refresh } = SERVICES[service];
+    if (!env[refresh]) {
+      throw new Error(`no ${service} refresh token in KV and ${refresh} is unset — see mcp/README.md`);
+    }
+    stored = { refresh_token: env[refresh] };
   }
-  return { refresh_token: env[refresh] };
+  if (accessGood(stored, service)) return stored;
+  const follows = await tokenMark(stored.refresh_token);
+  const mine = keptTokens[service];
+  if (mine?.follows === follows) return { ...mine.rec, [FOLLOWS]: follows };
+  if (!env.STATION) return stored;
+  try {
+    const got = await station(env, "token-read", { service, follows }, { unbudgeted: true });
+    // Marked even when it is passed over, so the next good write lets it go.
+    if (got?.held) return { ...(got.rec ?? stored), [FOLLOWS]: follows };
+  } catch { /* the object is away: KV's record, as before */ }
+  return stored;
 }
 
 // Concurrent lanes must not each start their own refresh: PKCE rotates the
@@ -265,9 +295,8 @@ export async function getAccessToken(env, service = "spotify") {
   if (!refreshInFlight[service]) {
     refreshInFlight[service] = (async () => {
       const stored = await loadTokens(env, service);
-      const at = Number(stored.expires_at);
-      if (stored.access_token && at > Date.now() + 60_000 && stored.access_token !== refusedAccess[service]) {
-        cachedAccess[service] = { token: stored.access_token, expiresAt: at };
+      if (accessGood(stored, service)) {
+        cachedAccess[service] = { token: stored.access_token, expiresAt: Number(stored.expires_at) };
         return stored.access_token;
       }
       return refreshAccessToken(env, service, stored);
@@ -285,6 +314,7 @@ export async function refreshAccessToken(env, service, stored = null, retried = 
   // token and is tried.
   const out = service === "spotify" ? await signedOutNote(env) : null;
   if (out?.rt && out.rt === await tokenMark(tokens.refresh_token)) throw signedOutError(out);
+  const follows = tokens[FOLLOWS] ?? await tokenMark(tokens.refresh_token);
   const body = new URLSearchParams({
     grant_type: "refresh_token",
     refresh_token: tokens.refresh_token,
@@ -322,6 +352,12 @@ export async function refreshAccessToken(env, service, stored = null, retried = 
     if (service === "spotify" && r.status === 400 && /invalid_grant/.test(text)) {
       throw signedOutError(await stampSignedOut(env, tokens.refresh_token, text));
     }
+    // Busy or in trouble (429, 5xx) is not a lost login: nothing to sign in again for.
+    if (r.status === 429 || r.status >= 500) {
+      const busy = new Error(`${service === "tidal" ? "Tidal" : "Spotify"} did not answer the sign-in just now (${r.status}). Nothing was done: try again in a minute.`);
+      busy.status = r.status;
+      throw busy;
+    }
     throw new Error(
       `${service} token refresh failed: ${r.status} ${text} — re-run login ` +
       `locally and push a fresh ${svc.refresh}`);
@@ -330,26 +366,57 @@ export async function refreshAccessToken(env, service, stored = null, retried = 
   // PKCE rotates refresh tokens. Persist the new one or the next call breaks.
   const refresh_token = fresh.refresh_token || tokens.refresh_token;
   const expiresAt = Date.now() + (fresh.expires_in ?? 3600) * 1000;
+  // In memory before anything that can fail or be cut off. The sign-in's date
+  // and account ride along (`login_at`, `account`).
+  cachedAccess[service] = { token: fresh.access_token, expiresAt };
+  const rec = { ...tokens, refresh_token, access_token: fresh.access_token, expires_at: expiresAt };
+  if (refresh_token !== tokens.refresh_token || keptTokens[service]) keptTokens[service] = { follows, rec };
   // A RECONNECT WHILE THIS REFRESH WAS ON THE WIRE (MC-31 stage 0b). Writing
   // the old login's rotated token over the new one would put the house back
   // on the login that is about to end, under the new one's date. A record
-  // stamped with a different sign-in is left as it is.
-  if (service === "spotify") {
-    let cur = null;
-    try { cur = await tokensKV(env).get(service, { type: "json" }); } catch { cur = null; }
-    if (cur?.login_at && cur.login_at !== tokens.login_at) {
-      const at = Number(cur.expires_at);
-      cachedAccess[service] = cur.access_token && at > Date.now() + 60_000
-        ? { token: cur.access_token, expiresAt: at } : { token: fresh.access_token, expiresAt };
-      return cachedAccess[service].token;
+  // stamped with a different sign-in is left as it is. Asked again before the
+  // second write: the first may have failed because a reconnect had just
+  // written the same key.
+  let written = false;
+  for (let go = 0; go < 2 && !written; go++) {
+    if (go) await new Promise((done) => setTimeout(done, KV_AGAIN_MS));
+    if (service === "spotify") {
+      let cur = null;
+      try { cur = await tokensKV(env).get(service, { type: "json" }); } catch { cur = null; }
+      if (cur?.login_at && cur.login_at !== tokens.login_at) {
+        delete keptTokens[service];
+        const at = Number(cur.expires_at);
+        cachedAccess[service] = cur.access_token && at > Date.now() + 60_000
+          ? { token: cur.access_token, expiresAt: at } : { token: fresh.access_token, expiresAt };
+        return cachedAccess[service].token;
+      }
     }
+    try {
+      await tokensKV(env).put(service, JSON.stringify(rec));
+      written = true;
+    } catch { /* tried once more, then kept in the object */ }
   }
-  // The sign-in's date and account ride along (`login_at`, `account`).
-  const { access_token: _a, expires_at: _e, refresh_token: _r, ...kept } = tokens;
-  await tokensKV(env).put(service, JSON.stringify({ ...kept, refresh_token, access_token: fresh.access_token, expires_at: expiresAt }));
+  if (written) {
+    delete keptTokens[service];
+    // One that will not go is superseded all the same: KV holds another token.
+    if (tokens[FOLLOWS]) { try { await station(env, "token-drop", { service }, { unbudgeted: true }); } catch { /* passed over */ } }
+  } else await keepTokens(env, service);
   if (out) await clearSignedOut(env);
-  cachedAccess[service] = { token: fresh.access_token, expiresAt };
-  return cachedAccess[service].token;
+  return fresh.access_token;
+}
+
+// What KV would not take, to the station object. Whatever happens here, the
+// caller has a good access token and goes on; if the object fails too, this
+// isolate still holds the record and tries both again at its next refresh.
+// The log names the service and never a token.
+async function keepTokens(env, service) {
+  const mine = keptTokens[service];
+  let kept = !mine; // the refresh token did not change: nothing to lose
+  if (mine && env.STATION) {
+    try { kept = (await station(env, "token-keep", { service, ...mine }, { unbudgeted: true }))?.ok === true; } catch { kept = false; }
+    if (kept) delete keptTokens[service];
+  }
+  console.log(`tokens:kv-write-failed ${service} ${!mine ? "same-refresh-token" : kept ? "kept-in-station" : "in-memory-only"}`);
 }
 
 // Spotify's /me/player returns `item: null` for a podcast episode unless it is
@@ -443,7 +510,7 @@ export async function playerState(env, { deadlineMs = 0 } = {}) {
     // renders and playback alike, where resolveDevice may never be called at
     // all. Without recording it, a speaker renamed while healthy would come
     // back under its OLD name the next time the fault returned.
-    await rememberDeviceName(env, st.device.id, st.device.name);
+    await later(env, rememberDeviceName(env, st.device.id, st.device.name));
     const shown = await deviceDisplayName(env, st.device);
     // `published`: the name as Spotify gave it, kept beside the one shown.
     // A WiiM under its own id is a WiiM that has sat idle, and what it plays
@@ -453,11 +520,16 @@ export async function playerState(env, { deadlineMs = 0 } = {}) {
   // When this was read, for where the song is (the now panel's progress
   // line, 2026-10-13); a kept answer carries it too.
   if (st && typeof st === "object" && st.item) st.readAt = startedAt;
-  await keepPlayer(env, startedAt, st);
+  // Nobody waits for the keeping (2026-12-24). One that lands late cannot
+  // bring an old answer back: a playback write is followed by a forget that IS
+  // waited for, and the ledger refuses a read begun before it (playerPutDoc).
+  await later(env, keepPlayer(env, startedAt, st));
   return st;
 }
 
-export async function spotify(env, method, path, { params, body, raw, signal } = {}) {
+// `forget: false`: a playback write whose caller follows it at once with
+// another that forgets the kept answer (startInOrder, playback.js).
+export async function spotify(env, method, path, { params, body, raw, signal, forget = true } = {}) {
   const url = new URL(SPOTIFY_API + path);
   for (const [k, v] of Object.entries(params ?? {})) {
     if (v !== undefined && v !== null) url.searchParams.set(k, v);
@@ -466,6 +538,10 @@ export async function spotify(env, method, path, { params, body, raw, signal } =
   // the one Spotify endpoint that is not JSON is the cover upload, which
   // takes a bare base64 JPEG under image/jpeg.
   const token = await getAccessToken(env);
+  // A WRITE WITH NO CLEAR ANSWER (2026-12-24): lost on the way, or a 5xx.
+  // Spotify may have made it, so the error is marked and the playlist door
+  // looks (playlists.js). A refused one, or one never sent, was not made.
+  const unsure = (e) => { if (method !== "GET" && !e?.budgetExhausted) e.unsure = true; throw e; };
   const r = await subrequest(env, url, {
     method,
     headers: {
@@ -479,7 +555,7 @@ export async function spotify(env, method, path, { params, body, raw, signal } =
     // without one keeps an outbound connection — a limited resource here —
     // busy on an answer nobody will read.
     ...(signal ? { signal } : {}),
-  });
+  }).catch(unsure);
   // The first successful MUTATION is this invocation's point of no return, and
   // not only for playlist writes: a play PUT has already changed the room. After
   // one, refusing a later call would report "nothing was written" over a change
@@ -496,16 +572,17 @@ export async function spotify(env, method, path, { params, body, raw, signal } =
   if (r.ok && method !== "GET" && env.__budget) env.__budget.critical = true;
   // Any playback write makes the kept answer wrong (MC-29): one place for
   // every play, pause, skip, move, volume and shuffle, the tools' included.
-  if (r.ok && method !== "GET" && path.startsWith("/me/player")) await forgetPlayer(env);
+  if (forget && r.ok && method !== "GET" && path.startsWith("/me/player")) await forgetPlayer(env);
 
   if (r.status === 204) return {};
-  const text = await r.text();
+  const text = await r.text().catch(unsure);
   if (!r.ok) {
     const retryAfter = Number(r.headers.get("retry-after")) || 0;
     const err = new Error(`${method} ${path} -> ${r.status} ${text}` +
       (r.status === 429 ? ` (Spotify says retry after ${retryAfter || "an unstated number of"} seconds)` : ""));
     err.status = r.status;
     err.retryAfter = retryAfter;
+    if (r.status >= 500 && method !== "GET") err.unsure = true;
     // A token Spotify no longer honours is not used again: the next call
     // refreshes. This call is not sent twice (its caller's budget is its own).
     if (r.status === 401) dropRefused("spotify", token);
@@ -770,6 +847,18 @@ export function placeOf(env, dj, cat = null) {
 
 // ------------------------------------------------------------------ helpers
 
+// A NOTE TO THE HOUSE ITSELF THAT NOBODY WAITS FOR (2026-12-24): kept alive
+// past the answer by the request's own waitUntil (worker.js, `__after`), so it
+// is never cut off. Where there is no such place (the cron, a test without a
+// ctx) the promise comes back and the caller's `await later(…)` waits, as it
+// always did. Only for work that already swallows its own failure: a failure
+// somebody would have been told of is awaited, never handed here.
+export function later(env, work) {
+  if (typeof env?.__after !== "function") return work;
+  env.__after(work);
+  return undefined;
+}
+
 // The WiiM drops its friendly name and advertises its raw hex id instead —
 // observed twice in one day. While that is true, DEFAULT_DEVICE stops resolving
 // and EVERY request that does not name a device fails.
@@ -804,7 +893,8 @@ export async function resolveDevice(env, name) {
     (parts.length === 1 ? parts[0] : undefined);
 
   if (byName) {
-    await rememberDevice(env, needle, byName.id, byName.name);
+    // For the next time its name is gone, so the Play does not wait for it.
+    await later(env, rememberDevice(env, needle, byName.id, byName.name));
     return { id: byName.id, warning: null };
   }
 

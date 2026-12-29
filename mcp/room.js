@@ -369,7 +369,15 @@ export async function readReadings(env, boxes) {
   const out = {};
   await Promise.all(boxes.map(async (sp) => {
     let rec = null;
-    try { rec = await programsKV(env).get(readingKey(sp.slug), { type: "json" }); } catch { rec = null; }
+    // Once while a page is drawn (`__once`, station.js), and a copy each.
+    const once = env.__once, k = readingKey(sp.slug);
+    try {
+      if (!once) rec = await programsKV(env).get(k, { type: "json" });
+      else {
+        if (!once.has(k)) once.set(k, programsKV(env).get(k));
+        rec = JSON.parse(await once.get(k));
+      }
+    } catch { rec = null; }
     out[sp.slug] = rec && typeof rec === "object" && Array.isArray(rec.presets) ? rec : null;
   }));
   return out;
@@ -396,6 +404,7 @@ export async function keepReading(env, box, text, by = "shortcut") {
   }
   const at = new Date().toISOString();
   try {
+    env.__once?.delete(readingKey(box.slug));
     await programsKV(env).put(readingKey(box.slug), JSON.stringify({ at, speaker: box.name, presets, by }));
   } catch {
     return { ok: false };

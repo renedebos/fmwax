@@ -21,8 +21,8 @@ export const LEVELS = [
     needs: "Nothing more.", needsShort: "Needs nothing more", time: "a few minutes per added preset",
     sub: "Optional · needs nothing more · a few minutes per added preset" },
   { key: "endless", n: 3, name: "Endless", title: "Level 3 · Endless",
-    gets: "Your DJ presets add songs by themselves for as long as you listen. A guest DJ preset for any DJ. Ask from the DJ pages in your house's app.",
-    short: "Your DJ presets add songs by themselves for as long as you listen.",
+    gets: "Your DJ presets add songs by themselves while you listen. A guest DJ preset for any DJ. Ask from the DJ pages in your house's app.",
+    short: "Your DJ presets add songs by themselves while you listen.",
     needs: "A paid plan: Claude Pro or ChatGPT Plus (or higher).", needsShort: "Needs Claude Pro or ChatGPT Plus", time: "30 to 45 minutes",
     sub: "Optional · needs Claude Pro or ChatGPT Plus · 30 to 45 minutes" },
 ];

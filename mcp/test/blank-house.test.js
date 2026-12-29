@@ -37,7 +37,7 @@ test("a set written onto an empty requests preset tells Claude to start it and h
     const out = await __test.callTool(blank(), "replace_playlist", { playlist: "guest on spotify", uris: ["spotify:track:aaa"] }, { remaining: 40 });
     assert.match(out.first_set, /likely the house's first set, and preset 1/);
     assert.match(out.first_set, /Start the set now with play_playlist rather than saying "press 1"/);
-    assert.match(out.first_set, /hold 1 on that speaker/);
+    assert.match(out.first_set, /tap the song bar at the bottom, then "…", then Preset, then 1 /);
   } finally { f.restore(); }
   const g = installFetch({ contents: ["spotify:track:old"] });
   try {

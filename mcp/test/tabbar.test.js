@@ -772,3 +772,31 @@ test("no function in the now bar's script shadows the script's own top-level nam
   assert.ok(top.has("one") && top.has("two"), "the check sees the script's names");
   assert.deepEqual(clashes, [], `shadowed: ${clashes.join(", ")}`);
 });
+
+// THE TAPPED TAB ANSWERS AT ONCE (the speed review, 2026-12-24): nothing on
+// the bar moved until the next page drew. The mark moves on the tap, and goes
+// back if this page stays or the phone's Back brings it back.
+test("a tapped tab lights at once, and the mark goes back if the page stays or is come back to", async () => {
+  const { nowBar } = await import("../programs.js");
+  const js = nowBar({ base: "/buttons/k" }).match(/<script>([\s\S]*?)<\/script>/)[1];
+  const src = js.match(/\(function \(\) \{\s*var lit[\s\S]*?\n  \}\)\(\);/)?.[0];
+  assert.ok(src, "the bar's script carries it");
+  const tabs = ["speakers", "djs", "shelf"].map((id) => ({ id, on: id === "speakers",
+    classList: { toggle(c, v) { assert.equal(c, "on"); tabs.find((t) => t.id === id).on = v; } } }));
+  const heard = {}, waits = new Map(); let n = 0;
+  vm.runInNewContext(src, {
+    document: { querySelector: () => tabs.find((t) => t.on), querySelectorAll: () => tabs, addEventListener: (k, fn) => { heard[k] = fn; } },
+    window: { addEventListener: (k, fn) => { heard[k] = fn; } },
+    setTimeout: (fn) => { waits.set(++n, fn); return n; }, clearTimeout: (id) => waits.delete(id), Array });
+  const lit = () => tabs.filter((t) => t.on).map((t) => t.id).join();
+  const tap = (i, more = {}) => heard.click({ button: 0, target: { closest: () => (i == null ? null : tabs[i]) }, ...more });
+  tap(null); assert.equal(lit(), "speakers", "a tap elsewhere moves nothing");
+  tap(1, { ctrlKey: true }); tap(1, { defaultPrevented: true });
+  assert.equal(lit(), "speakers", "nor one that opens no page here");
+  tap(1); assert.equal(lit(), "djs");
+  tap(2); assert.equal(lit(), "shelf", "a second tap moves it on");
+  assert.equal(waits.size, 1, "one wait at a time");
+  [...waits.values()][0](); assert.equal(lit(), "speakers", "the page stayed: back to its own tab");
+  tap(1); heard.pageshow({ persisted: false }); assert.equal(lit(), "djs");
+  heard.pageshow({ persisted: true }); assert.equal(lit(), "speakers", "and so on Back");
+});

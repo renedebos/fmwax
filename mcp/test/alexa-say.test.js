@@ -198,7 +198,7 @@ test("What to say, at its own address: Talk and the skill where the house has th
 });
 
 test("its time: the hour today, the day too before, in the house's zone", () => {
-  const now = Date.parse("2026-11-09T03:40:00Z"); // 19:40 on Nov 8 in San Francisco
+  const now = Date.parse("2026-11-09T03:40:00Z"); // 19:40 on Nov 8 in the house
   assert.equal(crateWhen(Date.parse("2026-11-09T03:35:00Z"), "America/Los_Angeles", now), "19:35");
   assert.equal(crateWhen(Date.parse("2026-11-08T03:35:00Z"), "America/Los_Angeles", now), "Nov 7, 19:35");
 });

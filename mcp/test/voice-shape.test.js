@@ -94,7 +94,7 @@ test("a tool call is a name on the list and a JSON object of arguments", () => {
 
 test("a start names its speaker; every speaker on the list is equal", () => {
   // Starts without a device: refused with the question the model can say aloud.
-  for (const name of ["play_playlist", "play_program", "play_uris"]) {
+  for (const name of ["play_playlist", "play_program", "play_uris", "play_endless", "play_now"]) {
     assert.match(speakerRule(name, {}, DEVICES), /Which speaker\?/, name);
     assert.match(speakerRule(name, { device: "" }, DEVICES), /Which speaker\?/);
   }

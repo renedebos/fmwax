@@ -5,7 +5,7 @@ import { __test } from "../worker.js";
 import { makeEnv, installFetch, track, PL, PID, TPID, buttons } from "./harness.js";
 import { PERSONAS } from "../djs.js";
 
-const { snapshotPlaylist, replacePlaylistSafely, listSnapshots, callTool, snapKey, undoToSnapshot } = __test;
+const { snapshotPlaylist, replacePlaylistSafely, listSnapshots, callTool, snapKey, undoToSnapshot, TOOLS } = __test;
 
 const uris = (...ids) => ids.map((i) => `spotify:track:${i}`);
 
@@ -69,6 +69,46 @@ test("backups are versioned, so a second write does not bury the first", async (
     const oldest = await env.PROGRAMS.get(keys[1], { type: "json" });
     assert.deepEqual(oldest.uris, uris("a"));
   } finally { f.restore(); }
+});
+
+// The first answers to a read of the playlist, given by hand; then the fake's.
+function firstReads(...answers) {
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const items = (init.method ?? "GET") === "GET" && /\/playlists\/[^/]+\/items$/.test(new URL(String(url)).pathname);
+    return items && answers.length ? answers.shift()() : inner(url, init);
+  };
+}
+
+test("a read that is not the whole playlist is no backup: nothing is written over it", async () => {
+  const cases = {
+    "a 200 with nothing in it": [() => new Response("")],
+    "a 200 that is a web page": [() => new Response("<html></html>")],
+    "a short page, then an empty one": [() => Response.json({ total: 3, items: [{ item: track("a") }] }), () => Response.json({ total: 3, items: [] })],
+  };
+  for (const [name, answers] of Object.entries(cases)) {
+    const f = installFetch({ contents: [track("a"), track("b"), track("c")] });
+    try {
+      firstReads(...answers);
+      const env = makeEnv();
+      await assert.rejects(() => replacePlaylistSafely(env, { pl: PL, uris: uris("x"), budget: null }), /no list of songs|could not be read in full/, name);
+      assert.deepEqual(f.state.contents.map((t) => t.uri), uris("a", "b", "c"), name);
+      assert.deepEqual(await listSnapshots(env, PID), [], name);
+    } finally { f.restore(); }
+  }
+});
+
+test("an empty playlist, a podcast and a song no longer available are still backed up and rewritten", async () => {
+  const gone = { ...track("gone"), is_playable: false, available_markets: [] };
+  const show = { uri: "spotify:episode:e1", type: "episode", name: "An episode" };
+  for (const contents of [[], [track("a"), gone, show]]) {
+    const f = installFetch({ contents });
+    try {
+      const out = await replacePlaylistSafely(makeEnv(), { pl: PL, uris: uris("x"), budget: null });
+      assert.equal(out.ok, true);
+      assert.deepEqual(out.snapshot.uris, contents.map((t) => t.uri));
+    } finally { f.restore(); }
+  }
 });
 
 // ------------------------------------------------------- write and rollback
@@ -234,18 +274,37 @@ test("restore with confirm puts the old tracks back", async () => {
   } finally { f.restore(); }
 });
 
-test("restoring twice steps back rather than toggling", async () => {
+test("restoring twice toggles, as the tool says, and an older copy is reached by its key", async () => {
   const f = installFetch({ contents: [track("first")] });
   try {
     const env = makeEnv();
     const b = () => ({ remaining: 40 });
+    const held = () => f.state.contents.map((t) => t.uri);
     await callTool(env, "replace_playlist", { playlist: "scratch", uris: uris("second") }, b());
     await callTool(env, "replace_playlist", { playlist: "scratch", uris: uris("third") }, b());
     await callTool(env, "restore_playlist", { playlist: "scratch", confirm: true }, b());
-    assert.deepEqual(f.state.contents.map((t) => t.uri), uris("second"));
-    const keys = await listSnapshots(env, PID);
-    const oldest = await env.PROGRAMS.get(keys[keys.length - 1], { type: "json" });
-    assert.deepEqual(oldest.uris, uris("first"), "the original is still reachable");
+    assert.deepEqual(held(), uris("second"));
+    await callTool(env, "restore_playlist", { playlist: "scratch", confirm: true }, b());
+    assert.deepEqual(held(), uris("third"));
+    const { other_saved_copies: others } = await callTool(env, "restore_playlist", { playlist: "scratch" }, b());
+    await callTool(env, "restore_playlist", { playlist: "scratch", confirm: true, snapshot: others.at(-1) }, b());
+    assert.deepEqual(held(), uris("first"));
+    assert.doesNotMatch(TOOLS.find((t) => t.name === "restore_playlist").description, /rather than toggling/);
+  } finally { f.restore(); }
+});
+
+test("an append is not told as somebody's edit by hand; a real edit after a write still is", async () => {
+  const f = installFetch({ contents: [track("a")] });
+  try {
+    const env = makeEnv();
+    const b = () => ({ remaining: 40 });
+    const read = () => callTool(env, "read_playlist", { playlist: "scratch" }, b());
+    await callTool(env, "replace_playlist", { playlist: "scratch", uris: uris("b", "c") }, b());
+    await callTool(env, "append_to_playlist", { playlist: "scratch", uris: uris("d") }, b());
+    assert.equal((await read()).hand_edited, undefined);
+    await callTool(env, "replace_playlist", { playlist: "scratch", uris: uris("b", "c") }, b());
+    f.state.contents.push(track("mine"));
+    assert.ok((await read()).hand_edited);
   } finally { f.restore(); }
 });
 
@@ -2361,5 +2420,68 @@ test("list_requests says which notes a writer's kept set gets", async () => {
     assert.equal(by["r-old"].notes, "long", "the rule until the choice existed");
     assert.equal("notes" in by["r-hank"], false, "one line of intro, no notes");
     assert.equal("notes" in by["r-unkept"], false, "nothing kept, nothing written");
+  } finally { f.restore(); }
+});
+
+// ------------------------------------------ a write whose answer was lost
+
+// The first write to the playlist is made (or not) and then answered badly.
+function badAnswer({ made, answer, reads = null }) {
+  const inner = globalThis.fetch;
+  let armed = true;
+  globalThis.fetch = async (url, init = {}) => {
+    const items = /\/playlists\/[^/]+\/items$/.test(new URL(String(url)).pathname);
+    if (items && init.method === "PUT" && armed) {
+      armed = false;
+      if (made) await inner(url, init);
+      return answer();
+    }
+    if (items && !armed && reads && (init.method ?? "GET") === "GET") return reads();
+    return inner(url, init);
+  };
+}
+const lost = () => { throw new TypeError("network connection lost"); };
+const gateway = () => new Response("bad gateway", { status: 502 });
+
+test("a write Spotify made but did not answer for is told as made, and undo offers the set before it", async () => {
+  for (const answer of [gateway, lost]) {
+    const f = installFetch({ contents: [track("old")] });
+    try {
+      badAnswer({ made: true, answer });
+      const env = makeEnv();
+      const long = Array.from({ length: 120 }, (_, i) => `spotify:track:n${i}`);
+      // The first write is the last the budget had room for: the rest still lands.
+      const out = await replacePlaylistSafely(env, { pl: PL, uris: long, budget: { remaining: 3 } });
+      assert.equal(out.ok, true);
+      assert.equal(out.verified, "confirmed");
+      assert.deepEqual(f.state.contents.map((t) => t.uri), long);
+      const keys = await listSnapshots(env, PID);
+      assert.equal(keys.length, 1);
+      assert.deepEqual((await env.PROGRAMS.get(keys[0], { type: "json" })).uris, uris("old"));
+    } finally { f.restore(); }
+  }
+});
+
+test("a write lost before Spotify made it still throws as nothing written; one refused is not looked at", async () => {
+  for (const [answer, looks] of [[lost, 1], [() => new Response("no", { status: 403 }), 0]]) {
+    const f = installFetch({ contents: [track("old")] });
+    try {
+      badAnswer({ made: false, answer });
+      const budget = { remaining: 20 };
+      await assert.rejects(() => replacePlaylistSafely(makeEnv(), { pl: PL, uris: uris("x"), budget }), /previous contents are intact/);
+      assert.equal(!!budget.critical, false, "the budget counts again");
+      assert.equal(f.calls.filter((c) => c === `GET /playlists/${PID}/items`).length, 1 + looks);
+    } finally { f.restore(); }
+  }
+});
+
+test("a write nobody can settle is told as not known, with the backup's key", async () => {
+  const f = installFetch({ contents: [track("old")] });
+  try {
+    badAnswer({ made: true, answer: gateway, reads: gateway });
+    const out = await replacePlaylistSafely(makeEnv(), { pl: PL, uris: uris("x"), budget: null });
+    assert.equal(out.ok, false);
+    assert.equal(out.rolledBack, false);
+    assert.match(out.what_happened, /did not confirm the write[\s\S]*may hold the old set, the new one[\s\S]*snap:/);
   } finally { f.restore(); }
 });

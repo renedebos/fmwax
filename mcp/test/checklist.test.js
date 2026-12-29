@@ -65,7 +65,7 @@ test("presets are ticked from the helper's readings, and unknown without them", 
   const owner = { claimed_at: new Date().toISOString() };
   assert.equal(row(await setupChecklist(e, owner), "Preset 1").state, "unknown");
   await read(e, "pro-plus", [{ btn: 1, name: "Requests - Spotify", source: "Spotify" }]);
-  await read(e, "ultra", [{ btn: 1, name: "KQED-FM", source: "TuneIn" }]);
+  await read(e, "ultra", [{ btn: 1, name: "WNYC-FM", source: "TuneIn" }]);
   const half = row(await setupChecklist(e, owner), "Preset 1");
   assert.equal(half.state, "todo");
   assert.match(half.detail, /not saved yet on Ultra/);
@@ -96,8 +96,8 @@ test("the home helper is missed only once it has ever reported: every claimed ho
   await station(e, "helper-put", { doc: { boxes: {} } });
   const away = await setupChecklist(e, { claimed_at: new Date().toISOString() });
   // Its computer off is no fault (the owner, 2026-11-10: it need not stay on).
-  assert.match(row(away, "Connected").detail, /its computer is off or asleep\. It helps again once that computer is on/);
-  assert.equal(row(away, "Connected").state, "done");
+  assert.match(row(away, "Set up").detail, /its computer is off or asleep\. It helps again once that computer is on/);
+  assert.equal(row(away, "Set up").state, "done");
 });
 
 test("a done step keeps a way back to its page (the owner's second run, 2026-10-17)", async () => {
@@ -121,6 +121,10 @@ test("a done step keeps a way back to its page (the owner's second run, 2026-10-
     ["/buttons/k/djs", "Change on the DJs tab", true]);
   const saved = row(linked, "Saved on the WiiM devices");
   assert.deepEqual([saved.state, saved.href, saved.always], ["done", "/buttons/k/wiim", true]);
+  const two = await house({ AGENT_SECRET: "agent", REQUEST_ROUTINE_ID: "trig_x",
+    ENDLESS: JSON.stringify({ mode: "live", dailyRuns: 12, presets: [{ button: 2, dj: "vibe", playlist: PID, hours: 4 }, { button: 3, dj: "soul", playlist: `${PID.slice(0, -1)}9`, hours: 4 }] }) });
+  for (const box of ["pro-plus", "ultra"]) await read(two, box, [{ btn: 2, source: "Spotify", name: "Vibe" }, { btn: 3, source: "Spotify", name: "Soul" }]);
+  assert.match(row(await setupChecklist(two, { claimed_at: new Date().toISOString() }, { base: "/buttons/k" }), "Saved on the WiiM devices").detail, /^Both, on Pro Plus and Ultra/);
 });
 
 test("the house on the phone: a code for it first, the house's own link beside, counted neither way", async () => {

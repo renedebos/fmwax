@@ -3,7 +3,7 @@
 // Split out of worker.js on 2026-09-26 (consolidation).
 import { djForPlaylistId, guestForPlaylistId } from "./house.js";
 import {
-  catalogFor, playerState, programsKV, resolveDevice, spotify, withBudget,
+  catalogFor, forgetPlayer, playerState, programsKV, resolveDevice, spotify, withBudget,
 } from "./services.js";
 import { STALE_WAITS_MS, liftToLossless, playingOneOf } from "./lossless.js";
 
@@ -258,6 +258,55 @@ export async function notePlayRefused(env, device, err, again, tries = 1) {
   } catch { /* the play's outcome matters more than its record */ }
 }
 
+// THE START, IN ORDER (2026-12-24, the owner: a press is music sooner).
+// Shuffle off, PLAY, repeat off. Shuffle decides which song starts, so it
+// stays in front and is waited for. Repeat cannot touch the first song's
+// start, so it goes out once Play is taken, inside the wait before the
+// read-back; the same calls as before, one of them later. Both are best
+// effort and not fatal: a device that refuses either should still get the
+// music, and the read-back after this says so when one would not turn off.
+// A start at a noted place (play-again) is the exception: it may be the
+// song's last second, so repeat goes off before Play there, as it used to.
+//
+// The kept answer (MC-29) is forgotten by Play itself, so shuffle does not
+// ask for it as well; a Play that fails forgets it here, since shuffle, and
+// perhaps the Play, had changed the player all the same.
+const START_WAIT_MS = 1200;
+// The read-back comes at least this long after repeat was answered: Spotify's
+// own reading trails a command, and too early it would still say repeat-one.
+const REPEAT_SETTLE_MS = 800;
+async function startInOrder(env, deviceId, deviceName, body, waitMs = START_WAIT_MS) {
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const off = async (path, state, opts) => {
+    try { await spotify(env, "PUT", path, { params: { state, device_id: deviceId }, ...opts }); }
+    catch { /* reported from the player state, not guessed at */ }
+  };
+  const midSong = Number(body?.position_ms) > 0;
+  await off("/me/player/shuffle", "false", { forget: false });
+  if (midSong) await off("/me/player/repeat", "off", { forget: false });
+  try {
+    await playOnDevice(env, deviceId, deviceName, body);
+  } catch (e) {
+    await forgetPlayer(env);
+    throw e;
+  }
+  if (midSong) return void await nap(waitMs);
+  await Promise.all([nap(waitMs), off("/me/player/repeat", "off").then(() => nap(Math.min(waitMs, REPEAT_SETTLE_MS)))]);
+}
+// REPEAT-ONE STILL ON, SAYS SPOTIFY: asked once more a second later before
+// anyone is warned, since its word can trail the command that turned it off.
+// Only then, and only with a call left in the budget, which a start that has
+// begun no longer enforces by itself. Repeat alone is taken from it.
+const REPEAT_AGAIN_MS = 1000;
+async function repeatSurely(env, st) {
+  if (st?.repeat_state !== "track" || (env.__budget && env.__budget.remaining <= 0)) return st;
+  try {
+    await new Promise((r) => setTimeout(r, REPEAT_AGAIN_MS));
+    const again = await playerState(env);
+    return again?.repeat_state ? { ...st, repeat_state: again.repeat_state } : st;
+  } catch { return st; }
+}
+
 // Start a bare list of Spotify track URIs on a named device and verify it
 // took — the play_uris tool, and since 2026-09-10 the shelf's own Play, which
 // starts an old set from its record without writing any playlist. One
@@ -271,23 +320,11 @@ export async function startUrisOnDevice(env, uris, deviceName, budget, { positio
   // 2026-09-10). `startPlaylistOnDevice` has cleared them since 2026-08-30 and
   // this path never did, so a set started from the shelf — or by play_uris,
   // which is the same call — could be reported as playing while the device
-  // shuffled it. Best effort and deliberately not fatal: a device that refuses
-  // either call should still get the music, and the real state is read back
+  // shuffled it. startInOrder turns both off, and the real state is read back
   // below rather than assumed.
-  for (const [path, state] of [
-    ["/me/player/shuffle", "false"],
-    ["/me/player/repeat", "off"],
-  ]) {
-    try {
-      await spotify(env, "PUT", path, { params: { state, device_id: deviceId } });
-    } catch {
-      // Reported from the player state, not guessed at.
-    }
-  }
   // A play-again of a Shelf program starts at the place its pause noted.
   const at = positionMs > 0 ? { position_ms: Math.round(positionMs) } : {};
-  await playOnDevice(env, deviceId, deviceName, { uris, ...at });
-  await new Promise((r) => setTimeout(r, 1200));
+  await startInOrder(env, deviceId, deviceName, { uris, ...at });
   // Everything above was SENT. From here the outcome is being read back, and a
   // read that fails is not evidence that the play failed — Spotify may well be
   // playing the set by now. Reported as its own state, the way
@@ -341,6 +378,7 @@ export async function startUrisOnDevice(env, uris, deviceName, budget, { positio
       // Keep the pre-retry reading rather than losing the diagnosis.
     }
   }
+  if (startedHere(st, deviceId, uris)) st = await repeatSurely(env, st);
   const result = { started: uris.length, ...nowPlayingSummary(st) };
   // Gate the verdict on the same narrow test, not on `playing` alone: a
   // failed retry can leave a reading in which some other device is happily
@@ -389,13 +427,9 @@ export async function startAlbumOnDevice(env, album, deviceName, budget, from = 
   const contextUri = String(album?.uri ?? "");
   if (!/^spotify:album:[A-Za-z0-9]+$/.test(contextUri)) throw new Error("not a Spotify album");
   const { id: deviceId } = await resolveDevice(env, deviceName);
-  for (const [path, state] of [["/me/player/shuffle", "false"], ["/me/player/repeat", "off"]]) {
-    try { await spotify(env, "PUT", path, { params: { state, device_id: deviceId } }); } catch { /* read back below */ }
-  }
   const at = /^spotify:track:[A-Za-z0-9]{22}$/.test(String(from?.uri ?? "")) ? from : null;
-  await playOnDevice(env, deviceId, deviceName, { context_uri: contextUri, offset: at ? { uri: at.uri } : { position: 0 },
-    position_ms: at ? Math.max(0, Number(at.positionMs) || 0) : 0 });
-  await new Promise((r) => setTimeout(r, env.__staleWaitsMs ? 0 : 1200));
+  await startInOrder(env, deviceId, deviceName, { context_uri: contextUri, offset: at ? { uri: at.uri } : { position: 0 },
+    position_ms: at ? Math.max(0, Number(at.positionMs) || 0) : 0 }, env.__staleWaitsMs ? 0 : START_WAIT_MS);
   let st;
   try { st = await playerState(env); } catch { return "sent"; }
   return startedContext(st, deviceId, contextUri) ? "ok" : "stuck";
@@ -424,21 +458,9 @@ export async function startPlaylistOnDevice(env, pl, deviceName, budget, from = 
   // Shuffle scrambles a sequenced set; repeat-one pins it to its first track
   // while still reporting a perfectly good playlist context. Both defeat the
   // ordering silently, which is why neither is treated as a user preference
-  // worth preserving. Best effort, and deliberately not fatal: a device that
-  // refuses either call should still get the music, and the real state is
+  // worth preserving. startInOrder turns both off, and the real state is
   // read back below rather than assumed.
-  for (const [path, state] of [
-    ["/me/player/shuffle", "false"],
-    ["/me/player/repeat", "off"],
-  ]) {
-    try {
-      await spotify(env, "PUT", path, { params: { state, device_id: deviceId } });
-    } catch {
-      // Reported from the player state, not guessed at.
-    }
-  }
-  await playOnDevice(env, deviceId, deviceName, body);
-  await new Promise((r) => setTimeout(r, 1200));
+  await startInOrder(env, deviceId, deviceName, body);
   // Everything above was SENT. From here the outcome is being read back, and a
   // read that fails is not evidence that the play failed — Spotify may well be
   // playing the set by now. Reported as its own state, because the alternative
@@ -495,6 +517,7 @@ export async function startPlaylistOnDevice(env, pl, deviceName, budget, from = 
     }
     if (startedContext(st, deviceId, contextUri)) lift = await liftToLossless(env, pl, deviceName, st, deviceId);
   }
+  if (startedContext(st, deviceId, contextUri)) st = await repeatSurely(env, st);
   const result = { ...nowPlayingSummary(st) };
   if (stale) result.stale_start = stale;
   if (lift) result.lossless = lift;

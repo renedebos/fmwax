@@ -16,12 +16,12 @@
 
 import { onWords } from "./asks.js";
 import { ROSTER } from "./djs.js";
-import { endlessPageSteer, parseEndless, playEndless, sleptThrough, NO_CURATOR } from "./endless.js";
+import { endlessLoad, endlessPageSteer, endlessSlots, parseEndless, playEndless, sleptThrough, NO_CURATOR } from "./endless.js";
 import { startAlbumOnDevice } from "./playback.js";
 import { parseSpeakers } from "./room.js";
 import { playNow, playNowPlaces, sayFor, spoken } from "./playnow.js";
 import { catalogFor } from "./services.js";
-import { NOT_PRESSED, wiimPress } from "./alexa-act.js";
+import { keyNames, NOT_PRESSED, wiimPress } from "./alexa-act.js";
 
 // The kinds that play; the rest are said (unsure asks, none, a mood…).
 const PLAYS = ["artist", "song", "album", "genre", "era"];
@@ -57,12 +57,36 @@ const unconfirmed = (code) => (code === "sent" ? " Spotify took it but hasn't co
 const STARTED = ["ok", "sent", "pressed"];
 // The press for a speaker, for any door: a WiiM of the house's, its key
 // through the home helper (alexa-act.js wiimPress); null for anything else.
-// It answers null too when nothing reached the WiiM (the helper off).
+// It answers null too when nothing reached the WiiM (the helper off), and,
+// for a DJ's own key (`who`), when that WiiM's key is not named theirs: the
+// guard "put on Hank" has (alexa-act.js pressOwnKey).
 export function pressFor(env, device) {
-  return parseSpeakers(env).some((b) => b.name === device) ? async (n) => {
+  return parseSpeakers(env).some((b) => b.name === device) ? async (n, who = null) => {
+    if (who && !(await keyNames(env, device, n, who))) return null;
     const code = (await wiimPress(env, device, n)).code;
     return NOT_PRESSED.includes(code) ? null : code;
   } : null;
+}
+// WHERE EACH DJ PLAYS FROM NOW (2026-12-24): playNowPlaces with the ledger's
+// word on who is on each preset, since a DJ is moved from their page and the
+// config keeps the first one. The config alone when the ledger can't be read.
+export async function playNowPlacesNow(env) {
+  const cfg = parseEndless(env);
+  if (cfg?.mode !== "live" || !env?.STATION) return playNowPlaces(cfg);
+  try {
+    const slots = endlessSlots(env, cfg, await endlessLoad(env));
+    return playNowPlaces({ ...cfg, presets: [...cfg.presets.filter((p) => p.lane), ...slots] });
+  } catch { return playNowPlaces(cfg); }
+}
+// A DJ's own preset started: said, and steered by the words.
+async function ownStarted(env, x, r, who, did) {
+  if (!STARTED.includes(r.start)) return { say: notStarted(r.start, { ...x, kind: "artist", title: who }, r.button), did };
+  const s = await endlessPageSteer(env, { button: r.button, words: x.words, by: "by play now",
+    ...(r.start === "pressed" ? { started: x.device } : {}) }).catch(() => ({ status: "failed" }));
+  const head = `Starting ${who} ${onWords(x.device)}, on preset ${r.button}, ${owns(who)} own`;
+  if (s.status === "asked") return { say: `${head}; the songs turn to ${x.words} after this one.${unconfirmed(r.start)}`, did: { ...did, steer: "asked" } };
+  return { say: `${head}. ${s.status === "day-cap" ? `No more DJ runs today, so it can't be steered toward ${x.words}.`
+    : `Steering toward ${x.words} didn't reach ${who}: say "steer toward ${x.words}" to try again.`}`, did: { ...did, steer: s.status } };
 }
 export async function startPlayNow(env, x, { budget = { remaining: 40 }, press = null } = {}) {
   if (!playNowPlays(x)) return { say: x.say, did: { play: x.kind } };
@@ -84,7 +108,7 @@ export async function startPlayNow(env, x, { budget = { remaining: 40 }, press =
   // A HOUSE DJ'S OWN PRESET: started as it is, steered by the words.
   if (x.place.own) {
     let r = null, code = null;
-    if (press) { try { code = await press(x.place.button); } catch { code = "failed"; } }
+    if (press) { try { code = await press(x.place.button, who); } catch { code = "failed"; } }
     if (code === "ok") r = { status: "own-preset", button: x.place.button, start: "pressed" };
     else if (code) {
       return { say: `I've sent the press for ${x.place.button} ${onWords(x.device)}; it may still happen. Once ${who} plays, say "steer toward ${x.words}".`,
@@ -95,13 +119,7 @@ export async function startPlayNow(env, x, { budget = { remaining: 40 }, press =
     }
     const did = { play: x.kind, put: r.status, ...(r.start ? { start: r.start } : {}), ...(r.button ? { button: r.button } : {}) };
     if (r.status !== "own-preset") return { say: `I couldn't start ${who} ${onWords(x.device)}.`, did };
-    if (!STARTED.includes(r.start)) return { say: notStarted(r.start, { ...x, kind: "artist", title: who }, r.button), did };
-    const s = await endlessPageSteer(env, { button: r.button, words: x.words, by: "by play now",
-      ...(r.start === "pressed" ? { started: x.device } : {}) }).catch(() => ({ status: "failed" }));
-    const head = `Starting ${who} ${onWords(x.device)}, on preset ${r.button}, ${owns(who)} own`;
-    if (s.status === "asked") return { say: `${head}; the songs turn to ${x.words} after this one.${unconfirmed(r.start)}`, did: { ...did, steer: "asked" } };
-    return { say: `${head}. ${s.status === "day-cap" ? `No more DJ runs today, so it can't be steered toward ${x.words}.`
-      : `Steering toward ${x.words} didn't reach ${who}: say "steer toward ${x.words}" to try again.`}`, did: { ...did, steer: s.status } };
+    return ownStarted(env, x, r, who, did);
   }
 
   // THE GUEST DJ'S PRESET: the songs found as the bridge, or an opening made.
@@ -126,6 +144,8 @@ export async function startPlayNow(env, x, { budget = { remaining: 40 }, press =
         : `${who} couldn't be asked to follow just now; these ${r.bridge} songs play, on preset ${r.button}.`;
       return { say: `Starting ${what(x)}${where}${first}. ${after}`, did };
     }
+    // Put on a preset of their own since the places were read.
+    case "own-preset": return ownStarted(env, x, r, who, did);
     case "making": return { say: sayFor({ ...x, songs: [] }), did };
     case "already": return { say: `${who} is already playing ${x.words}, on preset ${r.button}.`, did };
     case "carry-on": return (r.start === "ok" || r.start === "sent")
@@ -147,7 +167,7 @@ export async function startPlayNow(env, x, { budget = { remaining: 40 }, press =
 // now's), any other guest with an opening made (their words are a mood or a
 // label, which a search cannot read). `catalog` for a test.
 export async function startDjWithWords(env, { dj, words, device, budget = { remaining: 40 }, press = null, catalog = null }) {
-  const places = playNowPlaces(parseEndless(env));
+  const places = await playNowPlacesNow(env);
   const who = ROSTER[dj];
   if (!places || !who) return { say: `Endless DJs are off in this house, so I couldn't start ${djName(dj)}.`, did: { play: "dj", put: "off" } };
   const own = places.own?.[dj] ?? null;

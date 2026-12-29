@@ -123,7 +123,7 @@ test("finding again keeps the speakers that are asleep now; with no Spotify app 
 
 test("a WiiM Spotify lists under its id is found by the name the house knows it by; one with no known name is counted", async () => {
   const { installFetch } = await import("./harness.js");
-  const hexA = "5e9e3c1bae8ed3521d3caf9dffd8b88a46c8a3de", hexB = "5cf5000000000000000000000000000000a48c";
+  const hexA = "b2".repeat(20), hexB = "a1".repeat(19);
   const f = installFetch();
   // Spotify's device list as the owner's house saw it on 2026-10-17.
   const inner = globalThis.fetch;
@@ -142,14 +142,14 @@ test("a WiiM Spotify lists under its id is found by the name the house knows it 
     assert.ok(page.indexOf("First: one speaker has no name") < page.indexOf("Keep these speakers"), "above the list and its button");
     assert.match(page, /<button form="snames" class="sgo" type="submit"[^>]*>Save the name<\/button>/);
     assert.match(page, new RegExp(`name="id" value="${hexB}"`));
-    assert.match(page, /code ending a48c/);
+    assert.match(page, /code ending a1a1/);
   } finally { globalThis.fetch = inner; f.restore(); }
 });
 
 test("a nameless speaker named on the page: marked when playing, then on the list, shown and played by its name", async () => {
   const { installFetch } = await import("./harness.js");
   const { recallDevice, deviceDisplayName } = await import("../services.js");
-  const hex = "5cf5000000000000000000000000000000a48c";
+  const hex = "5cf5000000000000000000000000000000a1a1";
   const f = installFetch();
   const inner = globalThis.fetch;
   // The Ultra case: "active" on the list is not playing; the player says
@@ -167,7 +167,7 @@ test("a nameless speaker named on the page: marked when playing, then on the lis
     delete e.DEFAULT_DEVICE;
     const me = await owner(e);
     const page = await (await go(e, "/setup/speaker?find=1", { cookie: me })).text();
-    assert.match(page, /code ending a48c · <b>playing now<\/b>/);
+    assert.match(page, /code ending a1a1 · <b>playing now<\/b>/);
     assert.doesNotMatch(page, /code ending 0000 · <b>playing now/, "the list's active flag is not playing");
     // Another speaker already publishes "Pro Plus": refused.
     const clash = await go(e, "/setup/name", { method: "POST", form: { id: hex, name: "pro plus" }, cookie: me });
@@ -180,7 +180,7 @@ test("a nameless speaker named on the page: marked when playing, then on the lis
     const again = await (await go(e, "/setup/speaker?find=1&named=Ultra", { cookie: me })).text();
     assert.match(again, /Named: Ultra\. It is on the house(&#39;|')s list\./);
     assert.match(again, /value="Ultra" checked> Ultra<\/label>/, "found now, by its new name");
-    assert.match(again, /Named by the house[\s\S]*Ultra, code ending a48c · <b>playing now<\/b>/, "offered for renaming");
+    assert.match(again, /Named by the house[\s\S]*Ultra, code ending a1a1 · <b>playing now<\/b>/, "offered for renaming");
     // Renamed: the old name lets go.
     await go(e, "/setup/name", { method: "POST", form: { id: hex, name: "Ultra Den" }, cookie: me });
     assert.equal(await recallDevice(e, "ultra"), null);
@@ -221,7 +221,7 @@ test("finding speakers asks which are WiiMs, first guessed from Spotify's AVR, a
 
 test("a nameless speaker can be played on, to hear which one it is (the owner's second run, 2026-10-17)", async () => {
   const { installFetch } = await import("./harness.js");
-  const hex = "5cf5000000000000000000000000000000a48c";
+  const hex = "5cf5000000000000000000000000000000a1a1";
   const f = installFetch();
   const inner = globalThis.fetch;
   const sent = [];
@@ -235,12 +235,12 @@ test("a nameless speaker can be played on, to hear which one it is (the owner's 
     const e = await house();
     const me = await owner(e);
     const page = await (await go(e, "/setup/speaker?find=1", { cookie: me })).text();
-    assert.match(page, new RegExp(`action="/setup/identify">\\s*<input type="hidden" name="id" value="${hex}">\\s*<button[^>]*>Play on it \\(code ending a48c\\)`));
+    assert.match(page, new RegExp(`action="/setup/identify">\\s*<input type="hidden" name="id" value="${hex}">\\s*<button[^>]*>Play on it \\(code ending a1a1\\)`));
     const r = await go(e, "/setup/identify", { method: "POST", form: { id: hex }, cookie: me });
-    assert.equal(r.headers.get("location"), "/setup/speaker?find=1&tried=a48c&ok=1#unnamed");
+    assert.equal(r.headers.get("location"), "/setup/speaker?find=1&tried=a1a1&ok=1#unnamed");
     assert.deepEqual(sent.at(-1), { device_ids: [hex], play: true });
     const back = await (await go(e, r.headers.get("location"), { cookie: me })).text();
-    assert.match(back, /<p class="setsaid" role="status">Playing on the speaker with the code ending a48c: listen for which one it is/);
+    assert.match(back, /<p class="setsaid" role="status">Playing on the speaker with the code ending a1a1: listen for which one it is/);
   } finally { globalThis.fetch = inner; f.restore(); }
 });
 

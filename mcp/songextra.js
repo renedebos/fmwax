@@ -18,7 +18,7 @@
 // Kept by artist (and by song) for 90 days, a miss for 14; nothing is kept
 // when a source did not answer. A house with no LASTFM_KEY has the
 // Wikipedia half alone.
-import { researchSlug } from "./endless.js";
+import { wideSlug } from "./endless.js";
 import { artistArticle } from "./musicbrainz.js";
 import { artistLookupOn, lastfmOn, programsKV, subrequest } from "./services.js";
 
@@ -35,7 +35,9 @@ export function mainTextOf(facts, genius) {
 // Last.fm" link and its licence line, cut at a sentence's end. Empty for a
 // page that only lists the several acts of one name, or too short to be
 // worth a block.
-const MANY = /^((there (are|is|were)|at least|more than one|multiple|several|two|three|four|five|\d+)\b[^.]{0,70}\b(artists?|bands?|acts?|groups?)\b|\(?1[.)]\s)/i;
+// A bare number counts acts only when the acts follow it at once: Three Dog
+// Night, 3 Doors Down and 311 are bands.
+const MANY = /^((there (are|is|were)|at least|more than one|multiple|several)\b[^.]{0,70}\b(artists?|bands?|acts?|groups?)\b|(two|three|four|five|\d+) ([\w-]+ ){0,3}(artists|bands|acts|groups)\b|\(?1[.)]\s)/i;
 export function tidyLastfm(html, max = ARTIST_MAX) {
   let t = String(html ?? "").replace(/<a\b[^>]*>\s*Read more on Last\.fm\s*<\/a>\.?/gi, " ")
     .replace(/User-contributed text is available under[^]*$/i, " ")
@@ -65,7 +67,8 @@ async function lastfm(env, method, params) {
 
 // One kept answer: `make` gives a value, null (there is none: kept as a
 // miss) or undefined (no answer: nothing kept).
-async function kept(env, key, make) {
+// `at` gives the key to keep it under, when only the making tells (artistNote).
+async function kept(env, key, make, at = () => key) {
   const kv = programsKV(env);
   try { const had = await kv.get(key, { type: "json" }); if (had) return had.v ?? null; } catch { /* asked, then */ }
   let v;
@@ -73,7 +76,7 @@ async function kept(env, key, make) {
   // `soon`: half an answer (one source was busy), asked again in a few hours.
   const soon = !!v?.soon;
   if (soon) v = (({ soon: _, ...rest }) => rest)(v);
-  if (v !== undefined) { try { await kv.put(key, JSON.stringify({ at: Date.now(), v }), { expirationTtl: soon ? SOON_S : v ? KEEP_S : MISS_S }); } catch { /* asked again */ } }
+  if (v !== undefined) { try { await kv.put(at(), JSON.stringify({ at: Date.now(), v }), { expirationTtl: soon ? SOON_S : v ? KEEP_S : MISS_S }); } catch { /* asked again */ } }
   return v ?? null;
 }
 
@@ -93,7 +96,7 @@ const words = (v) => String(v ?? "").toLowerCase().normalize("NFKD").replace(/[^
 export async function lastfmSongText(env, { title, artist }) {
   const t = bare(title), a = namesOf(artist).pop();
   if (!lastfmOn(env) || !t || !a) return null;
-  return kept(env, `lfsong:${researchSlug(`${a} ${t}`).slice(0, 120)}`, async () => {
+  return kept(env, `lfsong:${wideSlug(`${a} ${t}`).slice(0, 120)}`, async () => {
     const j = await lastfm(env, "track.getInfo", { artist: a, track: t });
     if (!j) return undefined;
     // Last.fm often files the ARTIST's story under a song (measured: Orgone's
@@ -115,11 +118,18 @@ export async function lastfmSongText(env, { title, artist }) {
 export async function artistNote(env, artist, { title = "" } = {}) {
   const names = namesOf(artist);
   if (!names.length) return null;
-  return kept(env, `artistnote2:${researchSlug(names[0]).slice(0, 120)}`, async () => {
+  // SEVERAL ACTS OF ONE NAME (2026-12-24: two Nirvanas shared one story): the
+  // name's key says so (`shared`), and each song keeps the story of its own.
+  const kv = programsKV(env), key = `artistnote2:${wideSlug(names[0]).slice(0, 120)}`, own = `${key}:${wideSlug(bare(title))}`;
+  let had = null;
+  try { had = await kv.get(key, { type: "json" }); } catch { /* asked, then */ }
+  if (had && !had.shared) return had.v ?? null;
+  const acts = { shared: !!had };
+  const note = await kept(env, had ? own : key, async () => {
     let unanswered = false, w = null, lf = null;
     if (artistLookupOn(env)) {
       for (const n of names) {
-        const got = await artistArticle(env, n, { title });
+        const got = await artistArticle(env, n, { title, acts });
         if (got === undefined) { unanswered = true; break; }
         if (got) { w = { name: got.artist || n, text: got.text, from: "wikipedia", wiki: got.title }; break; }
       }
@@ -136,7 +146,9 @@ export async function artistNote(env, artist, { title = "" } = {}) {
     const note = w && lf ? (lf.text.length > w.text.length ? { ...lf, name: w.name, wiki: w.wiki } : w) : w ?? lf;
     if (!note) return unanswered ? undefined : null;
     return unanswered ? { ...note, soon: true } : note;
-  });
+  }, () => (acts.shared ? own : key));
+  if (acts.shared && !had) { try { await kv.put(key, JSON.stringify({ at: Date.now(), shared: true }), { expirationTtl: KEEP_S }); } catch { /* found again next time */ } }
+  return note;
 }
 
 // What is added under a thin song: { song, artist }, or null for neither.

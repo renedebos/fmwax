@@ -1,13 +1,14 @@
 // TUNING A DJ (MC-32 2a, tasks/mc32-dj-tuning.md): the dials, their words,
 // the rule the house counts, and the door that keeps them.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 
 import worker, { __test } from "../worker.js";
 import { PERSONAS, TUNE } from "../djs.js";
-import { cleanTuning, dialsOf, readTuning, thisYear, tunedSpacing, tuningFromForm, tuningSummary, tuningWith, tuningWords } from "../tuning.js";
+import { cleanTuning, dialsOf, readTuning, thisYear, tuneDials, tunedSpacing, tuningFromForm, tuningSummary, tuningWith, tuningWords } from "../tuning.js";
 import { withSettings } from "../settings.js";
 import { setBreaks } from "../setcheck.js";
+import { makeBackup, restoreBackup } from "../backup.js";
 import { installFetch, makeEnv, makeHouseStore } from "./harness.js";
 
 const { callTool, findDj } = __test;
@@ -244,4 +245,137 @@ test("a tuned Notes dial is the Ask form's starting choice, over the phone's mem
   const html = await page(e, "the-librarian");
   assert.match(html, /<fieldset class="seg" data-tuned>/);
   assert.match(html, /value="long" checked/);
+});
+
+// ---------------------------------------------------------------- "now" over New Year
+
+const DEC = "2026-12-20T12:00:00Z", JAN = "2027-01-05T12:00:00Z";
+async function at(when, f) {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse(when) });
+  try { return await f(); } finally { mock.timers.reset(); }
+}
+const NOW_DJS = Object.keys(TUNE).filter((k) => TUNE[k].some((d) => d.id === "years" && d.track[1] === "now"));
+const years = (from, to, drawn = null) => {
+  const f = new FormData();
+  f.set("years_from", String(from)); f.set("years_to", String(to)); if (drawn) f.set("years_now", String(drawn));
+  return f;
+};
+const kept = (key, form) => ({ DJ_TUNING: tuningWith({}, key, tuningFromForm(key, form)) });
+
+test("years up to now, saved in December, still end now in January, for every DJ whose years do", async () => {
+  assert.deepEqual(NOW_DJS.sort(), ["americana", "genre", "hank", "sessions", "vibe"]);
+  for (const key of NOW_DJS) {
+    const env = await at(DEC, () => {
+      const e = kept(key, years(2000, 2026));
+      assert.match(tuningWords(e, key), /recorded from 2000 to 2026 /);
+      return e;
+    });
+    assert.deepEqual(JSON.parse(env.DJ_TUNING), { [key]: { years: [2000, "now"] } });
+    await at(JAN, () => {
+      assert.match(tuningWords(env, key), /recorded from 2000 to 2027 /);
+      assert.equal(tuningSummary(env, key), "2000–now");
+      const d = tuneDials(env, key).find((x) => x.id === "years");
+      assert.deepEqual([d.value, d.track[1], d.now], [[2000, 2027], 2027, 2027]);
+    });
+  }
+});
+
+test("a 2026 saved before the word was kept follows along, however late the house reads it", async () => {
+  const old = tuned({ genre: { years: [1960, 2026] }, soul: { years: [1966, 1970] } });
+  for (const [when, y] of [[DEC, 2026], [JAN, 2027], ["2029-06-01T12:00:00Z", 2029]]) await at(when, () => {
+    assert.match(tuningWords(old, "genre"), new RegExp(`from 1960 to ${y} `));
+    assert.equal(tuningSummary(old, "genre"), "1960–now");
+    // Another DJ's save writes it back as the word; Soul's own years are left alone.
+    assert.deepEqual(JSON.parse(tuningWith(old, "hank", { hits: "none" })),
+      { genre: { years: [1960, "now"] }, soul: { years: [1966, 1970] }, hank: { hits: "none" } });
+  });
+  // The old code's own year was UTC's, a few hours ahead of the house's.
+  await at("2027-01-01T02:00:00Z", () => assert.equal(tuningSummary({ ...tuned({ genre: { years: [1960, 2027] } }), HOUSE_TZ: "America/Los_Angeles" }, "genre"), "1960–now"));
+});
+
+test("an end the listener really chose stays: 2025, and 2026 once it is a past year", async () => {
+  const dec = await at(DEC, () => kept("genre", years(1990, 2025, 2026)));
+  const jan = await at(JAN, () => kept("genre", years(1990, 2026, 2027)));
+  for (const when of [JAN, "2028-06-01T12:00:00Z"]) await at(when, () => {
+    assert.match(tuningWords(dec, "genre"), /from 1990 to 2025 /);
+    assert.match(tuningWords(jan, "genre"), /from 1990 to 2026 /);
+    assert.equal(tuningSummary(jan, "genre"), "1990–2026");
+    assert.deepEqual(tuneDials(jan, "genre")[0].value, [1990, 2026]);
+    // It survives another DJ's save, and its own form sent back untouched.
+    const again = { DJ_TUNING: tuningWith(jan, "soul", { hits: "few" }) };
+    assert.equal(tuningSummary(again, "genre"), "1990–2026");
+    assert.equal(tuningSummary(kept("genre", years(1990, 2026, thisYear())), "genre"), "1990–2026");
+  });
+});
+
+test("the full range is no tuning, whichever way its top is written", async () => {
+  for (const when of [DEC, JAN]) await at(when, () => {
+    for (const top of ["now", 2026, thisYear(), String(thisYear())]) assert.deepEqual(cleanTuning("genre", { years: [1920, top] }), {});
+    // A DJ whose years end in a set year has no "now".
+    assert.deepEqual(cleanTuning("soul", { years: [1966, "now"] }), {});
+    assert.deepEqual(cleanTuning("genre", { years: ["now", "now"] }), {});
+    assert.deepEqual(cleanTuning("genre", { years: [1960, "2040"] }), {});
+  });
+});
+
+test("a form drawn in December and sent in January means the now it showed", async () => {
+  await at(JAN, () => {
+    assert.deepEqual(tuningFromForm("vibe", years(2000, 2026, 2026)), { years: [2000, "now"] });
+    assert.deepEqual(tuningFromForm("vibe", years(1950, 2026, 2026)), {}, "untouched, it is still the DJ's own");
+    const f = new FormData(); f.set("years", "2000-now");
+    assert.deepEqual(tuningFromForm("vibe", f), { years: [2000, "now"] });
+  });
+});
+
+test("the year turns at the house's own midnight", async () => {
+  const la = { HOUSE_TZ: "America/Los_Angeles" };
+  await at("2027-01-01T07:59:00Z", () => assert.deepEqual([thisYear(la), thisYear()], [2026, 2027]));
+  await at("2027-01-01T08:01:00Z", () => assert.equal(thisYear(la), 2027));
+  await at(JAN, () => assert.equal(thisYear({ HOUSE_TZ: "Nowhere/Land" }), 2027, "a zone that is none is UTC here, never an error"));
+});
+
+test("over New Year the page, the bar's panel, the TV and get_dj all say now, and a backup keeps it", async () => {
+  installFetch();
+  const e = await claimedHouse();
+  const file = await at(DEC, async () => {
+    assert.match(await page(e, "hank/tune?view=1"), /<input type="hidden" name="years_now" value="2026">/);
+    assert.match(await page(e, "tv/tune/hank"), /<input type="hidden" name="years_now" value="2026">/);
+    await tune(e, "hank", { do: "save", years_from: "2000", years_to: "2026", years_now: "2026" });
+    return JSON.stringify(await makeBackup(e, "x.test"));
+  });
+  const look = async (house) => {
+    assert.match(await page(house, "hank"), /Tuned: 2000–now</);
+    assert.match(await page(house, "hank/tune?view=1"), /2000–now<\/output>[^]*name="years_to" min="1990" max="2027" step="1" value="2027"/);
+    assert.match(await page(house, "tv/tune/hank"), /<output class="tval">now<\/output>\s*<input type="hidden" name="years_to" value="2027" data-min="1990" data-max="2027">/);
+    const dj = await callTool(await withSettings(house, null), "get_dj", { name: "hank" }, { remaining: 40 });
+    assert.match(dj.tuning, /from 2000 to 2027 /);
+  };
+  await at(JAN, async () => {
+    await look(e);
+    const fresh = await claimedHouse();
+    assert.equal((await restoreBackup(fresh, file)).ok, true);
+    await look(fresh);
+    // A backup made before the word was kept.
+    const older = JSON.parse(file); older.page.DJ_TUNING = JSON.stringify({ hank: { years: [2000, 2026] } });
+    const third = await claimedHouse();
+    assert.equal((await restoreBackup(third, JSON.stringify(older))).ok, true);
+    await look(third);
+  });
+});
+
+// KEPT IS NEVER SAID AS FAILED (2026-12-24): "saved-unknown" (Spotify's player
+// did not answer) and "saved-no-curator" had no words, so the bar's panel said
+// "That did not reach the house" and the page said nothing.
+test("an Apply that kept the tuning and could not turn the DJ says it was kept, whatever the reason", async () => {
+  const e = await claimedHouse();
+  installFetch();
+  for (const code of ["saved-unknown", "saved-no-curator"]) {
+    assert.match(await page(e, `soul?tune=${code}`), /<p class="tsaid" role="status">Tuned and kept, but the turn did not reach the DJ/, code);
+  }
+  const html = await page(e, "soul?tune=nonsense");
+  assert.ok(!html.includes('class="tsaid"'), "a code that is none of the house's says nothing");
+  const words = html.match(/var SAY_TUNE = (\{[\s\S]*?\});/)[1], line = html.match(/if \(tuneShut\) tuneShut\((SAY_TUNE\[code\][^;]*)\);/)[1];
+  const say = new Function("code", `var SAY_TUNE = ${words}; return ${line};`);
+  assert.match(say("saved-unknown"), /^Tuned and kept/);
+  assert.match(say("failed"), /did not reach the house/);
 });

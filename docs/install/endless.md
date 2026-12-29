@@ -4,7 +4,7 @@ Set this up once the steps in [Start here](../../START-HERE.md) work. It takes 3
 
 ## What you get
 
-- **Your DJ presets add songs by themselves.** Press a DJ's preset and they keep playing for as long as you listen: new songs are added as the set runs low. If you made [DJ presets](dj-presets.md) in Level 2, those same presets become endless, with nothing to save again.
+- **Your DJ presets add songs by themselves.** Press a DJ's preset and they keep playing while you listen, up to 4 hours a press: new songs are added as the set runs low. If you made [DJ presets](dj-presets.md) in Level 2, those same presets become endless, with nothing to save again.
 - **The guest DJ**, on one more preset. It plays whichever DJ you last asked to play endless, for example *"Genre, ska, endless"* or *"Deep Dive, Michael Jackson, endless"*.
 - **Asking from the DJ pages** in your house's app, with no chat open.
 
@@ -37,6 +37,7 @@ On the setup page, under **Endless**:
 
 ## Good to know
 
+- **Two limits.** A DJ adds songs for up to 4 hours after you press the preset. Then the songs left play out and the music stops. Once it has been quiet for half an hour, press the preset to start another 4 hours. And your house asks the curator for new songs for its endless DJs at most 12 times a day, all DJs together. After that nothing new is added until tomorrow. (A set you ask for doesn't count.)
 - **No repeats.** No DJ puts on a song your house's DJs played in the last 30 days, unless you ask for it by name. An endless DJ also doesn't play a song again until 150 of their other songs have played, and skips anything your house played in the last three hours.
 - **A DJ's page** in your house's app has Play, *More like this* and *Change it up* while they play, and sliders to tune them.
-- **"Waiting on the curator… its plan may have hit its limit":** something has waited over 20 minutes. Usually your Claude or ChatGPT plan's limit has run out for now. The curator carries on when the limit resets. The setup page's Curator row says when it last checked in.
+- **A page says the curator "last checked in" some time ago and nothing is making your set, or the setup page says "waiting over 20 minutes".** Usually your Claude or ChatGPT plan's limit has run out for now. The curator carries on when the limit resets. The setup page's Curator row says when it last checked in.

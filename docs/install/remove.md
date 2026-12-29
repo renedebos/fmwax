@@ -4,6 +4,8 @@ Nothing here costs money while it sits unused, so you can also just stop using i
 
 Your music is safe: removing your house never touches your Spotify account's own playlists, your library or the WiiM itself.
 
+**Might you come back?** First click **Download a backup** on the setup page, and keep the file as safe as a password. Then also keep the Spotify app entry and the playlists in step 4: the backup points to them.
+
 ## 1. The home helper
 
 Only if you installed it. Remove it first, while your house still answers: see [Remove it](home-helper.md#remove-it).
@@ -33,16 +35,24 @@ This is the house itself.
 
 1. At dash.cloudflare.com, open **Workers & Pages** and click your house (named `fmwax-house` unless you chose another name).
 2. Open its **Settings**, scroll to the bottom, and delete it. Your house's address stops working at once.
-3. Under **Storage & Databases**, open **KV** and delete your house's two stores (`fmwax-house-tokens` and `fmwax-house-programs`, unless you named them differently). They hold your house's settings, its Spotify sign-in and its pages.
+3. Under **Storage & Databases**, open **KV** and delete your house's two stores. They hold its Spotify sign-in, its pages and the copies of its playlists. They are named `fmwax-house-tokens` and `fmwax-house-programs` for a house from the Deploy button, or `fmwax-house-TOKENS` and `fmwax-house-PROGRAMS` for a house installed from a terminal, unless you chose other names.
 
 ## 7. GitHub
 
 Only for a house from the Deploy button. The button made a private copy of the code in your GitHub account. Open that repository on github.com, then Settings, scroll to the bottom, and click **Delete this repository**.
 
+Then open your own GitHub **Settings** (from your picture, top right), then **Applications**, and remove Cloudflare's app, unless you use it for something else. Installing fmwax gave it access to your repositories.
+
 ## 8. What you saved
 
-Delete your house's setup key and recovery code from your passwords, and any backup file you downloaded. A backup holds your house's keys. A house installed from a terminal also keeps its key on that computer, in the folder `.config/fmwax-house` in your home folder: delete that folder too.
+Delete your house's setup key and recovery code from your passwords and notes, and, if you are not coming back, any backup file you downloaded. A backup holds your house's keys. A house installed from a terminal also keeps its key on that computer, in the folder `.config/fmwax-house` in your home folder: delete that folder too.
+
+Also, if you have them:
+
+- **The icon on your phone or tablet's home screen:** delete it like any app.
+- **The fmwax TV app:** uninstall it in the TV's settings, under its apps.
+- **A key you made at Last.fm, Genius or the Guardian:** delete it on that site if it offers to. Your house's own copy went in step 6.
 
 ## Coming back later
 
-Install it again from [Start here](../../START-HERE.md). With a backup file from before, **Restore from a backup** on the new house's setup page brings your settings back.
+Install it again from [Start here](../../START-HERE.md). With a backup file from before, **Restore from a backup** on the new house's setup page brings your settings back. You sign in to Spotify again. If the new house has a different address, first add the return address its setup page shows to your Spotify app.

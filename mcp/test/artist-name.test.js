@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { artistArticle, sameNamed } from "../musicbrainz.js";
+import { artistArticle, houseLookUp, sameNamed } from "../musicbrainz.js";
+import { artistNote } from "../songextra.js";
 import { makeEnv } from "./harness.js";
 
 const ACES = [
@@ -55,4 +56,45 @@ test("several of one name and none recorded the song, or no song to tell them by
     assert.equal(await artistArticle(env(), "Ace", { title: "Unknown Song" }), null);
     assert.equal(await artistArticle(env(), "Ace"), null);
   } finally { f.done(); }
+});
+
+test("two acts of one name: each song keeps the story of its own act, and a song nobody knows does not empty the others", async () => {
+  const f = mb({}), e = env();
+  const inner = globalThis.fetch;
+  globalThis.fetch = async (u) => {
+    const url = decodeURIComponent(String(u));
+    if (url.includes("/ws/2/recording?")) { f.asked.push(url); return Response.json({ count: url.includes("arid:ace-uk") && url.includes("Time Ain't Long") ? 1 : 0, recordings: [] }); }
+    return inner(u);
+  };
+  try {
+    assert.equal(await artistNote(e, "Ace", { title: "Unknown Song" }), null);
+    const note = await artistNote(e, "Ace", { title: "Time Ain't Long" });
+    assert.equal(note?.wiki, "Ace (band)", "asked for this song, not answered from the first one");
+    assert.equal(await artistNote(e, "Ace", { title: "Unknown Song" }), null, "and the first one's own answer stands");
+    const n = f.asked.length;
+    assert.deepEqual(await artistNote(e, "Ace", { title: "Time Ain't Long - 2005 Remaster" }), note);
+    assert.equal(f.asked.length, n, "kept: nothing asked again");
+  } finally { f.done(); }
+});
+
+test("the DJs' folder is the act of that very name, never one whose name only contains it", async () => {
+  const inner = globalThis.fetch, e = env();
+  let artists = ACES;
+  globalThis.fetch = async (u) => {
+    const url = new URL(String(u)), id = url.pathname.match(/\/ws\/2\/artist\/(.+)/)?.[1];
+    if (url.pathname === "/ws/2/artist") return Response.json({ artists });
+    if (id) return Response.json({ id, relations: [] });
+    return Response.json({ "release-groups": [{ title: `By ${url.searchParams.get("query").match(/arid:([\w-]+)/)[1]}`, "first-release-date": "1974" }] });
+  };
+  try {
+    const of = async (name) => (await houseLookUp(e, name))?.albums[0].title ?? null;
+    assert.equal(await of("Ace"), "By ace-jp", "the best scored of the two called Ace, not Ace of Base");
+    artists = ACES.filter((a) => a.id !== "ace-jp");
+    assert.equal(await of("Ace"), "By ace-uk");
+    artists = [ACES[0]];
+    assert.equal(await of("Ace"), null, "nothing, not another act's records");
+    assert.equal(await of("Ace of Bass"), "By aob", "one of its other names");
+    artists = [{ id: "sakamoto", score: 100, name: "\u5742\u672c\u9f8d\u4e00" }];
+    assert.equal(await of("\u5742\u672c\u9f8d\u4e00"), "By sakamoto");
+  } finally { globalThis.fetch = inner; }
 });

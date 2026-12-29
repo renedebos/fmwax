@@ -80,7 +80,10 @@ export function spotifyCatalog(call) {
       const page = await call("GET", `/playlists/${id}/items`, {
         params: { limit: PAGE, offset },
       });
-      const raw = page.items ?? [];
+      // An answer with no list in it is not an empty playlist (2026-12-24: it
+      // was read as one, and the backup before a rewrite was then empty).
+      if (!Array.isArray(page?.items)) throw new Error(`GET /playlists/${id}/items answered with no list of songs`);
+      const raw = page.items;
       const tracks = raw.map((it) => it?.item || it?.track || null);
       const total = page.total ?? null;
       // Trust `total` over a short page: a page containing a null is still full.
@@ -257,7 +260,7 @@ export function spotifyCatalog(call) {
 export function playlistIdFrom(ref) {
   const uri = String(ref ?? "").match(/^spotify:playlist:([A-Za-z0-9]+)$/);
   if (uri) return uri[1];
-  const url = String(ref ?? "").match(/^https?:\/\/open\.spotify\.com\/playlist\/([A-Za-z0-9]+)/);
+  const url = String(ref ?? "").match(/^https?:\/\/open\.spotify\.com\/(?:intl-[a-z]{2,3}(?:-[a-z]{2,4})?\/)?playlist\/([A-Za-z0-9]+)/i);
   if (url) return url[1];
   return /^[A-Za-z0-9]{22}$/.test(ref) ? ref : null;
 }

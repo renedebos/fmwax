@@ -4,7 +4,7 @@
 
 ---
 
-Thanks for trying fmwax. It puts radio-style DJs on your WiiM's preset buttons, curated by Claude or ChatGPT. You ask a DJ for music on your phone (*"Hank, forty minutes of 45s"*), and a few minutes later the set is ready on a WiiM preset button, or playing if you asked it to play. A press of that preset plays it again. With the optional *Endless* part, a DJ keeps playing for as long as you listen.
+Thanks for trying fmwax. It puts radio-style DJs on your WiiM's preset buttons, curated by Claude or ChatGPT. You ask a DJ for music on your phone (*"Hank, forty minutes of 45s"*), and a few minutes later the set is ready on a WiiM preset button, or playing if you asked it to play. A press of that preset plays it again. With the optional *Endless* part, a DJ keeps adding songs while you listen.
 
 **What you need**
 
@@ -23,13 +23,13 @@ Thanks for trying fmwax. It puts radio-style DJs on your WiiM's preset buttons, 
 
 - Everything runs on *your* accounts: your Cloudflare, your Spotify, your Claude or ChatGPT. I can't see your house or your music.
 - The home helper is optional, any time later: a small program on a computer at home, so your house can see and press every preset.
-- Not in this version: Tidal. The Talk tab is an extra: it needs your own OpenAI key, paid by the minute ([Talk](talk.md)). The Claude and ChatGPT apps' own voice modes work without it.
-- Updates: your setup page says when one is out. When an update's note says **re-add the connector**, do that too (in ChatGPT, open the plugin and click **Refresh tools**). The Updates page in the repository explains both.
+- Not in this version: Tidal. The Talk tab is an extra: it needs your own OpenAI key, paid by the minute ([Talk](https://github.com/renedebos/fmwax/blob/main/docs/install/talk.md)). The Claude and ChatGPT apps' own voice modes work without it.
+- Updates: if you used the Deploy button, your setup page says when one is out. When an update's note says **re-add the connector**, do that too (in ChatGPT, open the plugin and click **Refresh tools**). The Updates page in the repository explains both.
 
 **What to tell me**, in a direct message to **Rene** on the WiiM forum (forum.wiimhome.com):
 
 - Where you got stuck or unsure, and which step it was.
-- A screenshot of what you saw. Crop out your house's address and your recovery code: either one lets someone run your house.
+- A screenshot of what you saw. Crop out your house's address, your setup key and your recovery code: they can let someone else run your house.
 - What you expected, and what happened instead.
 - Your phone and computer (for example: iPhone, Mac).
 - Your house's version: the last line of the House rules page (Speakers, then House rules).

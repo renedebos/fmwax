@@ -7,7 +7,7 @@
 //
 // The rules (the plan, reviewed by Codex 2026-11-07):
 // - SPEAKER: "on/in (the) <speaker>", the speaker as Alexa writes one of the
-//   house's names (spoken(): "daughter two" is Daughter2), or "everywhere"
+//   house's names (spoken(): "kitchen two" is Kitchen2), or "everywhere"
 //   bare; anywhere in the words, the last if two; taken out. Bare, any
 //   speaker as the whole of the words, or one of two words or more at their
 //   end (2026-11-08). The house's own spelling comes back. None said: the
@@ -26,10 +26,10 @@
 //   "after this song", said last, is when a DJ takes a busy guest preset
 //   over. Each is taken out of the words.
 
-import { spoken } from "./alexa-model.js";
+import { plainLetters, spoken } from "./alexa-model.js";
 import { askMinutes } from "./asks.js";
 
-export const squash = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9.' ]+/g, " ").replace(/\s+/g, " ").trim();
+export const squash = (s) => plainLetters(s).toLowerCase().replace(/[^a-z0-9.' ]+/g, " ").replace(/\s+/g, " ").trim();
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // The numbers Alexa may write as words; it mostly writes digits ("2 hours").
@@ -39,18 +39,26 @@ const NUMBERS = {
   "seventy five": 75, "eighty": 80, "ninety": 90, "a hundred": 100, "one hundred": 100,
   "a hundred and twenty": 120, "one hundred and twenty": 120, "one hundred twenty": 120, "a hundred twenty": 120,
 };
+// The tens with a unit after them ("twenty five").
+for (const [ten, n] of Object.entries({ twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 })) {
+  ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"].forEach((unit, i) => { NUMBERS[`${ten} ${unit}`] = n + i + 1; });
+}
 // Longest first, so "forty five" is read before "forty".
 const NUMBER_WORDS = Object.keys(NUMBERS).sort((a, b) => b.length - a.length).map(esc).join("|");
 const NUM = `(\\d+(?:\\.\\d+)?|${NUMBER_WORDS})`;
 const numberOf = (s) => (/^\d/.test(s) ? Number(s) : NUMBERS[s]);
-const LEAD = "(?:(?:for|about|around|of|roughly) )?";
+// From the start of a word: "bossa nova hour" and "saxophone hour" hold no
+// "a hour" and no "one hour" (2026-12-24).
+const LEAD = "(?:^| )(?:(?:for|about|around|of|roughly) )?";
 
 // [pattern, minutes from the match], tried in order; the first that matches
 // is the length.
 const LENGTHS = [
-  [new RegExp(`${LEAD}(?:(?:an?|one) )?hour and a half`), () => 90],
-  [new RegExp(`${LEAD}(?:one and a half|1\\.5|one point five) hours?`), () => 90],
-  [new RegExp(`${LEAD}(?:half an hour|a half hour|half hour)`), () => 30],
+  [new RegExp(`${LEAD}${NUM} (?:hours? and a half|and a half hours?)\\b`), (m) => numberOf(m[1]) * 60 + 30],
+  [new RegExp(`${LEAD}hour and a half\\b`), () => 90],
+  [new RegExp(`${LEAD}one point five hours?\\b`), () => 90],
+  [new RegExp(`${LEAD}(?:half an hour|a half hour|half hour)\\b`), () => 30],
+  [new RegExp(`${LEAD}${NUM} (?:hours?|hrs?) (?:and )?${NUM} (?:minutes?|mins?)\\b`), (m) => numberOf(m[1]) * 60 + numberOf(m[2])],
   [new RegExp(`${LEAD}${NUM} (?:hours?|hrs?)\\b`), (m) => numberOf(m[1]) * 60],
   [new RegExp(`${LEAD}${NUM} (?:minutes?|mins?)\\b`), (m) => numberOf(m[1])],
 ];

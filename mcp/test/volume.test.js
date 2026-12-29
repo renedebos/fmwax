@@ -4,6 +4,7 @@
 // now bar's panel; an Echo's goes by Spotify.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import worker from "../worker.js";
 import { obey, setReceivers, denonLevel, denonStatus, readingOf, VOLUME } from "../../helper/fmwax-helper.mjs";
@@ -163,4 +164,33 @@ test("an Echo's step goes by Spotify, five at a time, only while Spotify plays t
     assert.equal((await (await press(e, "Kitchen", "down")).json()).code, "fixed");
     assert.equal(puts.length, 1);
   } finally { globalThis.fetch = inner; f.restore(); }
+});
+
+// THE PANEL'S OWN SCRIPT, run on a stand-in panel (2026-12-24): a speaker
+// picked while a step is on its way is the one the row goes on showing.
+test("a step's answer that lands after another speaker was picked leaves the row on the one picked", async () => {
+  const src = readFileSync(new URL("../programs.js", import.meta.url), "utf8");
+  const a = src.indexOf('  var volFor = "";'), b = src.indexOf("  /* SKIP (design A)");
+  assert.ok(a > 0 && b > a);
+  const button = (dir) => { const at = { "data-vol": dir }; return { disabled: false, hidden: false, getAttribute: (k) => at[k] ?? null,
+    setAttribute: (k, v) => { at[k] = v; }, removeAttribute: (k) => { delete at[k]; } }; };
+  const btns = [button("down"), button("up")], label = { textContent: "" }, row = { hidden: false, querySelectorAll: () => btns };
+  const sheet = { querySelector: (s) => (s === ".nbvol" ? row : label), querySelectorAll: () => btns };
+  const last = { lan: { hands: true, speakers: { "Living Room": { vol: { by: "wiim", level: 30 } }, "Pro Plus": { vol: { by: "wiim", level: 70 } } } } };
+  const sent = [];
+  let answer;
+  const send = (u, o) => { sent.push(o.body.get("device")); return new Promise((r) => { answer = r; }); };
+  const { vol, volFill } = new Function("sheet", "last", "isWiim", "fetch", "bar", "say2", `${src.slice(a, b)}; return { vol, volFill };`)(
+    sheet, last, () => true, send, { getAttribute: () => "/b" }, () => {});
+  const landed = async (level) => { answer({ json: async () => ({ ok: true, vol: { by: "wiim", level } }) }); await new Promise((r) => setTimeout(r, 5)); };
+  volFill("Living Room");
+  vol({ currentTarget: btns[1] });
+  volFill("Pro Plus");
+  await landed(32);
+  assert.equal(label.textContent, "Volume 70", "the Pro Plus's level, not the Living Room's");
+  vol({ currentTarget: btns[1] });
+  assert.deepEqual(sent, ["Living Room", "Pro Plus"]);
+  // Nothing picked in between: the new level shows, as before.
+  await landed(72);
+  assert.equal(label.textContent, "Volume 72");
 });

@@ -98,3 +98,18 @@ test("the DJs' look_up_song: the lists, for sets built on samples and covers; no
     assert.ok(!("lyrics" in r));
   } finally { s.restore(); }
 });
+
+// THE RIGHT SONG OF SEVERAL (2026-12-24): the first loose match was taken and
+// kept 90 days, an exact one further down passed over.
+test("Genius: an exact title and artist go before a loose one, and a name matches in whole words", async () => {
+  const e = { ...makeEnv(), GENIUS_TOKEN: TOKEN };
+  const by = (id, title, name) => ({ result: { id, title, primary_artist: { name } } });
+  const ask = async (hits, want) => {
+    const s = stub((u) => (u.includes("/search") ? { hits } : { song: song({ id: Number(u.match(/songs\/(\d+)/)[1]) }) }));
+    try { await geniusSong(e, want); return s.calls.find((c) => c.startsWith("/songs/"))?.match(/songs\/(\d+)/)[1] ?? null; } finally { s.restore(); }
+  };
+  assert.equal(await ask([by(1, "Angels", "Princess Nokia"), by(2, "Angel", "Prince")], { title: "Angel", artist: "Prince" }), "2");
+  assert.equal(await ask([by(1, "Freedom", "Ace of Base")], { title: "Free", artist: "Ace" }), null, "nothing, not another act's song");
+  assert.equal(await ask([by(1, "Kiss Me Now", "Prince"), by(2, "Kiss", "Prince and the Revolution"), by(3, "Kiss", "Prince")], { title: "Kiss", artist: "Prince" }), "3");
+  assert.equal(await ask([by(4, "Purple Rain", "Prince and the Revolution")], { title: "Purple Rain", artist: "Prince" }), "4", "a longer credit still matches");
+});

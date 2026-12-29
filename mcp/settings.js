@@ -263,18 +263,31 @@ export class HouseSettings {
     }
     // A BACKUP PUT BACK (backup.js): the page's settings replaced whole, the
     // keys given set by name; checked by the Worker before it comes here.
+    // The page's settings it replaces are kept in a row of their own (the
+    // review, 2026-12-24: the wrong file dropped every preset and dial made
+    // since), and { undo: true } changes the two about. A GET says when.
     if (new URL(request.url).pathname === "/restore") {
+      const held = this.sql.exec("SELECT v FROM doc WHERE k = ?", "page_before").toArray()[0];
+      const before = held ? JSON.parse(held.v) : null;
+      if (request.method === "GET") return Response.json({ before: before?.at ?? null });
       if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
       let body;
       try { body = await request.json(); } catch { body = {}; }
-      const page = body?.page && typeof body.page === "object" ? body.page : {};
-      const keys = body?.keys && typeof body.keys === "object" ? body.keys : {};
+      const undo = body?.undo === true;
+      if (undo && !before) return Response.json({ ok: false, code: "nothing-kept" }, { status: 409 });
+      const page = undo ? before.page : body?.page && typeof body.page === "object" ? body.page : {};
+      const keys = !undo && body?.keys && typeof body.keys === "object" ? body.keys : {};
       const strings = (o, names) => Object.entries(o).every(([n, v]) => names.includes(n) && typeof v === "string" && v && v.length <= 2000);
       if (!strings(page, PAGE_SETTINGS) || !strings(keys, [...MADE_KEYS, ...GIVEN_KEYS])) {
         return Response.json({ ok: false, code: "bad-backup" }, { status: 400 });
       }
       const row = this.sql.exec("SELECT v FROM doc WHERE k = ?", "settings").toArray()[0];
       const doc = row ? JSON.parse(row.v) : { settings: {}, from: "restore", vars_fp: null };
+      // The same file sent twice (houseFetch's second try) keeps the first copy.
+      if (JSON.stringify(doc.page ?? {}) !== JSON.stringify(page)) {
+        this.sql.exec("INSERT OR REPLACE INTO doc (k, v) VALUES (?, ?)", "page_before",
+          JSON.stringify({ at: new Date().toISOString(), page: doc.page ?? {} }));
+      }
       doc.page = { ...page };
       doc.keys = { ...(doc.keys ?? {}), ...keys };
       doc.saved_at = new Date().toISOString();
@@ -651,6 +664,17 @@ export function forgetKeptSettings(env) {
 // not hand the default speaker back to the file, nor close the connector's
 // door, for that one request.
 const LAST_PAGE = new WeakMap();
+const UNREAD = "vars: the store did not answer";
+// ONE DOCUMENT EACH, read from env, changed and written back whole (the
+// review, 2026-12-24): a request whose settings read failed holds an old copy
+// or none, and a save from it dropped every preset or dial it did not know.
+// Such a request is refused these; a setting that is one value still saves.
+const WHOLE_SETTINGS = ["DJ_TUNING", "ENDLESS", "BUTTONS", "ROOM_DEVICES"];
+export const settingsUnread = (env) => env?.__settings === UNREAD;
+function refuseUnread(env, names) {
+  const n = settingsUnread(env) ? names.find((x) => WHOLE_SETTINGS.includes(x)) : null;
+  if (n) throw new Error(`the settings store did not answer, so ${n} was not written over`);
+}
 export async function withSettings(env, ctx, { keepMs = 0 } = {}) {
   if (!env?.HOUSE) return env;
   const vars = settingsOf(env);
@@ -667,7 +691,7 @@ export async function withSettings(env, ctx, { keepMs = 0 } = {}) {
   } catch {
     const last = (typeof env.HOUSE === "object" && LAST_PAGE.get(env.HOUSE)) || { page: {}, keys: {} };
     return { ...env, ...last.page, ...last.keys, __vars: vars, __page: last.page, __keys: Object.keys(last.keys),
-      __settings: "vars: the store did not answer" };
+      __settings: UNREAD };
   }
   const fp = await varsFingerprint(vars);
   const page = pageOf(doc);
@@ -730,6 +754,7 @@ function pageOf(doc) {
 }
 // The setup page choosing a setting: the file's own value hands it back.
 export async function choosePageSetting(env, name, value) {
+  refuseUnread(env, [name]);
   const fileSays = (env.__vars ?? settingsOf(env))[name];
   const r = await houseFetch(env, "/page", {
     method: "POST", headers: { "content-type": "application/json" },
@@ -758,6 +783,7 @@ export async function endWaiting(env) {
 }
 // Several at once, and keys the owner gave with them, in one write.
 export async function choosePageSettings(env, page, keys = {}) {
+  refuseUnread(env, Object.keys(page));
   const fileSays = env.__vars ?? settingsOf(env);
   const r = await houseFetch(env, "/page-many", {
     method: "POST", headers: { "content-type": "application/json" },

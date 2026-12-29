@@ -21,7 +21,7 @@ function env(more = {}) {
     ENDLESS: JSON.stringify({ mode: "live", dailyRuns: 20, presets: [{ button: 6, dj: "sessions", playlist: P6 }] }) }, more);
 }
 const reading = (e, slug = "pro-plus") => e.PROGRAMS.put(`reading:${slug}`, JSON.stringify({ at: new Date().toISOString(), by: "helper",
-  presets: [{ btn: 6, name: "Sessions", source: "Spotify" }, { btn: 10, name: "KQED-FM", source: "newTuneIn" }] }));
+  presets: [{ btn: 6, name: "Sessions", source: "Spotify" }, { btn: 10, name: "WNYC-FM", source: "newTuneIn" }] }));
 const IPAD = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const APP = "Mozilla/5.0 (Linux; Android 12) Chrome/120.0 Safari/537.36 fmwaxTV/1.6";
 const call = (e, path, { cookie = "", ua = IPAD, method = "GET", manual = false } = {}) => worker.fetch(new Request(`https://x.test/buttons/${KEY}${path}`,

@@ -47,6 +47,7 @@ test("a pairing code: good for its hour, then refused; another house's or a made
   assert.equal(await helperPairCheck("another-house-secret-0123", code, now), "bad");
   assert.equal(await helperPairCheck(SECRET, code.replace(/.$/, (c) => (c === "A" ? "B" : "A")), now), "bad");
   assert.equal(await helperPairCheck(SECRET, "", now), "bad");
+  assert.equal(await helperPairCheck(SECRET, `0${code}`, now), "bad", "a used code is not new again with a zero in front");
   // A code made for far ahead (someone's own clock, or a forgery that got the
   // mark right) is no code: an hour at most.
   assert.equal(await helperPairCheck(SECRET, await helperPairCode(SECRET, now + 5 * 3600_000), now), "bad");

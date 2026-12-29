@@ -24,7 +24,7 @@ any house can check what it has and rotate a key on purpose.
 | Secret | Where it comes from | Rotating it |
 |---|---|---|
 | `MCP_SECRET` | Generated, `openssl rand -hex 32`. It is the path in the connector address, so it *is* the password to the whole server. | Push a new one, redeploy, then remove and re-add the connector at claude.ai with the new address. |
-| `PROGRAM_LIBRARY_KEY` | Generated, `openssl rand -hex 12`. Guards the library, the DJ pages and the programme-notes index — everything at `/notes/<key>` and `/buttons/<key>`. | Same push-and-redeploy, but it breaks every link already sent to somebody. **Never put this back in [vars]** — a `PROGRAM_LIBRARY_KEY` line there overrides the secret and puts the value in git. |
+| `PROGRAM_LIBRARY_KEY` | Generated, `openssl rand -hex 12`. The key in the app's own address: everything at `/buttons/<key>` and `/notes/<key>`. Whoever has it can play music, change what is on the presets, delete Shelf pages and use Talk. Keep it as safe as `MCP_SECRET`. | Same push-and-redeploy, but it breaks every link already sent to somebody. **Never put this back in [vars]** — a `PROGRAM_LIBRARY_KEY` line there overrides the secret and puts the value in git. |
 | `SPOTIFY_CLIENT_ID` | The Spotify developer dashboard. Public by design (it travels in every login URL); a secret here only for tidiness. | Harmless. |
 | `SPOTIFY_REFRESH_TOKEN` | The browser login. **See the trap below.** | See the trap below. |
 | `TIDAL_CLIENT_ID` | The Tidal developer dashboard. Same public-by-design. | Harmless. |
@@ -139,8 +139,9 @@ it back, on this house or a newly claimed one.
 
 ## Not installed, and what each would cost
 
-Neither is part of a core install. Both work; both need accounts a
-household would have to make.
+None of these is part of a core install. On a house with a setup page, the
+curator and Talk are set up there: [Endless](endless.md), [Talk](talk.md).
+What follows is how they work underneath.
 
 **The archive button** — one preset that plays a family's own recordings
 as an m3u this server hosts, rather than a streaming playlist. Needs

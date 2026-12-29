@@ -6,8 +6,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { ask } from "../../helper/fmwax-helper.mjs";
+import { ask, line, postPace } from "../../helper/fmwax-helper.mjs";
 
 function server(how) {
   return new Promise((resolve) => {
@@ -92,4 +97,59 @@ test("only an address at home is a speaker's: at the helper and at the house", a
   const got = await houseSpeakers({ url: "https://x.test", secret: "s" }, { get: async () => Response.json(said), log: (...a) => lines.push(a.join(" ")) });
   assert.deepEqual(got, { "Pro Plus": "192.168.4.45" });
   assert.match(lines.join("\n"), /Ultra at 203\.0\.113\.9 - not an address at home/);
+});
+
+// A HOUSE THAT DOES NOT TAKE THE READINGS (2026-12-24): posted every three
+// seconds for good, and the log said nothing.
+test("readings refused: the wait doubles to a minute, the reason is logged once, and a taken one starts afresh", () => {
+  const said = [], p = postPace((t) => said.push(t));
+  let now = 0, posts = 0;
+  for (; now < 3600_000; now += 3000) if (p.due(now)) { posts++; p.done(404, now); }
+  assert.ok(posts > 50 && posts < 70, `${posts} posts in an hour, not 1200`);
+  assert.equal(said.length, 1); assert.match(said[0], /does not know this key/);
+  now += 60_000;
+  p.done(500, now); p.done("fetch failed", now); p.done("fetch failed", now);
+  assert.equal(said.length, 3);
+  p.done(true, now);
+  assert.equal(p.due(now), true); assert.match(said[3], /again/);
+  p.done(503, now); assert.equal(p.due(now + 2999), false); assert.equal(p.due(now + 3000), true);
+});
+
+// TWO HELPERS, ONE HOUSE (2026-12-24): each took the line from the other
+// every two seconds, for good.
+test("two helpers for one house: the one replaced says so and leaves the line alone for five minutes", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  t.mock.method(console, "log", () => {});
+  const said = [];
+  t.mock.method(console, "error", (...a) => said.push(a.join(" ")));
+  const made = [];
+  class Socket {
+    constructor() {
+      this.readyState = 0; made.push(this);
+      setTimeout(() => {
+        for (const old of made) if (old !== this && old.readyState === 1) { old.readyState = 3; old.onclose?.({ code: 1000, reason: "replaced" }); }
+        this.readyState = 1; this.onopen?.();
+      }, 10);
+    }
+    send(text) { if (text === "ping") this.onmessage?.({ data: "pong" }); }
+    close() { this.readyState = 3; }
+  }
+  const get = async () => ({ ok: true, json: async () => ({ hands: true }) });
+  line({ url: "https://x.test", secret: "s" }, Socket, get);
+  t.mock.timers.tick(20);
+  line({ url: "https://x.test", secret: "s" }, Socket, get);
+  for (let i = 0; i < 60; i++) { t.mock.timers.tick(10_000); await new Promise((r) => setImmediate(r)); }
+  assert.ok(made.length <= 5, `${made.length} lines in ten minutes`);
+  assert.equal(made.filter((s) => s.readyState === 1).length, 1, "one is always open");
+  assert.match(said[0], /another helper is connected to this house/);
+});
+
+// Under a linked home folder it ended at once, and said nothing.
+test("the helper starts when it is reached through a link", () => {
+  const dir = mkdtempSync(join(tmpdir(), "fmwax-link-"));
+  try {
+    symlinkSync(fileURLToPath(new URL("../..", import.meta.url)), join(dir, "home"), "dir");
+    const r = spawnSync(process.execPath, [join(dir, "home", "helper", "fmwax-helper.mjs")], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: dir, USERPROFILE: dir }, timeout: 20_000 });
+    assert.equal(r.status, 2); assert.match(r.stderr, /No HELPER_SECRET/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

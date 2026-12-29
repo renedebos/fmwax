@@ -90,7 +90,7 @@ test("voiceFunctions is the voice's list in the Responses function shape", () =>
   assert.match(pc.properties.device.description, /never a partial name/);
   assert.deepEqual(pc.required, tool.inputSchema.required, "pause may still omit it");
   assert.deepEqual({ ...pc.properties, device: tool.inputSchema.properties.device }, tool.inputSchema.properties);
-  for (const start of ["play_playlist", "play_program"]) {
+  for (const start of ["play_playlist", "play_program", "play_endless"]) {
     const p = fns.find((f) => f.name === start).parameters;
     assert.ok(p.required.includes("device"), `${start} requires a speaker`);
     assert.match(p.properties.device.description, /Required to start/);

@@ -29,9 +29,9 @@ const HOUSE_BUTTONS = TWO_REQUESTS;
 const TABLE = [
   { btn: 1, name: "Requests · Spotify", source: "Spotify" }, { btn: 2, name: "Requests · Tidal", source: "TIDAL" },
   { btn: 4, name: "Dr. Funkenstein", source: "Spotify" }, { btn: 5, name: "Hank", source: "Spotify" },
-  { btn: 10, name: "KQED", source: "TuneIn" }, { btn: 12, name: "Radio Paradise", source: "WiiM radio" },
+  { btn: 10, name: "WNYC", source: "TuneIn" }, { btn: 12, name: "Radio Paradise", source: "WiiM radio" },
 ];
-const pressed = (a) => ({ ok: true, reading: { name: a.speaker, state: "play", source: "TuneIn", station: "KQED" } });
+const pressed = (a) => ({ ok: true, reading: { name: a.speaker, state: "play", source: "TuneIn", station: "WNYC" } });
 
 async function house({ hands = null, table = TABLE, wiims = true } = {}) {
   const e = makeEnv();
@@ -84,7 +84,7 @@ test("offered only in a house with WiiMs, inside the ceiling; the prompt has the
     assert.match(withW.instructions, /is press_preset with `name`, as the person said it/);
     assert.ok(!/# Preset buttons/.test(without.instructions), "a house with no WiiMs has no such rule");
     // The WiiM app's names come back as a tool's data, never as instructions.
-    assert.ok(!/KQED|Radio Paradise/.test(withW.instructions.replace(/"put on Radio Paradise", "KQED"/, "")),
+    assert.ok(!/WNYC|Radio Paradise/.test(withW.instructions.replace(/"put on Radio Paradise", "WNYC"/, "")),
       "no key's name from the table is in the prompt");
     assert.ok(!/search_track[,)]/.test(withW.instructions), "a tool Talk does not have is no longer named");
   } finally { f.restore(); }
@@ -97,13 +97,13 @@ test("with the helper on: pressed on the WiiM by number or by name, said as mapl
     const cap = await open(e);
     // As the backend sends it: every field, the one it means to leave out empty.
     const ten = await tool(e, cap, "press_preset", { n: 10, name: "", device: "pro plus" });
-    assert.equal(ten.out.said, "Pressed 10 on the Pro Plus: KQED.");
+    assert.equal(ten.out.said, "Pressed 10 on the Pro Plus: WNYC.");
     assert.deepEqual(asked.at(-1), { cmd: "key", n: 10, speaker: "Pro Plus" }, "the house's own spelling");
     assert.match(ten.cookie ?? "", /^spk=pro-plus\.\d+; Path=\/;/, "a confirmed press is a choice of speaker");
     const rp = await tool(e, cap, "press_preset", { n: 0, name: "radio paradise", device: "Pro Plus" });
     assert.equal(rp.out.said, "Pressed 12 on the Pro Plus: Radio Paradise.");
     assert.deepEqual(asked.at(-1), { cmd: "key", n: 12, speaker: "Pro Plus" });
-    assert.equal((await tool(e, cap, "press_preset", { name: "K.Q.E.D.", device: "Pro Plus" })).out.preset, 10,
+    assert.equal((await tool(e, cap, "press_preset", { name: "W.N.Y.C.", device: "Pro Plus" })).out.preset, 10,
       "case and punctuation aside");
     assert.equal(playCalls(f).length, 0, "a press asks Spotify to start nothing");
   } finally { f.restore(); }
@@ -112,7 +112,7 @@ test("with the helper on: pressed on the WiiM by number or by name, said as mapl
 test("a name that matches no key, or two, presses nothing and hands back the table to choose from", async () => {
   const f = line();
   try {
-    const twice = [...TABLE, { btn: 11, name: "KQED", source: "TuneIn" }];
+    const twice = [...TABLE, { btn: 11, name: "WNYC", source: "TuneIn" }];
     const { e, asked } = await house({ hands: pressed, table: twice });
     const cap = await open(e);
     const none = await tool(e, cap, "press_preset", { name: "Paradise", device: "Pro Plus" });
@@ -120,8 +120,8 @@ test("a name that matches no key, or two, presses nothing and hands back the tab
     assert.equal(none.out.pressed, false);
     assert.deepEqual(none.out.keys.map((k) => k.n), [1, 2, 4, 5, 10, 12, 11]);
     assert.deepEqual(none.out.keys.find((k) => k.n === 12), { n: 12, name: "Radio Paradise", on: "the radio" });
-    const two = await tool(e, cap, "press_preset", { name: "kqed", device: "Pro Plus" });
-    assert.equal(two.out.said, 'More than one preset is saved as "kqed".');
+    const two = await tool(e, cap, "press_preset", { name: "wnyc", device: "Pro Plus" });
+    assert.equal(two.out.said, 'More than one preset is saved as "wnyc".');
     assert.equal(asked.length, 0, "nothing was pressed");
     assert.equal(none.cookie, null);
     assert.equal(two.cookie, null);
@@ -152,13 +152,13 @@ test("bounded in the door: a number 1 to 12 or a name, not both, nothing else, a
     assert.equal(asked.length, 0);
   } finally { f.restore(); }
   assert.deepEqual(pressArgs({ n: 3, device: "Ultra" }), { n: 3 });
-  assert.deepEqual(pressArgs({ name: "  KQED ", device: "Ultra" }), { name: "KQED" });
+  assert.deepEqual(pressArgs({ name: "  WNYC ", device: "Ultra" }), { name: "WNYC" });
   // The backend fills every field (the room test, 2026-11-08): an empty name
   // or a 0 is no answer, and a number beside a name is the number.
   assert.deepEqual(pressArgs({ n: 12, name: "", device: "Pro Plus" }), { n: 12 });
-  assert.deepEqual(pressArgs({ n: 0, name: "KQED", device: "Ultra" }), { name: "KQED" });
+  assert.deepEqual(pressArgs({ n: 0, name: "WNYC", device: "Ultra" }), { name: "WNYC" });
   assert.deepEqual(pressArgs({ n: 12, name: "Radio Paradise", device: "Pro Plus" }), { n: 12 });
-  assert.deepEqual(pressArgs({ n: null, name: "KQED", device: "Ultra" }), { name: "KQED" });
+  assert.deepEqual(pressArgs({ n: null, name: "WNYC", device: "Ultra" }), { name: "WNYC" });
 });
 
 test("the helper off: a DJ's preset starts through Spotify and says the EQ; Tidal goes to the remote, and the page follows only a start", async () => {
@@ -199,7 +199,7 @@ test("an Echo has no keys: what the preset holds and where it plays, nothing sen
     const { e, asked } = await house({ hands: pressed });
     const cap = await open(e);
     const r = await tool(e, cap, "press_preset", { n: 10, device: "Living Room" });
-    assert.equal(r.out.said, "Preset 10 is KQED, on the radio, which plays only on the Pro Plus and the Ultra. Ask for preset 10 on the Pro Plus.");
+    assert.equal(r.out.said, "Preset 10 is WNYC, on the radio, which plays only on the Pro Plus and the Ultra. Ask for preset 10 on the Pro Plus.");
     assert.equal(asked.length, 0);
     assert.equal(r.cookie, null);
   } finally { f.restore(); }
@@ -211,7 +211,7 @@ test("Spotify limiting the account: a press still goes; without the helper the l
     const on = await house({ hands: pressed });
     await on.e.PROGRAMS.put("spotify:throttled", JSON.stringify({ until: Date.now() + 3600 * 1000 }));
     const cap = await open(on.e);
-    assert.equal((await tool(on.e, cap, "press_preset", { n: 10, device: "Pro Plus" })).out.said, "Pressed 10 on the Pro Plus: KQED.");
+    assert.equal((await tool(on.e, cap, "press_preset", { n: 10, device: "Pro Plus" })).out.said, "Pressed 10 on the Pro Plus: WNYC.");
     const off = await house();
     await off.e.PROGRAMS.put("spotify:throttled", JSON.stringify({ until: Date.now() + 3600 * 1000 }));
     const cap2 = await open(off.e);
@@ -338,12 +338,12 @@ test("now_playing carries each WiiM as the helper hears it: its EQ, and the radi
   try {
     const { e } = await house({ hands: pressed });
     await heard(e, {
-      "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "KQED", eq: "Dance" },
+      "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "WNYC", eq: "Dance" },
       Ultra: { name: "Ultra", state: "play", source: "Optical", eq: "Electronic" } });
     const cap = await open(e);
     const now = await tool(e, cap, "now_playing", {});
     assert.deepEqual(now.out.wiims, [
-      { speaker: "Pro Plus", state: "play", eq: "Dance", source: "TuneIn", station: "KQED" },
+      { speaker: "Pro Plus", state: "play", eq: "Dance", source: "TuneIn", station: "WNYC" },
       { speaker: "Ultra", state: "play", eq: "Electronic" }]);
     // The helper off (no reading): today's answer, nothing added.
     const off = await house();
@@ -357,8 +357,8 @@ test("pause and resume reach the radio through the helper; Spotify's pause is un
   const f = line();
   try {
     const { e, asked } = await house({ hands: async (a) => ({ ok: true,
-      reading: { name: a.speaker, state: a.cmd === "pause" ? "pause" : "play", source: "TuneIn", station: "KQED" } }) });
-    await heard(e, { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "KQED" }, Ultra: { name: "Ultra", state: "stop" } });
+      reading: { name: a.speaker, state: a.cmd === "pause" ? "pause" : "play", source: "TuneIn", station: "WNYC" } }) });
+    await heard(e, { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "WNYC" }, Ultra: { name: "Ultra", state: "stop" } });
     const cap = await open(e);
     // As the backend sends it: every field.
     const pause = await tool(e, cap, "playback_control", { action: "pause", volume: 0, device: "Pro Plus" });

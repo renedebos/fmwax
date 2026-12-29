@@ -187,7 +187,8 @@ export async function endlessSave(env, state) {
 // it returns comes back. `{ abort: true }` writes nothing.
 export async function endlessUpdate(env, change) {
   for (let i = 0; i < 4; i++) {
-    const state = await endlessLoad(env);
+    // From the ledger itself, never the copy a page is drawn from (station.js).
+    const state = await endlessLoad(env.__once ? { ...env, __once: null } : env);
     const out = (await change(state)) ?? {};
     if (out.abort) return out;
     if (await endlessSave(env, state)) return out;
@@ -205,7 +206,11 @@ export function endlessDay(env, state, now) {
   if (state.day === day) return;
   state.day = day; state.runs = 0;
   for (const s of Object.values(state.sessions ?? {})) {
-    if (s?.dayCapped) { s.dayCapped = false; if (s.pending === true) s.pending = false; }
+    if (!s?.dayCapped) continue;
+    s.dayCapped = false;
+    if (s.pending === true) s.pending = false;
+    // Its pause was for yesterday's runs: the ceiling may still need its own.
+    if (!s.capped) { delete s.stopped; delete s.stopTries; }
   }
 }
 // What the DJ has had lately, newest last: [uri, label], at most
@@ -397,6 +402,17 @@ export const RESEARCH_VERSION = 2;
 const slugOf = (words) => String(words ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 export const researchSlug = (words) => slugOf(words).slice(0, 80);
+// A SONG'S OR AN ACT'S KEY, IN ANY SCRIPT (2026-12-24): a slug keeps only a to
+// z, so two Japanese titles by one artist were one key and the second got the
+// first one's facts. Letters outside the Latin script add a short hash; every
+// other name keeps the slug it had.
+export function wideSlug(words) {
+  const s = researchSlug(words), said = String(words ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+  if (!/[^\p{Script=Latin}\P{L}]/u.test(said)) return s;
+  let h = 0x811c9dc5;
+  for (const c of said) h = Math.imul(h ^ c.codePointAt(0), 0x01000193) >>> 0;
+  return [s.slice(0, 70), `x${h.toString(36)}`].filter(Boolean).join("-");
+}
 export const researchKey = (words) => `research:${researchSlug(words)}`;
 // For a DJ told an artist every time (Deep Dive), on the guest DJ's preset.
 export const researchable = (env, dj) => findDj(env, dj)?.needsWords === "an artist";
@@ -445,7 +461,7 @@ export function folderSlugs(kept, words = null) {
 // name gets a folder of its own beside the first, its key the name and the
 // id's first eight, so neither overwrites the other; both answer to the
 // name, and each says which one it is.
-export async function keepResearch(env, words, kept) {
+export async function keepResearch(env, words, kept, ttl = RESEARCH_TTL_S) {
   let key = researchKey(kept?.artist || words);
   if (key === "research:") return null;
   try {
@@ -462,7 +478,7 @@ export async function keepResearch(env, words, kept) {
       names: [...new Set([...(had.names ?? []), ...(kept.names ?? [])])].slice(0, 24),
       songs: kept.songs?.length ? kept.songs : had.songs ?? [] } : kept;
     await programsKV(env).put(key, JSON.stringify({ ...merged, words, v: RESEARCH_VERSION, at: new Date().toISOString() }),
-      { expirationTtl: RESEARCH_TTL_S, metadata: { s: folderSlugs(merged, words && words.split(/\s+/).length <= 4 ? words : null) } });
+      { expirationTtl: had ? RESEARCH_TTL_S : ttl, metadata: { s: folderSlugs(merged, words && words.split(/\s+/).length <= 4 ? words : null) } });
     return key;
   } catch { return null; }
 }
@@ -997,7 +1013,7 @@ export function endlessApplyAssign(env, cfg, state, { to, dj, from, now }, out, 
   }
 }
 // MORE HOUSE DJS, MADE AND GIVEN UP FROM A DJ'S PAGE (the owner, 2026-10-18,
-// "One More House DJ", https://claude.ai/artifact/65nX1hUvqycJifig2GSSjh): up
+// "One More House DJ"): up
 // to four, and only in a house whose endless DJs are the setup page's. A
 // house.json house changes its file; a page setting written over the file
 // would hide every later edit of it.
@@ -1192,6 +1208,41 @@ export async function endlessTrim(env, cfg, trims, say) {
     }
   }
 }
+// A pause at the end that Spotify refused is tried again at the next looks,
+// this many times in all: a speaker that is gone is not asked all night.
+const STOP_TRIES = 3;
+// THE PAUSE AT THE END, sent (the review, 2026-12-24). Looked at once more
+// first: whatever the listener put on since the look, or queued by hand while
+// the list still has songs to come, is theirs and is never paused. Answers
+// "done" (paused, or theirs now: never again), "ahead" (the list has not run
+// out: judged again at the next look) or "failed" (to be tried again).
+async function pauseTheEnd(env, x, say) {
+  let sent = false;
+  try {
+    const pl = await playerState(env);
+    const uri = pl?.item?.uri;
+    if (pl?.is_playing !== true || String(pl?.context?.uri ?? "") !== `spotify:playlist:${x.playlist}` || x.uris.has(uri)) {
+      say(x.btn, "stop-skipped", "stopped, or something else put on, since the look; not paused");
+      return "done";
+    }
+    // A queue that cannot be read is a failed try; the last try goes without it.
+    const next = await spotify(env, "GET", "/me/player/queue").then((q) => q?.queue ?? [], (e) => { if (!x.last) throw e; return []; });
+    if (!uri || next.some((t) => x.uris.has(t?.uri))) {
+      say(x.btn, "stop-skipped", "the set still has songs to come after this one; not paused");
+      return "ahead";
+    }
+    sent = true;
+    await spotify(env, "PUT", "/me/player/pause", { params: x.deviceId ? { device_id: x.deviceId } : {} });
+    say(x.btn, "stopped", `the set ran out after ${x.why}; autoplay paused on ${x.device}`);
+    return "done";
+  } catch (e) {
+    say(x.btn, "stop-failed", String(e?.message ?? e).slice(0, 200));
+    // It may have taken all the same; a second one could stop what the
+    // listener starts next.
+    if (sent) try { if ((await playerState(env))?.is_playing !== true) return "done"; } catch { /* not known: tried again */ }
+    return "failed";
+  }
+}
 export async function endlessWatch(env, now = Date.now(), retry = true) {
   const cfg = parseEndless(env);
   if (!cfg) return { outcome: "off" };
@@ -1285,6 +1336,7 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
       continue;
     }
     if (playing && pid === p.playlist) {
+      const first = !s;
       if (!s) {
         s = { start: now, misses: 0, topups: 0, device: st?.device?.name ?? null };
         // A new session is a new generation: a fresh set asked for before it
@@ -1292,6 +1344,7 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
         state.gen[key] = (Number(state.gen[key]) || 0) + 1;
         say(p.button, "session-start", `${p.dj} on ${s.device ?? "a speaker"}`);
       }
+      const away = (s.misses ?? 0) > 0;
       s.misses = 0;
       if (!Array.isArray(s.tracks)) {
         try {
@@ -1330,6 +1383,28 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
           say(p.button, "tracks-failed", String(e?.message ?? e).slice(0, 200));
         }
       }
+      // PRESSED AGAIN AFTER THE PAUSE (the review, 2026-12-24): inside the two
+      // looks that end a session, the old one carried on past its ceiling, so
+      // the new press got no top-ups and no pause at its own end. A song of the
+      // list after the end is a new start. Only a steer given since comes along.
+      if (at && (s.stopped || s.stopTries)) {
+        const since = Number(s.stopAt) || 0;
+        for (const [id, j] of Object.entries(state.jobs)) {
+          if (j?.btn === p.button && j?.kind !== "fresh" && (Number(j.at) || 0) <= since) delete state.jobs[id];
+        }
+        const steered = Number(s.steer?.at) > since;
+        // A program unsteered since plays as made, as after any session's end.
+        if (p.program && !steered) {
+          say(p.button, "session-end", "the program was started again after its end; the steer is over");
+          delete state.sessions[key];
+          continue;
+        }
+        s = { start: now, misses: 0, topups: 0, device: st?.device?.name ?? null, tracks: s.tracks, over: true,
+          ...(steered ? { steer: s.steer } : {}), ...(state.jobs[s.pending] ? { pending: s.pending } : {}),
+          ...(s.program ? { program: s.program } : {}) };
+        state.gen[key] = (Number(state.gen[key]) || 0) + 1;
+        say(p.button, "session-start", `${p.dj} on ${s.device ?? "a speaker"}, started again after the set ran out`);
+      }
       const ageMin = Math.round((now - s.start) / 60000);
       // PAST THE END (measured 2026-09-23, 20:30): when the list runs out the
       // speaker's own autoplay carries on — Madonna after Sunny's last song —
@@ -1338,19 +1413,38 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
       // A session first seen here is past the end too (2026-09-27): The
       // Selector's six songs ran out before the first look, and with no place
       // seen it never asked for more while autoplay played on.
-      const pastEnd = !at && Array.isArray(s.tracks) && s.tracks.length > 0 &&
-        (s.idx == null || s.idx >= s.tracks.length - 2);
-      if (pastEnd) at = { idx: s.idx ?? s.tracks.length - 1, leftMs: 0, of: s.tracks.length, pastEnd: true };
+      // And so is one whose time has run out since the last look that saw it
+      // (the review, 2026-12-24): with three-minute songs, or after skips, that
+      // look is often further from the end than the last two songs. What was
+      // left then, or what the list holds after that song now, if songs were
+      // added since; a set stopped meanwhile (`away`) gets one look more.
+      const listed = !at && Array.isArray(s.tracks) && s.tracks.length > 0;
+      const ranOut = listed && s.idx != null && s.lookAt && !away && now - s.lookAt >= -60000 +
+        Math.max(Number(s.leftMs) || 0, s.tracks.slice(s.idx + 1).reduce((a, t) => a + (Number(t[1]) || 0), 0));
+      const pastEnd = listed && (s.idx == null || s.idx >= s.tracks.length - 2 || ranOut);
+      // FIRST SEEN OFF THE LIST IS NOT PROOF IT WAS HEARD (the review,
+      // 2026-12-24): a preset paused so long that the house rewrote its list,
+      // then played on, is on a song the list no longer has, and every song
+      // kept for it was written down as heard. More is still asked for;
+      // Spotify's history says which songs since the last write were heard.
+      // Its place stays unknown until a look finds one, or the history does.
+      let unseen = pastEnd && s.idx == null;
+      let known = -1;
+      if (unseen && first) {
+        known = heardUpTo(s.tracks, await history(), p.playlist, await writtenAt(env, p.playlist));
+        if (known >= s.tracks.length - 2) unseen = false;
+      }
+      if (pastEnd) at = { idx: s.tracks.length - 1, leftMs: 0, of: s.tracks.length, pastEnd: true };
       if (!at) {
         say(p.button, "look", `track not in the list (${ageMin} min in)`);
       } else {
-        s.idx = at.idx;
+        if (!unseen) s.idx = at.idx;
         s.leftMs = at.leftMs;
         s.lookAt = now;
         // Heard: everything up to the song playing now (all of it, past the end).
         if (Array.isArray(s.tracks)) {
           const from = p.lane ? Number(state.lane?.head) || 0 : 0;
-          const added = endlessRemember(state, p, (at.pastEnd ? s.tracks : s.tracks.slice(0, at.idx + 1)).slice(from));
+          const added = endlessRemember(state, p, s.tracks.slice(0, (unseen ? known : at.idx) + 1).slice(from));
           if (added.length) heard.push({ dj: p.dj, btn: p.button, playlist: p.playlist, tracks: added });
         }
         const leftMin = Math.round(at.leftMs / 60000);
@@ -1372,7 +1466,9 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
           if (!sure) say(p.button, "look", "not past the end after all, or the list could not be read; no pause");
           if (!s.stopped && sure) {
             s.stopped = true;
+            s.stopAt = now;
             pauses.push({ btn: p.button, gen: Number(state.gen[key]) || 0, ...(p.lane ? { tenancy: p.tenancy } : {}),
+              playlist: p.playlist, uris: new Set(s.tracks.map((t) => t[0])), last: (Number(s.stopTries) || 0) >= STOP_TRIES - 1,
               deviceId: st?.device?.id ?? null, device: st?.device?.name ?? "the speaker",
               why: s.capped ? "the ceiling" : "the day's runs" });
           }
@@ -1389,9 +1485,12 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
       state.sessions[key] = s;
     } else if (s) {
       s.misses = (s.misses ?? 0) + 1;
+      // Stopped by someone after a pause that failed: what plays next is theirs.
+      if (s.stopTries) s.stopped = true;
       if (s.misses >= 2) {
         const mins = Math.round((now - s.start) / 60000);
         say(p.button, "session-end", `${mins} min, ${s.topups ?? 0} top-ups`);
+        const head = p.lane ? Number(state.lane?.head) || 0 : 0;
         if (p.lane && state.lane) state.lane.head = 0;
         for (const [id, j] of Object.entries(state.jobs)) if (j?.btn === p.button && j?.kind !== "fresh") delete state.jobs[id];
         delete state.sessions[key];
@@ -1430,14 +1529,20 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
         if (Array.isArray(s.tracks) && idx != null && !s.stopped && cfg.mode === "live") {
           const far = heardUpTo(s.tracks, await history(), p.playlist, s.start - 3600e3);
           if (far > idx) {
-            const from = Math.max(idx + 1, p.lane ? Number(state.lane?.head) || 0 : 0);
+            const from = Math.max(idx + 1, head);
             const added = endlessRemember(state, p, s.tracks.slice(from, far + 1));
             if (added.length) heard.push({ dj: p.dj, btn: p.button, playlist: p.playlist, tracks: added });
             say(p.button, "heard", `${far - idx} more song${far - idx === 1 ? "" : "s"} played after the last look (Spotify's history)`);
             idx = far;
           }
         }
-        const left = Array.isArray(s.tracks) && idx != null && !s.stopped ? s.tracks.slice(idx + 1) : [];
+        // Not the DJ's before (`head`), whose songs go with them; and started
+        // again after it ran out, its old songs were heard already.
+        const had = new Set(s.over ? (state.history?.[p.dj] ?? []).map((h) => h[0]) : []);
+        // PAUSED ON THIS SONG (the review, 2026-12-24): it stays, at the top.
+        // Cut, and played on later, it read as autoplay past the end.
+        const held = st?.is_playing === false && pid === p.playlist && !!st?.item?.uri && s.tracks?.[idx]?.[0] === st.item.uri;
+        const left = Array.isArray(s.tracks) && idx != null && !s.stopped ? s.tracks.slice(Math.max(held ? idx : idx + 1, head)).filter((t) => !had.has(t[0])) : [];
         afterHeard(cfg, state, p, key, left, now, out, bells, say);
       } else {
         state.sessions[key] = s;
@@ -1505,17 +1610,26 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
     // code review 4): the pause is for the set that ran out, not the next one.
     let st2 = null;
     try { st2 = await endlessLoad(env); } catch { st2 = null; }
-    if (!st2 || (Number(st2.gen?.[String(x.btn)]) || 0) !== x.gen
-      || (x.tenancy != null && (Number(st2.lane?.tenancy) || 0) !== x.tenancy)) {
+    if (st2 && ((Number(st2.gen?.[String(x.btn)]) || 0) !== x.gen
+      || (x.tenancy != null && (Number(st2.lane?.tenancy) || 0) !== x.tenancy))) {
       say(x.btn, "stop-skipped", "something newer started since; not paused");
       continue;
     }
+    if (!st2) say(x.btn, "stop-failed", "the ledger could not be read; not paused");
+    const how = st2 ? await pauseTheEnd(env, x, say) : "failed";
+    if (how === "done") continue;
+    // Saved as paused before it was sent, so nothing doubles; let go here for
+    // the next look to judge again.
     try {
-      await spotify(env, "PUT", "/me/player/pause", { params: x.deviceId ? { device_id: x.deviceId } : {} });
-      say(x.btn, "stopped", `the set ran out after ${x.why}; autoplay paused on ${x.device}`);
-    } catch (e) {
-      say(x.btn, "stop-failed", String(e?.message ?? e).slice(0, 200));
-    }
+      await endlessUpdate(env, (st3) => {
+        const s = st3.sessions[String(x.btn)];
+        if (!s?.stopped || (Number(st3.gen?.[String(x.btn)]) || 0) !== x.gen) return { abort: true };
+        if (how === "failed") s.stopTries = (Number(s.stopTries) || 0) + 1;
+        if ((Number(s.stopTries) || 0) >= STOP_TRIES) return {};
+        s.stopped = false;
+        return {};
+      });
+    } catch { /* it stays as paused, and is not tried again */ }
   }
   // THE ARRIVALS LIST (arrivals.js, the owner, 2026-12-05): read again only
   // while New Arrivals plays, when the house's copy is over a week old, one
@@ -1961,7 +2075,10 @@ export async function endlessPageSteer(env, { button, words, leaveWords = false,
       const left = leaveWords && state.lane && p.button === state.lane.btn && !findDj(env, p.dj)?.needsWords
         ? state.lane.words ?? null : null;
       if (left) { delete state.lane.words; delete state.lane.nearby; }
-      endlessFile(state, { id: `endless-${p.button}-steer-${now}`, kind: "steer", btn: p.button, dj: p.dj,
+      // The session's open job, so the next look asks for no top-up beside it
+      // (the review, 2026-12-24).
+      s.pending = `endless-${p.button}-steer-${now}`;
+      endlessFile(state, { id: s.pending, kind: "steer", btn: p.button, dj: p.dj,
         playlist: p.playlist, minutes: steerMinutes(p), at: now, words: text, when: "next" }, bells);
       say(p.button, "steer", `"${text}", ${by}${left ? `, leaving "${left}" behind` : ""}`);
       return { status: "asked" };

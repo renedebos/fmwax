@@ -46,7 +46,7 @@ test("a song on Tidal: its cover, album, place and track id ride along (2026-11-
 
 // A SPOTIFY SONG THE SPEAKER HOLDS (2026-11-25, the owner: "Summer Breeze,
 // Pro Plus" on the TV with no cover and no info, while Spotify played on
-// Sound1). As the Pro Plus answered that evening, stopped.
+// another WiiM). As the Pro Plus answered that evening, stopped.
 test("a Spotify song stopped or paused on a WiiM: its cover, album, place and track id ride along; playing, Spotify says them", async () => {
   const st = { mode: "31", vendor: "spotify:playlist:SAMPLEPLAYLIST00000027", status: "stop", curpos: "14327", totlen: "205480",
     Title: hex("Summer Breeze"), Artist: hex("Seals and Crofts"),
@@ -584,6 +584,13 @@ test("/playing names the Tidal request's key when the helper hears one of its so
     assert.deepEqual(o.lanBand, { btn: 2, speaker: "Pro Plus", state: "play", track: "The Train And The River - Remastered", name: "Dr. Funkenstein", dj: "dr-funkenstein", artists: "Jimmy Giuffre 3" });
     await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "Tidal", track: "Something Else" }] });
     assert.equal((await ask()).lanBand, undefined, "a song not in the set claims nothing");
+    // A title that opens with a bracket, and one in another script (2026-12-24).
+    await e.PROGRAMS.put("program:shade", JSON.stringify({ slug: "shade", title: "The Shade Side", playlistId: GT,
+      sections: [{ tracks: [{ uri: "tidal:track:3", title: "(Sittin' On) The Dock of the Bay" }, { uri: "tidal:track:4", title: "\u5927\u6d25\u6ce2" }] }] }));
+    const lit = async (track) => { await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "Tidal", track }] }); return (await ask()).lanBand?.btn; };
+    assert.equal(await lit("(Sittin' On) The Dock of the Bay (Mono)"), 2);
+    assert.equal(await lit("\u5927\u6d25\u6ce2 - Live"), 2);
+    assert.equal(await lit("(Your Love Keeps Lifting Me) Higher and Higher"), undefined);
   } finally { f.restore(); }
 });
 
@@ -593,17 +600,17 @@ test("/playing names the Tidal request's key when the helper hears one of its so
 // exactly as preset 10 is named on both speakers.
 test("stationKey: the one radio preset of that name, never a Spotify or Tidal one, never one of two", async () => {
   const { stationKey } = await import("../now.js");
-  const rows = [{ btn: 10, name: "KQED-FM", source: "TuneIn" }, { btn: 1, name: "KQED-FM", source: "Spotify" }];
-  assert.equal(stationKey(rows, "KQED-FM"), 10);
-  assert.equal(stationKey([...rows, { btn: 11, name: "kqed-fm", source: "WiiM radio" }], "KQED-FM"), null, "two radio keys: which?");
+  const rows = [{ btn: 10, name: "WNYC-FM", source: "TuneIn" }, { btn: 1, name: "WNYC-FM", source: "Spotify" }];
+  assert.equal(stationKey(rows, "WNYC-FM"), 10);
+  assert.equal(stationKey([...rows, { btn: 11, name: "wnyc-fm", source: "WiiM radio" }], "WNYC-FM"), null, "two radio keys: which?");
   assert.equal(stationKey(rows, ""), null);
 });
 
 test("the helper names a radio station from getMetaInfo, and only a radio station", () => {
-  const meta = { metaData: { title: "The Sam Sanders Show", subtitle: "KQED-FM", artist: "unknow", trackId: "s34804" } };
+  const meta = { metaData: { title: "The Sam Sanders Show", subtitle: "WNYC-FM", artist: "unknow", trackId: "s12345" } };
   assert.deepEqual(readingOf("Pro Plus", { mode: "10", vendor: "newTuneIn", status: "play",
     Title: hex("The Sam Sanders Show-The Sam Sanders Show from KCRW is your weekly guide to entertainment. "), Artist: "", meta }),
-    { name: "Pro Plus", state: "play", source: "newTuneIn", station: "KQED-FM",
+    { name: "Pro Plus", state: "play", source: "newTuneIn", station: "WNYC-FM",
       track: "The Sam Sanders Show-The Sam Sanders Show from KCRW is your weekly guide to entertainment." });
   assert.equal(readingOf("Pro Plus", { mode: "10", vendor: "newTuneIn", status: "play", meta: { metaData: { subtitle: "unknow" } } }).station, undefined);
   assert.equal(readingOf("Pro Plus", { mode: "10", vendor: "Tidal", status: "play", meta }).station, undefined, "Tidal is no station");
@@ -619,7 +626,7 @@ test("the helper names a radio station from getMetaInfo, and only a radio statio
   const pandora = { mode: "10", vendor: "Pandora2", status: "play", Title: hex("Respect (2021 Remaster)"), Artist: hex("Aretha Franklin"),
     meta: { metaData: { title: "Respect (2021 Remaster)", subtitle: "unknow" } } };
   const party = { btn: 11, name: "Party Music for Everyone", source: "Pandora2" };
-  const rows = [{ btn: 10, name: "KQED-FM", source: "TuneIn" }, party];
+  const rows = [{ btn: 10, name: "WNYC-FM", source: "TuneIn" }, party];
   assert.equal(readingOf("Ultra", pandora, rows).station, "Party Music for Everyone");
   assert.equal(readingOf("Pro Plus", { ...pandora, Title: hex("Stayin&apos; Alive (From &quot;Saturday Night Fever&quot; Soundtrack)") }).track,
     "Stayin' Alive (From \"Saturday Night Fever\" Soundtrack)", "Pandora's escaped title, unescaped");
@@ -704,12 +711,12 @@ test("the bar's radio move: the same station's key pressed on the other WiiM, th
   e.ROOM_DEVICES = JSON.stringify(["Pro Plus", "Ultra", "Living Room"]);
   const f = installFetch();
   try {
-    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "KQED-FM", track: "The Sam Sanders Show" },
+    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "WNYC-FM", track: "The Sam Sanders Show" },
       { name: "Ultra", state: "stop", source: "Spotify" }] });
     const on = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/playing`), e)).json();
-    assert.equal(on.lan.speakers["Pro Plus"].station, "KQED-FM", "the station rides on the reading");
+    assert.equal(on.lan.speakers["Pro Plus"].station, "WNYC-FM", "the station rides on the reading");
     await e.PROGRAMS.put("reading:ultra", JSON.stringify({ at: new Date().toISOString(), presets: [
-      { btn: 6, name: ARCHIVE.name, source: "Web stream" }, { btn: 10, name: "KQED-FM", source: "TuneIn" },
+      { btn: 6, name: ARCHIVE.name, source: "Web stream" }, { btn: 10, name: "WNYC-FM", source: "TuneIn" },
       { btn: 11, name: "NPO 3FM", source: "TuneIn" }] }));
     const move = async (device, from = "Pro Plus") => (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim/transport`, {
       method: "POST", headers: { accept: "application/json", origin: "https://x.test" },
@@ -717,11 +724,11 @@ test("the bar's radio move: the same station's key pressed on the other WiiM, th
     assert.deepEqual(await move("Ultra"), { ok: false, code: "helper-off" }, "no line, nothing sent");
     const asked = [];
     let answer = (a) => ({ ok: true, reading: a.cmd === "key"
-      ? { name: "Ultra", state: "play", source: "newTuneIn", station: "KQED-FM" }
-      : { name: "Pro Plus", state: "pause", source: "newTuneIn", station: "KQED-FM" } });
+      ? { name: "Ultra", state: "play", source: "newTuneIn", station: "WNYC-FM" }
+      : { name: "Pro Plus", state: "pause", source: "newTuneIn", station: "WNYC-FM" } });
     e.STATION.endless.hands = async (a) => { asked.push(a); return answer(a); };
     const before = f.calls.length;
-    assert.deepEqual(await move("Ultra"), { ok: true, code: "ok", station: "KQED-FM", btn: 10 });
+    assert.deepEqual(await move("Ultra"), { ok: true, code: "ok", station: "WNYC-FM", btn: 10 });
     assert.deepEqual(asked, [{ cmd: "key", n: 10, speaker: "Ultra" }, { cmd: "pause", speaker: "Pro Plus" }], "the press first, then the pause");
     const doc = JSON.parse(e.STATION.endless.helper).speakers;
     assert.equal(doc.Ultra.state, "play");
@@ -729,10 +736,10 @@ test("the bar's radio move: the same station's key pressed on the other WiiM, th
     assert.ok(!f.calls.slice(before).some((c) => /me\/player/.test(c)), "no Spotify call");
 
     // A press that fails leaves the radio where it was; a pause that fails says both play.
-    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "KQED-FM" }, { name: "Ultra", state: "stop" }] });
+    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "WNYC-FM" }, { name: "Ultra", state: "stop" }] });
     asked.length = 0;
     answer = () => ({ ok: false, code: "unreachable" });
-    assert.deepEqual(await move("Ultra"), { ok: false, code: "unreachable", station: "KQED-FM", btn: 10 });
+    assert.deepEqual(await move("Ultra"), { ok: false, code: "unreachable", station: "WNYC-FM", btn: 10 });
     assert.equal(asked.length, 1, "no pause after a failed press");
     answer = (a) => (a.cmd === "key" ? { ok: true } : { ok: false, code: "timeout" });
     assert.equal((await move("Ultra")).code, "both");
@@ -749,7 +756,7 @@ test("the bar's radio move: the same station's key pressed on the other WiiM, th
 
     // CODEX'S REVIEW (2026-10-09). The bar says which station it saw: one the
     // source no longer reads is not moved, and nothing is pressed.
-    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "KQED-FM" }, { name: "Ultra", state: "stop" }] });
+    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "WNYC-FM" }, { name: "Ultra", state: "stop" }] });
     asked.length = 0;
     const moveSaw = async (saw) => (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/wiim/transport`, {
       method: "POST", headers: { accept: "application/json", origin: "https://x.test" },
@@ -758,11 +765,11 @@ test("the bar's radio move: the same station's key pressed on the other WiiM, th
     assert.deepEqual(asked, [], "nothing pressed");
     // A key that starts another station leaves the source playing.
     answer = (a) => (a.cmd === "key" ? { ok: true, reading: { name: "Ultra", state: "play", source: "newTuneIn", station: "Jazz FM" } } : { ok: true });
-    assert.deepEqual(await moveSaw("KQED-FM"), { ok: false, code: "mismatch", station: "KQED-FM", btn: 10, heard: "Jazz FM" });
+    assert.deepEqual(await moveSaw("WNYC-FM"), { ok: false, code: "mismatch", station: "WNYC-FM", btn: 10, heard: "Jazz FM" });
     assert.deepEqual(asked.map((a) => a.cmd), ["key"], "no pause after the wrong station started");
     // The source must be a speaker the pages may name.
     e.ROOM_DEVICES = JSON.stringify(["Ultra", "Living Room"]);
-    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "KQED-FM" }, { name: "Ultra", state: "stop" }] });
+    await send(e, { speakers: [{ name: "Pro Plus", state: "play", source: "newTuneIn", station: "WNYC-FM" }, { name: "Ultra", state: "stop" }] });
     assert.equal((await move("Ultra")).code, "not-wiim");
     e.ROOM_DEVICES = JSON.stringify(["Pro Plus", "Ultra", "Living Room"]);
 

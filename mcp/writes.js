@@ -463,7 +463,21 @@ export async function reviseProgram(env, args, budget) {
   };
   // Through putProgramMoved and never a bare put: the listing row is
   // metadata, and a put without it drops the page off every shelf.
-  await putProgramMoved(kv, slug, next);
+  try { await putProgramMoved(kv, slug, next); } catch (e) {
+    // The preset is written already, so this is told and never thrown (the
+    // door's rule, playlists.js; 2026-12-24): a bare error read as "nothing
+    // happened" over a preset that had changed.
+    if (!written) throw e;
+    return {
+      program: rec.title, ...(url ? { url } : {}), on_air: onAir,
+      playlist_written: true, page_revised: false,
+      what_happened: `The preset holds the revised set, but the page could not be saved (${e.message}), so it still shows the old one. ` +
+        "Say so, then make this same revise_program call again later to bring the page up to date" +
+        (undo ? ", or put the old set back with restore_playlist and undo_snapshot." : "."),
+      ...(undo ? { undo_snapshot: undo } : {}),
+      ...(warnings.length ? { warnings } : {}),
+    };
+  }
   // ITS OWN SPOTIFY PLAYLIST (listen.js) follows the page: the link on the
   // page must play the set as the page lists it. Said as a warning when
   // Spotify would not take it; the page's revision stands either way.

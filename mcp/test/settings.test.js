@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import worker from "../worker.js";
-import { SETTING_NAMES, choosePageSetting, settingsOf, withSettings } from "../settings.js";
+import { SETTING_NAMES, choosePageSetting, choosePageSettings, settingsOf, withSettings } from "../settings.js";
 import { TEMPLATE_FILE } from "../install/config.js";
 import { makeEnv, makeHouseStore } from "./harness.js";
 
@@ -140,4 +140,24 @@ test("an answer of 500 from the object is asked once more too", async () => {
   } }) };
   assert.deepEqual(await choosePageSetting({ ...e, __vars: settingsOf(e) }, "DEFAULT_DEVICE", "Ultra"), { DEFAULT_DEVICE: "Ultra" });
   assert.equal(n, 2);
+});
+
+test("a save after a missed settings read never writes a whole document over the one it did not see", async () => {
+  const e = await house();
+  const page = async () => (await withSettings(e, null)).__page;
+  await choosePageSetting(await withSettings(e, null), "DJ_TUNING", '{"hank":{"same":"rarely"}}');
+  const real = e.HOUSE;
+  let bad = 2; // the read and its one more try
+  const e2 = { ...e, HOUSE: { idFromName: () => "household", get: () => ({ fetch: async (u, i) => {
+    if (bad-- > 0) throw new Error("down");
+    return real.get().fetch(u, i);
+  } }) } };
+  const s = await withSettings(e2, null);
+  assert.equal(s.DJ_TUNING, undefined, "this request does not know the dials");
+  await assert.rejects(() => choosePageSetting(s, "DJ_TUNING", '{"soul":{"same":"rarely"}}'), /did not answer/);
+  await assert.rejects(() => choosePageSettings(s, { ENDLESS: "{}" }), /did not answer/);
+  assert.equal((await page()).DJ_TUNING, '{"hank":{"same":"rarely"}}');
+  // One value on its own loses nothing, so it is still kept.
+  await choosePageSetting(s, "DEFAULT_DEVICE", "Ultra");
+  assert.equal((await page()).DEFAULT_DEVICE, "Ultra");
 });

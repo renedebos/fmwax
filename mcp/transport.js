@@ -13,6 +13,7 @@ import { endlessAfterSkip, sleptThrough } from "./endless.js";
 import { dropPauseNote, nowAnswer, PAUSE_NOTE_KEY, PAUSE_NOTE_MS, readPauseNote, roomPlaying, shelfQueueFor } from "./now.js";
 import { startAlbumOnDevice, startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
 import { foldName, readReadings } from "./room.js";
+import { steerOf } from "./programs.js";
 import { playerState, programsKV, resolveDevice, spotify, withBudget } from "./services.js";
 import { moveTo } from "./shelf.js";
 
@@ -43,7 +44,16 @@ async function notePause(env, st, deviceName, boxes) {
     ...(/^spotify:album:[A-Za-z0-9]{22}$/.test(String(st.context?.uri ?? "")) ? { albumUri: st.context.uri } : {}),
     // The sleeve and the album, from the same read (the owner, 2026-11-02:
     // "why does the bar not show the cover" a few minutes into a pause).
-    ...(p?.art ? { art: p.art } : {}), ...(p?.album ? { album: p.album } : {}),
+    // And the 640 (the owner, 2026-12-28: "when i pause a song why is the
+    // cover art so low resolution?"): the TV's and the tablet's band and song
+    // screen draw the cover large, and `art` is the 64 px one.
+    ...(p?.art ? { art: p.art } : {}), ...(p?.sleeve ? { sleeve: p.sleeve } : {}), ...(p?.album ? { album: p.album } : {}),
+    // THE DJ, for the TV's and the tablet's More while paused (the owner,
+    // 2026-12-28: "why if music is paused do the ... dj and tune menu options
+    // disappear"): whose screen the song leads to, and, where the set could
+    // be steered, whose dials. Both are only ways to a screen.
+    ...(bar.who?.dj ? { dj: { key: String(bar.who.dj), name: String(bar.who.name || "") } } : {}),
+    ...(steerOf(bar)?.dj ? { tune: String(steerOf(bar).dj) } : {}),
     // A request's DJ goes with its pause, so "Paused" names them too.
     ...(bar.preset ? { preset: { ...bar.preset, ...(bar.guest && bar.who?.kind === "request" && bar.who.name
       ? { dj: bar.who.name } : {}) } } : bar.from ? { from: bar.from } : {}),

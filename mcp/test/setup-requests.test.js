@@ -72,7 +72,7 @@ test("a blank house makes its Requests preset on the number chosen, and the hous
 test("a number another of the house's presets uses is refused, never taken over (Codex, 2026-10-17)", async () => {
   const e = await blank();
   e.SPOTIFY_CLIENT_ID = "0123456789abcdef0123456789abcdef";
-  e.BUTTONS = JSON.stringify([{ button: 4, label: "KQED" }]);
+  e.BUTTONS = JSON.stringify([{ button: 4, label: "WNYC" }]);
   e.ENDLESS = JSON.stringify({ mode: "live", presets: [{ button: 2, dj: "hank", playlist: "HANKENDLESS00000000002" }] });
   const me = await claim(e);
   for (const n of ["2", "4"]) {

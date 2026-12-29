@@ -2,7 +2,7 @@
 // Split out of worker.js on 2026-09-26 (consolidation).
 import { RULES_MD } from "./rules.js";
 import {
-  APP_CSS, APP_CSS_PATH, TEMPLATE_VERSION, clock, renderProgram, standfirst, renderLibrary, renderReading,
+  APP_CSS, APP_CSS_PATH, TEMPLATE_VERSION, clock, crateWhen, renderProgram, standfirst, renderLibrary, renderReading,
   PAUSED_WORDS, renderDjRoom, tuneForm, renderRefusal, renderSpeakersNow, shutWords, helperKeyWords, renderUse, renderRules, renderSay, renderSpotify,
   renderReadings, renderDeck, renderTalk, plural, waitWords, serviceLink, sameName, renderWhichDj, renderSetup,
 } from "./programs.js";
@@ -16,10 +16,10 @@ import {
 } from "./voice.js";
 import { iconBytes } from "./icons.js";
 import { githubRepo, updateFacts, versionLine } from "./updates.js";
-import { MADE_KEYS, choosePageSetting, choosePageSettings, claimedInStore, giveHouseKey, houseClaimed, noteSeen, noteToolFetch, readSeen, readToolList, renewHouseKey, toolClient } from "./settings.js";
-import { claimHouse, cookieToken, ensureClaimMark, ensureHouseKeys, helperPairCheck, helperPairCode, helperPairFirst, isOwner, newRecoveryCode, ownerCookie, ownerState, phoneCode, phoneSignIn, recoverOwner, sameSecret, SETUP_KEY_MIN, setupOpen, signOutOthers } from "./claim.js";
+import { MADE_KEYS, choosePageSetting, choosePageSettings, claimedInStore, giveHouseKey, houseClaimed, noteSeen, noteToolFetch, readSeen, readToolList, renewHouseKey, settingsUnread, toolClient } from "./settings.js";
+import { claimHouse, cookieToken, ensureClaimMark, ensureHouseKeys, helperPairCheck, helperPairCode, helperPairFirst, isOwner, newRecoveryCode, ownerCookie, ownerState, phoneCode, phoneSignIn, recoverOwner, saidMark, sameSecret, SETUP_KEY_MIN, setupOpen, signOutOthers } from "./claim.js";
 import { setupChecklist, zoneValid } from "./checklist.js";
-import { checkHouse, makeBackup, restoreBackup } from "./backup.js";
+import { checkHouse, endOldKey, makeBackup, restoreBackup, restoredOver, undoRestore } from "./backup.js";
 import { READ_ENVELOPE, READ_ACTION, CONTROL_PORT, CONTROL_PATH } from "./keymap.js";
 import { askByVoice, asksToStart, fileAsk, logArgs, startExtra } from "./asks.js";
 import { askSet } from "./setwords.js";
@@ -111,6 +111,7 @@ import { sayExamples } from "./alexa-say.js";
 import { alexaAct, alexaActs } from "./alexa-act.js";
 import { talkMove, talkOwnKey, talkPressPreset, talkTransport, talkWiims } from "./talk-press.js";
 import { albumOn, moveOn, pauseNoted, pauseOn, playAgainOn, skipOn } from "./transport.js";
+import { pausedLook } from "./looks.js";
 
 // A song's web pieces as the pages show them: without the ones the owner
 // removed, its own by their place (`ix`), another song's (`also`) as kept.
@@ -161,6 +162,16 @@ export async function readBounded(request, max) {
   for (const c of chunks) { all.set(c, off); off += c.byteLength; }
   return new TextDecoder().decode(all);
 }
+// A form read the same way: null when it is no form, undefined when too large.
+// Every form here is text, the backup file (JSON) included.
+async function formBounded(request, max) {
+  const raw = await readBounded(request, max);
+  if (raw === null) return undefined;
+  return new Response(raw, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData().catch(() => null);
+}
+// A backup file is 64 KB at most; the rest is the form around it.
+const SETUP_BODY_MAX = 80 * 1024;
+const PAIR_BODY_MAX = 4 * 1024;
 
 // A SPOTIFY PAUSE, WRITTEN DOWN (MC-21): `pauseNoted`, in transport.js
 // since MC-38 stage 3, with the bar's other verbs.
@@ -439,7 +450,7 @@ export async function handleRequest(request, env, ctx) {
       if (!setupOpen(env) || !env.HELPER_SECRET) return notFound();
       if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
       let body = null;
-      try { body = await request.json(); } catch { body = null; }
+      try { body = JSON.parse(await readBounded(request, PAIR_BODY_MAX)); } catch { body = null; }
       // Once only (the locks review, 2026-10-25): a code copied from a
       // terminal's history, or sent twice, gives the key the first time.
       let said = await helperPairCheck(env.HELPER_SECRET, body?.code);
@@ -774,7 +785,8 @@ export async function handleRequest(request, env, ctx) {
           : url.searchParams.get("saved") === "timezone" ? `The house's time zone is ${env.HOUSE_TZ} now.`
           : url.searchParams.get("saved") === "spotify-app" ? "The Spotify app is kept. Next: sign in to Spotify."
           : url.searchParams.get("saved") === "restore" ? "The backup is back: the settings and keys it held are the house's now."
-          : url.searchParams.get("spotify") ? String(url.searchParams.get("spotify")).slice(0, 300) : null;
+          : url.searchParams.get("saved") === "before" ? "The settings from before the restore are back."
+          : sameSecret(url.searchParams.get("m"), await saidMark(env, url.searchParams.get("spotify") ?? "")) ? url.searchParams.get("spotify").slice(0, 300) : null;
         return setupPage({ state: "yours", checklist: await setupChecklist(env, s, { base, origin: url.origin }), flash: said });
       }
       // An unclaimed house's other setup pages send a visitor to the claim
@@ -1011,7 +1023,7 @@ export async function handleRequest(request, env, ctx) {
             "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff",
             "content-disposition": `attachment; filename="house-backup-${day}.json"` } });
         }
-        if (url.pathname === "/setup/restore") return setupPage({ state: "restore" });
+        if (url.pathname === "/setup/restore") return setupPage({ state: "restore", restoredAt: await restoredOver(env) });
         return setupPage({ state: "check", rows: await checkHouse(env) });
       }
       // FINDING THE SPEAKERS (the forum road, 2026-10-17): what Spotify sees
@@ -1061,7 +1073,8 @@ export async function handleRequest(request, env, ctx) {
           ? `Playing on the speaker with the code ending ${tried}: listen for which one it is, then give it that name below.`
           : `Spotify would not play on the speaker with the code ending ${tried}. Start music on it from the Spotify app instead, then find again: it is marked playing now.`;
         return setupPage({ state: "speaker", speaker: { ...speakerChoice(), found: find?.names ?? null, nameless: find?.nameless ?? [], noted: find?.noted ?? [], avr: find?.avr ?? [], triedSaid },
-          flash: find?.why ?? (named ? `Named: ${named.slice(0, 40)}. It is on the house's list.`
+          // Said back only when it is on the list (saidMark's reason, claim.js).
+          flash: find?.why ?? (named ? `Named${named.split(", ").every((n) => setupRooms().includes(n)) ? `: ${named.slice(0, 40)}` : ""}. It is on the house's list.`
             : kept ? "Speakers kept. Now choose the one that plays when nobody names a speaker." : null) });
       }
       // THE SPOTIFY APP (the keys design): its Client ID, given by the owner,
@@ -1110,6 +1123,13 @@ export async function handleRequest(request, env, ctx) {
         return roomPage(renderRefusal({ why: "This form has to be sent from the house's own setup page.", back: "/setup" }),
           { status: 403, headers: { "cache-control": "no-store" } });
       }
+      // The forms that change one of the lists the house keeps whole wait for
+      // a request that could read it (settings.js WHOLE_SETTINGS), before a
+      // playlist is made for them.
+      if (settingsUnread(env) && ["/setup/dj-preset", "/setup/endless", "/setup/requests", "/setup/name", "/setup/rooms"].includes(url.pathname)) {
+        return roomPage(renderRefusal({ why: "The house could not read its settings just now. Nothing was changed: try again in a minute.", back: "/setup", backLabel: "Set up" }),
+          { status: 503, headers: { "cache-control": "no-store" } });
+      }
       // SAVED IN THE PHONE'S PASSWORDS (2026-11-05, the owner: "nobody would
       // remember this password"): the form under a new recovery code exists so
       // the phone or browser offers to keep it, which a form sent and answered
@@ -1117,9 +1137,20 @@ export async function handleRequest(request, env, ctx) {
       if (url.pathname === "/setup/saved") {
         return new Response(null, { status: 303, headers: { location: "/setup", "cache-control": "no-store" } });
       }
-      const form = await request.formData().catch(() => null);
+      // Read with a ceiling, for this comes before the owner's sign-in is
+      // looked at (the review, 2026-12-24).
+      const form = await formBounded(request, SETUP_BODY_MAX).catch(() => null);
+      if (form === undefined && url.pathname !== "/setup/restore") {
+        return roomPage(renderRefusal({ why: "That is more than this form takes. Nothing was changed.", back: "/setup", backLabel: "Set up" }),
+          { status: 413, headers: { "cache-control": "no-store" } });
+      }
       if (url.pathname === "/setup/restore") {
         if (!(await isOwner(env, request))) return Response.redirect(new URL("/setup", url).toString(), 303);
+        if (form?.get("do") === "undo") {
+          const back = await undoRestore(env);
+          if (!back.ok) return setupPage({ state: "restore", flash: back.why }, 503);
+          return new Response(null, { status: 303, headers: { location: "/setup?saved=before", "cache-control": "no-store" } });
+        }
         const file = form?.get("file");
         const text = file && typeof file.text === "function" && file.size <= 65536 ? await file.text() : null;
         const out = text == null ? { why: "Choose the backup file first (a small .json file)." } : await restoreBackup(env, text);
@@ -1320,7 +1351,8 @@ export async function handleRequest(request, env, ctx) {
         if (!MADE_KEYS.includes(what)) return Response.redirect(new URL("/setup/keys", url).toString(), 303);
         const made = await renewHouseKey(env, what);
         // The helper's line, opened with the old key, is closed at once.
-        if (made && what === "HELPER_SECRET") { try { await station(env, "helper-drop", {}); } catch { /* it fails its next sign-in */ } }
+        // And the curator's callback, made with its old one (backup.js).
+        if (made) await endOldKey(env, what);
         return new Response(null, { status: 303, headers: { location: made ? `/setup/keys?renewed=${what}#done` : "/setup/keys", "cache-control": "no-store" } });
       }
       if (url.pathname === "/setup/helper/remove") {
@@ -1730,7 +1762,7 @@ export async function handleRequest(request, env, ctx) {
         // helper presses that key there, then pauses the WiiM it came from —
         // in that order, so a press that fails leaves the radio where it was.
         // The station is the helper's reading of `from` (getMetaInfo's
-        // subtitle, "KQED-FM"), the key the target's own preset table. No
+        // subtitle, "WNYC-FM"), the key the target's own preset table. No
         // name on both, no move: "stays". CODEX'S REVIEW (2026-10-09): the bar
         // says which station it saw, and a source that reads another one now
         // is not moved ("changed"); a target whose key started some other
@@ -1798,7 +1830,15 @@ export async function handleRequest(request, env, ctx) {
           // An accepted pause answers with what the bar now says, so it can
           // say it at once rather than after Spotify's read catches up.
           const paused = noted ? pausedFor(env, noted) : null;
-          return new Response(JSON.stringify({ ok: code === "ok", code, ...(paused ? { paused } : {}) }), { status: 200, headers: {
+          // And the TV's and the tablet's page, which draw a look and not
+          // the note, are answered with that look (looks.js, pausedLook):
+          // asked for with tv=1, so the phone's answer is as it was. A look
+          // that could not be made is left out, and the page looks as before.
+          let now = null;
+          if (paused && verb === "pause" && form?.get("tv") === "1") {
+            try { now = await pausedLook(env, request, box.name, noted); } catch { now = null; }
+          }
+          return new Response(JSON.stringify({ ok: code === "ok", code, ...(paused ? { paused } : {}), ...(now ? { now } : {}) }), { status: 200, headers: {
             "content-type": "application/json; charset=utf-8", "cache-control": "no-store",
             "x-content-type-options": "nosniff" } });
         }
@@ -2123,8 +2163,8 @@ export async function handleRequest(request, env, ctx) {
       if (!key || !sameSecret(sayPage[1], key)) return notFound();
       if (request.method !== "GET") return roomRefuse(405, "The What to say page only answers GET.");
       return roomPage(renderSay({ base: `/buttons/${key}`, ...(await tabState(env)), talk: talkOn(env), unseen: unseenWords(env),
-        tv: { address: `${url.origin}/buttons/${key}/tv/say?q=[query]`, page: `${url.origin}/buttons/${key}/tv`, djs: house(env).roster.map((d) => d.key),
-          room: parseRoomDevices(env).find((n) => n !== fallbackDevice(env) && !/^everywhere$/i.test(n)) ?? null },
+        tv: { address: `${url.origin}/buttons/${key}/tv/say?q=[query]`, page: `${url.origin}/buttons/${key}/tv`, djs: house(env).roster.map((d) => d.key), playNow: playNowMode(env) === "on",
+          room: parseRoomDevices(env).find((n) => n !== fallbackDevice(env) && !/^everywhere$/i.test(n)) ?? null, wiim: parseSpeakers(env)[0]?.name ?? null },
         alexa: crate ? { acts: alexaActs(env) } : null, examples: crate ? sayExamples(env) : null,
         // Talk's presses (MC-39), in a house with WiiMs.
         presses: parseSpeakers(env).length > 0 }));
@@ -2187,8 +2227,9 @@ export async function handleRequest(request, env, ctx) {
       const said = done.ok ? { ok: true, name: done.name, endsAt: done.endsAt, first: !!done.first } : { why: done.why };
       // Started from the checklist: back to it, saying how it went.
       if (done.back === "setup") {
+        const words = done.ok ? `Signed in to Spotify as ${done.name}.` : done.why;
         return new Response(null, { status: 303, headers: { "cache-control": "no-store",
-          location: `/setup?spotify=${encodeURIComponent(done.ok ? `Signed in to Spotify as ${done.name}.` : done.why)}` } });
+          location: `/setup?spotify=${encodeURIComponent(words)}${setupOpen(env) ? `&m=${await saidMark(env, words)}` : ""}` } });
       }
       return new Response(null, { status: 303, headers: {
         location: `/buttons/${key}/spotify?said=${encodeURIComponent(JSON.stringify(said))}`, "cache-control": "no-store" } });
@@ -2216,7 +2257,10 @@ export async function handleRequest(request, env, ctx) {
       const devices = parseRoomDevices(env);
       // The one speaker (MC-28), without a Spotify read: the bar corrects it
       // after its first answer if the music is somewhere the memo missed.
-      const defaultDevice = (await pickCheap(env, request))?.name ?? fallbackDevice(env);
+      // Only the page and the session say it: a spoken command, a beat and a
+      // hang-up do not wait for it (2026-12-24).
+      const defaultDevice = door === null || door === "session"
+        ? (await pickCheap(env, request))?.name ?? fallbackDevice(env) : null;
 
       if (!door) {
         if (request.method !== "GET") return roomRefuse(405, "The Talk page only answers GET.");
@@ -2661,7 +2705,7 @@ export async function handleRequest(request, env, ctx) {
       if (tvMore[2] === "read") {
         const artist = String(q.get("a") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
         // An act named twice reads the list its song page asked for (actName).
-        const name = readName(await actName(env, artist, { keptOnly: true }).catch(() => artist));
+        const act = await actName(env, artist, { keptOnly: true }).catch(() => artist), name = readName(act);
         // The song the list was opened from rides along, so the web's pieces
         // (readfind.js) are the ones for the song that was playing then.
         const song = { title: String(q.get("t") ?? "").slice(0, 300), artist, album: String(q.get("al") ?? "").slice(0, 200) };
@@ -2698,7 +2742,7 @@ export async function handleRequest(request, env, ctx) {
           return roomPage(renderTvCode({ touch, back: listAt, item: it, line: findLine(it), svg: qrSvg(it.url, { label: `A code that opens ${it.source}` }) }));
         }
         let list = null, find = null;
-        try { list = name && guardianOn(env) ? await readMore(env, name) : null; } catch { list = null; }
+        try { list = name && guardianOn(env) ? await readMore(env, act) : null; } catch { list = null; }
         try { find = song.title ? await findState(env, song) : null; } catch { find = null; }
         // Pieces the owner removed are not shown; a web piece keeps its place (`ix`) for its code page.
         const hidden = (list || find?.items || find?.also) ? await hiddenSet(env) : new Set();
@@ -2718,10 +2762,11 @@ export async function handleRequest(request, env, ctx) {
       }
       // ABOUT FMWAX (the owner, 2026-11-19): the house's version and what is
       // connected, from its own records (no Spotify call), and the remote's keys.
+      // The Echos' "last heard" in the Talk tab's own words (crateWhen, 2026-12-28:
+      // it read "9:43 AM" in a 24-hour house, and named no day).
       if (tvMore[2] === "about") {
         const now = Date.now();
         const tz = env.HOUSE_TZ || "America/Los_Angeles";
-        const clock = (ms) => { try { return new Date(ms).toLocaleTimeString("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }); } catch { return ""; } };
         const cfg = parseEndless(env);
         const [version, hv, crate, until, state, talkDay] = await Promise.all([
           versionLine(env, now).catch(() => null), helperView(env, now).catch(() => ({})), alexaBox(env, now).catch(() => null),
@@ -2737,7 +2782,7 @@ export async function handleRequest(request, env, ctx) {
         if (crate) {
           const last = crate.heard?.[0];
           rows.push({ label: crate.invocation ? crate.invocation.charAt(0).toUpperCase() + crate.invocation.slice(1) : "Alexa skill",
-            state: crate.acts ? "On" : "Dry run", tone: crate.acts ? "on" : "off", more: last?.at ? `last heard ${clock(last.at)}` : "nothing heard yet" });
+            state: crate.acts ? "On" : "Dry run", tone: crate.acts ? "on" : "off", more: last?.at ? `last heard ${crateWhen(last.at, tz, now)}` : "nothing heard yet" });
         } else rows.push({ label: "Alexa skill", state: "Not set up" });
         rows.push(talkOn(env) ? { label: "Talk", state: `${talkDay?.used ?? 0} of ${talkMinutes(env)} min`, more: "used today" } : { label: "Talk", state: "Not set up" });
         if (cfg?.mode === "live") {
@@ -3992,7 +4037,7 @@ export async function handleRequest(request, env, ctx) {
               // The row learned this on 2026-09-07 and the flash did not, so the
               // most visible moment of the whole flow — the instant after Send —
               // still promised minutes nobody was counting (Codex).
-              : "It is on their list; somebody has to ask Claude for it before it is made."),
+              : "It is on their list; somebody has to ask Claude or ChatGPT for it before it is made."),
           already: "That exact ask is already in — it was not sent twice.",
           busy: `${dj.name} already has one request open. One at a time; ` +
             "when it lands, ask again.",
@@ -4009,7 +4054,7 @@ export async function handleRequest(request, env, ctx) {
           dismissed: "The request was withdrawn. Nothing else changed.",
           acked: "Noted — the card is cleared. What is on the button is " +
             "what plays; any write that did happen took a backup first.",
-          working: "Claude has already started on that request — it cannot " +
+          working: "The curator has already started on that request — it cannot " +
             "be withdrawn mid-flight. It will land as ready or as a card " +
             "that says what happened.",
           gone: "That request has already moved on — this page shows where " +
@@ -4154,16 +4199,18 @@ export async function handleRequest(request, env, ctx) {
         // Spotify took the start and the read-back failed: the words Loaded had for it.
         const sentWords = `Spotify accepted the request to start ${dj.name}${on ? ` on the ${on}` : ""}, but the check ` +
           "afterwards failed: it may well be playing. Listen, or reload this page in a moment.";
+        // The button this page draws (endlessHead, and the lane's form).
+        const again = `${laneOffer ? "Play endless" : endless?.nostart ? "Play it now" : "Play"} again`;
         const ENDLESS_LINES = {
           "fresh-asked": `A fresh set of ${dj.name} is being made. It starts${on ? ` on the ${on}` : ""} in a few minutes.`,
           "start-ok": `${dj.name} is playing on the ${on ?? "speaker"}.`,
           "start-sent": sentWords,
           "lane-sent": sentWords,
-          "start-stuck": `Spotify took it, but the ${on ?? "speaker"} is not playing it. Tap Play it now again.`,
+          "start-stuck": `Spotify took it, but the ${on ?? "speaker"} is not playing it. Tap ${again}.`,
           "start-empty": `Nothing is on preset ${btnNow ?? ""} yet, so there is nothing to play. Tap Start fresh for ${dj.name}'s first set: ` +
             "a new one-hour opening, about four minutes, using one of today's DJ runs.",
-          "start-asleep": shutWords(on, speakerKind(env, on), "tap Play it now again")
-            ?? `The ${on ?? "speaker"} still did not answer: it is asleep. Wake it and tap Play it now again. Nothing was changed.`,
+          "start-asleep": shutWords(on, speakerKind(env, on), `tap ${again}`)
+            ?? `The ${on ?? "speaker"} still did not answer: it is asleep. Wake it and tap ${again}. Nothing was changed.`,
           "more-asked": `${dj.name} is making more like this. It takes over after the song that is playing, in a few minutes.`,
           "change-asked": `${dj.name} is changing it up. It takes over after the song that is playing, in a few minutes.`,
           "more-not-playing": `${dj.name} isn't playing right now. Press ${btnNow} on the remote first.`,
@@ -4202,11 +4249,11 @@ export async function handleRequest(request, env, ctx) {
           "lane-needs-words": `Tell ${dj.name} ${dj.needsWords ? `which ${String(dj.needsWords).replace(/^an? /, "")}` : "what to play"} first, in the box by Play endless.`,
           "lane-day-cap": cap,
           "lane-moved": "Someone picked another guest DJ at the same moment. Nothing was changed; try again.",
-          "lane-stuck": `Spotify took it, but the ${on ?? "speaker"} is not playing it. Tap Play endless again.`,
-          "lane-asleep": shutWords(on, speakerKind(env, on), "tap Play endless again")
-            ?? `The ${on ?? "speaker"} did not answer: it is asleep. Wake it and tap Play endless again.`,
+          "lane-stuck": `Spotify took it, but the ${on ?? "speaker"} is not playing it. Tap ${again}.`,
+          "lane-asleep": shutWords(on, speakerKind(env, on), `tap ${again}`)
+            ?? `The ${on ?? "speaker"} did not answer: it is asleep. Wake it and tap ${again}.`,
           "lane-start-failed": `${dj.name} is ready on preset ${n ?? ""}, but Spotify did not start it on the ${on ?? "speaker"}. ` +
-            `Press ${n ?? "the preset"} on the remote, or tap Play endless again.`,
+            `Press ${n ?? "the preset"} on the remote, or tap ${again}.`,
           "lane-no-endless": `${dj.name} plays asked-for sets only, never endless. Ask for a set below.`,
           "put-no-endless": `${dj.name} plays asked-for sets only, never on an endless preset.`,
           "put-in-lane": `${dj.name} is playing as the guest DJ right now. Stop it first, then make ${dj.name} a house DJ on ${n}.`,

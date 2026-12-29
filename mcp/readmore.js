@@ -47,6 +47,16 @@ const wordsOf = (s) => String(s ?? "").toLowerCase().normalize("NFKD").replace(/
 // song's artists with commas.
 export const readName = (artist) => String(artist ?? "").replace(/\s+/g, " ").trim().split(",")[0].trim().slice(0, 80);
 
+// A NAME WITH A COMMA IN IT (2026-12-24: "Earth, Wind & Fire" was asked as
+// "Earth"). Asked first where the part after a comma reads on as one act's
+// name does ("Wind & Fire", "The Creator"); any other comma is a second
+// artist's, and costs no call. The first name alone comes last.
+export function readNames(artist) {
+  const parts = String(artist ?? "").replace(/\s+/g, " ").trim().split(","), out = [];
+  for (let n = parts.length; n > 1; n--) if (/\s(&|and)\s|^(the|&|and)\s/i.test(parts[n - 1].trim())) out.push(parts.slice(0, n).join(",").trim().slice(0, 80));
+  return [...out.slice(0, 2), readName(artist)];
+}
+
 async function guardian(env, path, params) {
   const u = new URL(`https://content.guardianapis.com/${path}`);
   u.search = new URLSearchParams({ ...params, "api-key": env.GUARDIAN_KEY.trim() });
@@ -111,7 +121,15 @@ async function piecesFor(env, name) {
 
 // { name, items: [{ id, kind, title, year, min }] } or null (nothing to read).
 export async function readMore(env, artist) {
-  const whole = readName(artist);
+  for (const name of readNames(artist)) {
+    const got = await readOne(env, name);
+    if (got !== null) return got ?? null;
+  }
+  return null;
+}
+// One name's list: null when there is none, undefined when the Guardian did
+// not answer.
+async function readOne(env, whole) {
   if (!guardianOn(env) || fold(whole).length < 2) return null;
   const kv = programsKV(env), key = `readmore:${researchSlug(whole).slice(0, 120)}`;
   try {
@@ -128,10 +146,10 @@ export async function readMore(env, artist) {
   try {
     for (const name of asked(whole)) {
       const items = await piecesFor(env, name);
-      if (items === undefined) return null;
+      if (items === undefined) return undefined;
       if (items.length) { v = { name, items }; break; }
     }
-  } catch (e) { if (e?.budgetExhausted) throw e; return null; }
+  } catch (e) { if (e?.budgetExhausted) throw e; return undefined; }
   try { await kv.put(key, JSON.stringify({ at: Date.now(), v, ...(v ? { ix: true } : {}) }), { expirationTtl: v ? KEEP_S : MISS_S }); } catch { /* asked again */ }
   if (v) await indexGuardian(env, whole, v.name, v.items);
   return v;

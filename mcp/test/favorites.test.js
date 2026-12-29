@@ -310,3 +310,19 @@ test("Favorites on the TV: covers that play in the room shown, the Shelf's way i
     assert.match(said, /The Pro Plus is not in Spotify&#39;s list right now|The Pro Plus is not in Spotify's list right now/);
   });
 });
+
+// A PRESS THAT FAILS IS SAID IN PLACE here too (2026-12-24): Play all, Shuffle,
+// Remove and Undo were the browser's own forms, so offline they left the app
+// on the browser's error page. The guard also stops a second send.
+test("Favorites' forms are sent from the page, and answered with where to go next", async () => {
+  await house({}, async (e) => {
+    const at = `https://x.test/notes/${KEY}/favorites`;
+    await worker.fetch(new Request(`${at}/tap`, { method: "POST", headers: { origin: "https://x.test" }, body: new URLSearchParams({ uri: uri(1), on: "1" }) }), e);
+    const html = await (await worker.fetch(new Request(at), e)).text();
+    assert.equal(html.split("A PRESS THAT FAILS IS SAID IN PLACE").length, 2, "the guard, once");
+    assert.ok(!html.includes("__sent"), "one guard against a second send: another would swallow the try again");
+    assert.ok(!/<form[^>]*(target=|data-native|multipart)/.test(html), "every form is one the guard takes");
+    const r = await worker.fetch(new Request(`${at}/act`, { method: "POST", headers: { origin: "https://x.test", "x-fmwax-page": "1" }, body: new URLSearchParams({ do: "drop", uri: uri(1), pos: "0", t: "S" }) }), e);
+    assert.equal(r.status, 200); assert.match((await r.json()).to, /\/favorites\?out=/);
+  });
+});

@@ -26,7 +26,7 @@ test("the words follow the house: Tidal only with a Tidal preset, the archive on
 
 test("a Spotify-only house is not told of Tidal: the bar, the house mark, the TV and What to say", () => {
   const unseen = unseenWords(SPOTIFY_ONLY);
-  assert.equal(barWords({ state: "quiet", speaker: "Pro Plus", unseen }).two, "The radio or another service — only the speaker knows");
+  assert.equal(barWords({ state: "quiet", speaker: "Pro Plus", unseen }).two, "Quiet, or the radio or another service — only the speaker knows");
   assert.equal(barWords({ state: "quiet", unseen }).two, "Quiet, or the radio or another service — only the speaker knows");
   assert.equal(helperSays({ helper: "on", lan: { at: 1, speakers: {} }, unseen }).more, "The radio and other services show on Speakers and the bar.");
   const room = { name: "Pro Plus", slug: "pro-plus", wiim: true, other: false };

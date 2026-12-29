@@ -45,3 +45,55 @@ test("the panel has the big sleeve's parts, and the script draws them only while
     assert.match(html, /\.nbpanel\.big\{max-height:calc\(100% - 40px - env\(safe-area-inset-top\)\)\}/, "the panel may take the screen but 40 px");
   } finally { f.restore(); }
 });
+
+async function barPage() {
+  const e = makeEnv();
+  e.BUTTONS = buttons({ 1: "0000000000000000000001" });
+  e.PROGRAM_LIBRARY_KEY = "abcdefabcdefabcdefabcdef";
+  const f = installFetch();
+  try { return await (await worker.fetch(new Request("https://x.test/buttons/abcdefabcdefabcdefabcdef/wiim"), e)).text(); } finally { f.restore(); }
+}
+
+// THE DISC COMES BACK (2026-12-24): after a press that worked, the one look
+// that followed could fail, and the disc stayed off for good.
+test("the look after a press fails: the disc is given back, one more look is made, and then it is said", async () => {
+  const html = await barPage();
+  const src = html.match(/function recheck\(ms[^)]*\) \{[\s\S]*?\n  \}\n/)[0];
+  const run = async (args, answers) => {
+    const disc = { disabled: true }, two = { textContent: "Starting it again…" }, waits = [], drawn = [];
+    const bar = { getAttribute: () => "/now" };
+    const recheck = new Function("bar", "disc", "two", "redraw", "setTimeout", "fetch", `${src}; return recheck;`)(bar, disc, two, (o) => drawn.push(o),
+      (fn, ms) => waits.push([fn, ms]), async () => { const a = answers.shift(); if (a instanceof Error) throw a; return a; });
+    recheck(...args);
+    const seen = [];
+    while (waits.length) { const [fn, ms] = waits.shift(); fn(); await new Promise((r) => setImmediate(r)); seen.push([ms, disc.disabled]); }
+    return { seen, drawn, said: two.textContent };
+  };
+  const bad = { ok: false }, good = { ok: true, json: async () => ({ state: "playing" }) };
+  assert.deepEqual((await run([300, true], [new Error("offline"), good])), { seen: [[300, false], [3000, false]], drawn: [{ state: "playing" }], said: "Starting it again…" });
+  const twice = await run([300, true], [bad, bad]);
+  assert.equal(twice.seen.length, 2, "not a third time"); assert.match(twice.said, /^Sent, but what is playing could not be read/);
+  assert.deepEqual((await run([900], [bad])).seen, [[900, true]], "another control's look leaves the disc alone");
+  assert.match(html, /verb === "hpause" \? "The pause" : "That"\) \+ " did not reach the house/, "a play that failed is not called a pause");
+});
+
+// SEEN WHEN IT IS SEEN (2026-12-24): "Articles are in" was marked as read at
+// the tap, so on a weak connection the notice was gone and nothing opened.
+test("opening Articles are in: the notice stays when the view does not load, and goes when it does", async () => {
+  const html = await barPage();
+  const src = ["newsOpen", "aboutOpen"].map((n) => html.match(new RegExp(`function ${n}\\([^)]*\\) \\{(?:[^\\n]*\\}\\n|[\\s\\S]*?\\n  \\}\\n)`))[0]).join("\n");
+  const tap = async (answer) => {
+    const kept = {}, el = () => ({ classList: { add() {}, remove() {} }, appendChild() {}, addEventListener() {}, focus() {}, querySelector: (q) => (q === "[data-ab-back]" ? el() : null) });
+    let drawn = 0, said = "";
+    const open = new Function("sheet", "bar", "note", "newsDraw", "last", "localStorage", "document", "fetch", `var aboutShut = null;\n${src}; return newsOpen;`)(
+      { querySelector: () => el() }, { getAttribute: () => "/b" }, (t) => { said = t; }, () => { drawn++; }, null,
+      { setItem: (k, v) => { kept[k] = v; } }, { createElement: el }, async () => answer);
+    open({ currentTarget: { getAttribute: (k) => (k === "data-at" ? "T1" : ""), hasAttribute: () => false } });
+    await new Promise((r) => setImmediate(r));
+    return { kept, drawn, said };
+  };
+  const lost = await tap({ ok: false });
+  assert.deepEqual(lost.kept, {}); assert.match(lost.said, /did not load/);
+  const seen = await tap({ ok: true, text: async () => "<p>view</p>" });
+  assert.deepEqual(seen.kept, { "house:news": "T1" }); assert.equal(seen.drawn, 1);
+});

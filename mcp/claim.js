@@ -44,6 +44,13 @@ export function sameSecret(given, held) {
   return d === 0;
 }
 
+// WORDS THE HOUSE SENDS ITSELF IN AN ADDRESS (the review, 2026-12-24): anyone
+// can write a link to /setup, and its page showed whatever sentence came with
+// it as the house's own. A sentence is shown only with this mark beside it.
+export async function saidMark(env, words) {
+  return (await sha(`setup-said|${words}|${env.SETUP_KEY.trim()}`)).slice(0, 32);
+}
+
 // The sign-in token (the cookie) and the recovery code (for a person: 16
 // letters and digits in fours, Crockford's alphabet, so 0/O and 1/I/L are
 // one character each).
@@ -208,6 +215,9 @@ export async function helperPairCheck(secret, code, now = Date.now()) {
   const m = String(code ?? "").match(/^([0-9a-z]{1,10})-([A-Za-z0-9_-]{22})$/);
   if (!secret || !m) return "bad";
   const exp = parseInt(m[1], 36);
+  // Spelled only as the house writes it: with zeros in front it was the same
+  // code to the mark and a new one to the once-only record (2026-12-24).
+  if (exp.toString(36) !== m[1]) return "bad";
   if (!(await sameKey(m[2], await pairMac(secret, exp)))) return "bad";
   if (exp * 1000 > now + (HELPER_PAIR_S + 60) * 1000) return "bad";
   return exp * 1000 < now ? "expired" : "ok";

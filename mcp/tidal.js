@@ -57,10 +57,12 @@ export function tidalCatalog(call) {
       let data, links, total, included;
       if (cursor == null) {
         const res = await call("GET", `/playlists/${id}`, { params: { include: ITEMS_INCLUDE } });
-        const rel = res.data?.relationships?.items ?? {};
+        // No playlist in the answer is not an empty one (spotify.js, the same).
+        if (!res?.data) throw new Error(`GET /playlists/${id} answered with no playlist`);
+        const rel = res.data.relationships?.items ?? {};
         data = rel.data ?? [];
         links = rel.links ?? {};
-        total = res.data?.attributes?.numberOfItems ?? 0;
+        total = res.data.attributes?.numberOfItems ?? 0;
         included = res.included;
       } else {
         const res = await call("GET", itemsPath(id), {

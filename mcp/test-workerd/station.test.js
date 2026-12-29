@@ -863,6 +863,19 @@ describe("maple crate's requests, once each, against the real binding", () => {
     expect((await call("voice-forget-key", {})).gone).toBe(true);
   });
 
+  // A SIGN-IN KV WOULD NOT TAKE (tokenKeep, station.js), on the real storage.
+  test("a kept sign-in is handed out only for the token it follows, and goes when it is let go", async () => {
+    const call = ledger();
+    const rec = { refresh_token: "r2", access_token: "a2", expires_at: T0 };
+    expect((await call("token-read", { service: "spotify", follows: "m1" }))).toEqual({ ok: true, held: false, rec: null });
+    expect((await call("token-keep", { service: "spotify", follows: "m1", rec })).ok).toBe(true);
+    expect((await call("token-read", { service: "spotify", follows: "m1" })).rec).toEqual(rec);
+    expect((await call("token-read", { service: "spotify", follows: "m9" }))).toEqual({ ok: true, held: true, rec: null });
+    expect((await call("token-read", { service: "tidal", follows: "m1" })).held).toBe(false);
+    await call("token-drop", { service: "spotify" });
+    expect((await call("token-read", { service: "spotify", follows: "m1" })).held).toBe(false);
+  });
+
   // FAVORITES (favs.js): taps at the same moment, one writer, and the book
   // read back by the next call.
   test("hearts tapped at once are all kept, one writer has the playlist, and a look reads the mark", async () => {

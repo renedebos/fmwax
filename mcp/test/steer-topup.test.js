@@ -42,7 +42,7 @@ test("a steer drops a top-up no curator has taken, and gives its run back", asyn
     assert.equal(s.status, "asked");
     const after = await endlessLoad(e);
     assert.deepEqual((await endlessJobs(e)).map((j) => j.kind), ["steer"], "only the steer is left");
-    assert.equal(after.sessions["4"].pending, false);
+    assert.equal(after.sessions["4"].pending, (await endlessJobs(e))[0].job_id, "and it is the session's open job");
     // (Run in the minutes after the house's midnight, the top-up is yesterday's and the count began again.)
     if (after.day === before.day) assert.equal(after.runs, runs, "one run for the two: the top-up's was given back, the steer's taken");
   } finally { globalThis.fetch = inner; f.restore(); }
@@ -131,4 +131,58 @@ test("a curator's steer or top-up leaves out a song that stays on the list, from
       assert.match(log, /1 left out, already on the list \(Otis Redding — Cigarettes and Coffee\)/, log);
     } finally { globalThis.fetch = inner; f.restore(); }
   }
+});
+
+// AN IDEA ON ONE DJ'S TV SCREEN TURNS THAT DJ OR NOBODY (2026-12-24): a
+// session outlives its music by up to ten minutes, so words asked on Hank's
+// screen just after Vibe was pressed went to Vibe.
+test("words on a DJ's TV screen never turn the DJ who plays now: refused, or their own preset started where the helper heard them stop", async () => {
+  const { tvDjAct } = await import("../tvdj.js");
+  const { endlessUpdate } = await import("../endless.js");
+  const { station } = await import("../station.js");
+  const P5 = "SAMPLEPLAYLIST00000015";
+  const f = installFetch({ contents: Array.from({ length: 10 }, (_, i) => ({ ...track(`t${i}`), duration_ms: 5 * MIN })) });
+  const inner = globalThis.fetch;
+  let ctx = PL;
+  globalThis.fetch = async (u, init = {}) => {
+    const url = new URL(String(u)), m = init.method ?? "GET";
+    if (url.hostname === "api.anthropic.com") return Response.json({ type: "routine_fire" });
+    if (url.pathname === "/v1/me/player/play" && m === "PUT") { ctx = JSON.parse(init.body ?? "{}").context_uri.split(":").pop(); return new Response(null, { status: 204 }); }
+    if (url.pathname === "/v1/me/player" && m === "GET") {
+      return Response.json({ is_playing: true, device: { name: "Pro Plus", id: "device-1" }, context: { uri: `spotify:playlist:${ctx}` },
+        progress_ms: 0, shuffle_state: false, repeat_state: "off", item: f.state.contents[0] });
+    }
+    return inner(u, init);
+  };
+  const houseWith = async (extra = {}) => {
+    const e = makeEnv();
+    Object.assign(e, { HOUSE_TZ: "America/Los_Angeles", AUTOFULFILL_ENABLED: "true", REQUEST_ROUTINE_ID: "trig", REQUEST_ROUTINE_TOKEN: "tok",
+      ROOM_DEVICES: JSON.stringify(["Pro Plus", "Ultra"]), __staleWaitsMs: [0],
+      ENDLESS: JSON.stringify({ mode: "live", dailyRuns: 12, presets: [{ button: 4, dj: "vibe", playlist: PL }, { button: 5, dj: "hank", playlist: P5 }] }) }, extra);
+    const s = { start: Date.now(), misses: 0, topups: 0, device: "Pro Plus" };
+    await endlessUpdate(e, (st) => { st.sessions["4"] = { ...s }; st.sessions["5"] = { ...s }; return {}; });
+    return e;
+  };
+  const say = (e) => tvDjAct(e, { waitUntil() {} }, { key: "hank", act: "words", words: "deep soul 45s", set: { len: 60, when: "next" }, room: "Pro Plus", rooms: ["Pro Plus", "Ultra"] });
+  const steers = async (e) => Object.values((await endlessLoad(e)).jobs).filter((j) => j.kind === "steer").map((j) => [j.btn, j.dj]);
+  try {
+    // No helper: the session's word stands, and the player's own says who plays.
+    const e = await houseWith();
+    const out = await say(e);
+    assert.deepEqual(await steers(e), [], "Vibe is not turned");
+    assert.equal(out.said, "Hank isn't playing now, so nothing was turned.");
+    // The helper hears another list on that speaker: Hank is started with the words.
+    ctx = PL;
+    const h = await houseWith({ HELPER_SECRET: "home-key", WIIM_SPEAKERS: JSON.stringify({ "Pro Plus": "192.168.4.45" }) });
+    await station(h, "helper-put", { doc: { at: Date.now(), speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "Spotify", playlist: PL } } } });
+    await say(h);
+    assert.equal(ctx, P5, "Hank's own preset");
+    assert.deepEqual(await steers(h), [[5, "hank"]]);
+    // Hank playing: turned, as before.
+    ctx = P5;
+    const on = await houseWith();
+    await say(on);
+    assert.equal((await endlessLoad(on)).sessions["5"].steer?.words, "deep soul 45s");
+    assert.equal((await endlessLoad(on)).sessions["4"].steer ?? null, null);
+  } finally { globalThis.fetch = inner; f.restore(); }
 });

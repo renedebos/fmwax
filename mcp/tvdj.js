@@ -209,9 +209,13 @@ export async function tvDjAct(env, ctx, { key, act, words = "", set, room, rooms
   }
   // A house DJ who is playing is turned; otherwise their preset starts, and
   // the words steer it. A guest DJ goes on the guest preset with the words.
-  const sessionOn = kind === "house"
-    ? !!state?.sessions?.[String(endlessSlots(env, parseEndless(env), state ?? {}).find((s) => s.dj === dj.key)?.button)] : false;
-  if (sessionOn) return { heard: w, said: await run({ kind: "steer", steer: { kind: "words", words: w, said: w } }) };
+  // Playing as the screen reads it, not only a session left over, and the
+  // steer names the DJ: a session outlives its music, and the words went to
+  // whoever played by then (2026-12-24).
+  const slot = kind === "house" ? endlessSlots(env, parseEndless(env), state ?? {}).find((s) => s.dj === dj.key) : null;
+  const session = slot ? state?.sessions?.[String(slot.button)] ?? null : null;
+  const sessionOn = !!session && stillPlaying(session, slot.playlist, await readSpeakers(env));
+  if (sessionOn) return { heard: w, said: await run({ kind: "steer", steer: { kind: "words", words: w, said: w, dj: dj.key } }) };
   const reading = { ...readWords(w, { rooms, fallback: room }), endless: true, ...(kind === "guest" ? { when: set.when } : {}) };
   // A room said with the words wins over the TV's.
   return { heard: w, said: await run({ kind: "endless", dj: dj.key, reading, device: reading.deviceFrom === "words" ? reading.device : room }) };

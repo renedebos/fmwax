@@ -24,9 +24,16 @@ Your copy keeps your house's name and stores.
 
 **To see what changed:** on GitHub, open your copy and click the newest commit, *The latest version of fmwax*. It shows every changed line, and its note names the exact commit of the public repository it was taken from. The run's own log (Actions, the run, *The latest version*) lists the changed files too.
 
-**To go back:** open that commit on GitHub and choose **Revert**. Cloudflare then puts the version before it on your house.
-
 **To take one exact version** and not simply the newest: the **Run workflow** box has a field for a commit of the public repository (its 40 characters). Leave it empty for the newest.
+
+**To go back to the version before:** find that version's 40 characters, then run the update again with them.
+
+1. On GitHub, open your copy's list of commits and click the update *before* the newest one, also called *The latest version of fmwax*. Its note says *Taken from … at* and then 40 characters. Copy those.
+   - **No earlier update there?** Open [the public repository's list of commits](https://github.com/renedebos/fmwax/commits/main) instead. Each line is one version, newest first, and names its code (the one your **House rules** page shows). Open the one before the version you have now, and copy its 40 characters.
+2. On the setup page's **Updates**, click **Get the latest version**. On GitHub, click **Run workflow**, paste the 40 characters in the box, and click **Run workflow**.
+3. A minute or two later, Cloudflare has put that version on your house.
+
+Not sure which one to take? Ask with [the Install problem form](https://github.com/renedebos/fmwax/issues/new/choose).
 
 **Updates turned on before 15 November 2026?** Turn them on again once, so your copy gets this safer way of updating: on GitHub, delete `.github/workflows/update.yml` in your copy, then use **Turn updates on** on the setup page again.
 
@@ -39,6 +46,10 @@ node install/door.js
 ```
 
 It finds the same house (by its name: add `--name` if you gave it one) and updates it. The old folder can go in the bin. With git: `git pull` in your clone, then the same command.
+
+The setup page opens at the end. If it asks you to claim the house, choose **Have the recovery code? Sign in with it instead.** The house is already yours: the page only doesn't know this browser.
+
+**When is there a new version?** The setup page of a house installed this way can't tell you. Compare the last line of your **House rules** page with the top line of [fmwax's list of versions on GitHub](https://github.com/renedebos/fmwax/commits/main): when the code there is a different one, there is a new version, or simply run the command now and then.
 
 ## The home helper is updated separately
 

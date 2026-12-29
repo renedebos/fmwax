@@ -73,7 +73,7 @@ test("the DJ presets wait for the curator, then are made on the numbers chosen, 
   } finally { s.restore(); }
 });
 
-// ONE MORE HOUSE DJ (the owner, 2026-10-18, https://claude.ai/artifact/65nX1hUvqycJifig2GSSjh):
+// ONE MORE HOUSE DJ (the owner, 2026-10-18):
 // up to four house DJs, each added from a DJ's page on a free number, saved by
 // hand on each WiiM, and given up from their own page.
 async function setupHouse(s) {

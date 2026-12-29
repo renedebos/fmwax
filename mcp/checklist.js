@@ -414,7 +414,7 @@ export async function setupChecklist(env, owner, { base = null, origin = null, n
           : { title: "Saved on the WiiM devices", state: unread.length ? "unknown" : "done",
             // Speakers says which need saving again, and how.
             ...(base ? { href: `${base}/wiim`, label: "Open Speakers", always: true } : {}),
-            detail: `All ${btns.length === 2 ? "both" : btns.length}, on ${listWords(read.map((b) => b.name))}${unreadWords(unread)}` });
+            detail: `${btns.length === 2 ? "Both" : `All ${btns.length}`}, on ${listWords(read.map((b) => b.name))}${unreadWords(unread)}` });
       }
     }
   }
@@ -436,7 +436,7 @@ export async function setupChecklist(env, owner, { base = null, origin = null, n
       : { title: "Connected", state: "due", ...helperPage, detail: "Its line is open, but no WiiM has answered it yet" }]
     : hands?.doc
       // Its computer off is no fault: it need not stay on (the owner, 2026-11-10).
-      ? [{ title: "Connected", state: "done", ...helperPage, detail: "Not connected right now: its computer is off or asleep. It helps again once that computer is on" }]
+      ? [{ title: "Set up", state: "done", ...helperPage, detail: "Not connected right now: its computer is off or asleep. It helps again once that computer is on" }]
       : env.SETUP_KEY && env.HELPER_SECRET
         // No watch here: most houses never run one, and its own page watches.
         ? [{ title: "Home helper", state: "offer", href: "/setup/helper", label: "Set up the home helper",

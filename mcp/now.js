@@ -387,7 +387,9 @@ export async function lanOnGuest(env, lan, holders) {
   if (!g?.live || !/^[a-z0-9-]{1,64}$/.test(String(ref ?? ""))) return null;
   let rec = null;
   try { rec = await programsKV(env).get(`program:${ref}`, { type: "json" }); } catch { return null; }
-  const fold = (t) => String(t ?? "").toLowerCase().replace(/\s*[-(\[].*$/, "").replace(/[^a-z0-9]+/g, "");
+  // A bracket or a dash ends the title only once some of it has been said
+  // ("(Sittin' On) The Dock of the Bay"), and letters of any script count.
+  const fold = (t) => String(t ?? "").toLowerCase().replace(/(?<=[\p{L}\p{N}].*)\s*[-(\[].*$/u, "").normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
   const titles = new Set((rec?.sections ?? []).flatMap((sec) => sec?.tracks ?? []).map((t) => fold(t?.title)).filter((t) => t.length >= 3));
   const hit = reads.find(([, r]) => titles.has(fold(r.track)));
   const whoDj = findDj(env, holders?.tidal?.on?.dj);
@@ -642,6 +644,7 @@ export async function pauseNoteBeside(env, p) {
   }
   return note;
 }
+const DJ_KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 // The note as the bar reads it: the words, and whether the disc may play it
 // — a playlist, on a speaker the route will take.
 export function pausedFor(env, note) {
@@ -650,6 +653,12 @@ export function pausedFor(env, note) {
     // The sleeve and the album the pause kept (2026-11-02), Spotify's own
     // picture host only, as roomPlaying reads it.
     ...(/^https:\/\/i\.scdn\.co\//.test(String(note.art ?? "")) ? { art: note.art } : {}),
+    // The large one, for a screen that draws the cover large (2026-12-28).
+    ...(/^https:\/\/i\.scdn\.co\//.test(String(note.sleeve ?? "")) ? { sleeve: note.sleeve } : {}),
+    // The DJ's screen and the dials, for More while paused (2026-12-28): a
+    // DJ's key as the house writes one, and nothing else.
+    ...(DJ_KEY.test(String(note.dj?.key ?? "")) ? { dj: { key: note.dj.key, name: String(note.dj.name ?? "").slice(0, 80) } } : {}),
+    ...(typeof note.tune === "string" && DJ_KEY.test(note.tune) ? { tune: note.tune } : {}),
     ...(note.album ? { album: String(note.album) } : {}),
     ...(listLink(note.pid) ? { list: listLink(note.pid) } : {}),
     ...(note.preset ? { preset: note.preset } : note.from ? { from: note.from } : {}),

@@ -41,7 +41,7 @@ function spotifyAt(player) {
       reads++;
       const p = player.now;
       if (!p) return new Response(null, { status: 204 });
-      return Response.json({ is_playing: p.playing !== false, device: { name: "Pro Plus", id: "d1" },
+      return Response.json({ is_playing: p.playing !== false, device: { name: "Pro Plus", id: p.id ?? "d1" },
         context: p.pid ? { uri: `spotify:playlist:${p.pid}` } : null, progress_ms: p.progress ?? 0,
         item: { uri: `spotify:track:t${p.at}`, name: `Track t${p.at}`, artists: [{ name: "Someone" }] } });
     }
@@ -643,7 +643,7 @@ test("after a session a fresh opening is asked for, and extend_endless replaces 
 });
 
 test("Start fresh: a fresh job with a speaker replaces the list even while it plays, and starts it there", async () => {
-  const player = { now: { pid: PL, at: 5 } };
+  const player = { now: { pid: PL, at: 5, id: "device-1" } };
   const sp = spotifyAt(player);
   const bell = doorbell();
   const inner = globalThis.fetch;
@@ -655,6 +655,7 @@ test("Start fresh: a fresh job with a speaker replaces the list even while it pl
   };
   try {
     const e = liveEnv();
+    e.__staleWaitsMs = [0];
     const out0 = await __test.endlessStartFresh(e, { button: 4, device: "Pro Plus" });
     assert.equal(out0.status, "asked");
     const [job] = await endlessJobs(e);
@@ -729,12 +730,47 @@ test("a fresh set Spotify refuses to start says so, not that it was asked too lo
   } finally { globalThis.fetch = inner; bell.restore(); sp.restore(); }
 });
 
+test("a fresh set Spotify takes but does not play is not said to have started, and the page can offer Play it now; an unread start is said as unconfirmed", async () => {
+  const { readNoStart } = await import("../endless.js");
+  const land = async (now, unread = false) => {
+    const sp = spotifyAt({ now });
+    const bell = doorbell();
+    const inner = globalThis.fetch;
+    let played = false;
+    globalThis.fetch = async (u, init = {}) => {
+      const url = new URL(String(u));
+      if (url.pathname === "/v1/me/player/play" && init.method === "PUT") played = true;
+      else if (unread && played && url.pathname === "/v1/me/player" && (init.method ?? "GET") === "GET") return Response.json({ error: { status: 400, message: "no" } }, { status: 400 });
+      return inner(u, init);
+    };
+    try {
+      const e = liveEnv();
+      await __test.endlessStartFresh(e, { button: 4, device: "Pro Plus" });
+      const [job] = await endlessJobs(e);
+      const out = await callTool(e, "extend_endless", { job_id: job.job_id, uris: [T(7), T(8), T(9)] }, { remaining: 40 });
+      assert.equal(out.status, "fresh");
+      return { out, missed: await readNoStart(e, 4), detail: e.STATION.endless.log.at(-1).detail };
+    } finally { globalThis.fetch = inner; bell.restore(); sp.restore(); }
+  };
+  const silent = await land(null);
+  assert.equal(silent.out.started_on, undefined);
+  assert.equal(silent.missed?.device, "Pro Plus");
+  assert.equal(silent.missed.asleep, false);
+  assert.doesNotMatch(silent.detail, /started on/);
+  const unread = await land(null, true);
+  assert.equal(unread.out.started_on, "Pro Plus", "it may well be playing");
+  assert.equal(unread.out.start_unverified, true);
+  assert.equal(unread.missed, null);
+  assert.match(unread.detail, /started on Pro Plus, not confirmed/);
+});
+
 test("Start fresh tapped again on a set still being made renews the tap: it starts when it lands", async () => {
-  const player = { now: { pid: PL, at: 5 } };
+  const player = { now: { pid: PL, at: 5, id: "device-1" } };
   const sp = spotifyAt(player);
   const bell = doorbell();
   try {
     const e = liveEnv();
+    e.__staleWaitsMs = [0];
     await __test.endlessStartFresh(e, { button: 4, device: "Pro Plus" });
     ageJobs(e, 40 * MIN);
     assert.equal((await __test.endlessStartFresh(e, { button: 4, device: "Pro Plus" })).status, "asked");
@@ -1443,4 +1479,16 @@ test("a WiiM the helper hears playing an endless list wakes the watch for its ne
   const e2 = liveEnv();
   await station(e2, "endless-put", { doc: { lastLook: Date.now() - 5 * MIN, sessions: { "4": { start: Date.now() - 20 * MIN } } } });
   assert.equal(await nudgeOnPlay(e2, playing), false);
+});
+
+// VIBE'S HOUR IS THE HOUSE'S OWN: her brief named the author's city to every
+// house, so a house in Amsterdam was read on Pacific time.
+test("Vibe's brief names the house's own time zone, and nobody's city", async () => {
+  for (const zone of ["Europe/Amsterdam", "America/Los_Angeles"]) {
+    const e = makeEnv();
+    e.HOUSE_TZ = zone;
+    const got = await __test.callTool(e, "get_dj", { name: "Vibe" }, { remaining: 40 });
+    assert.ok(got.brief.includes(`in the house's own time zone, ${zone}. Before about ten`), got.brief.slice(-900, -500));
+    assert.doesNotMatch(got.brief, /\{house zone\}|San Francisco/);
+  }
 });

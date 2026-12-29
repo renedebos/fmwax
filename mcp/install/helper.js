@@ -17,13 +17,13 @@
 // folder of its own, starts it at sign-in, and waits until the house sees
 // the line and the WiiMs read. It works while the computer is awake.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, platform, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { working } from "./working.js";
-import { SERVICE_NAME, helperPaths, launchdPlist, manifestOf, systemdUnit, windowsAppsEntry, windowsLauncher } from "./helper-service.js";
+import { SERVICE_NAME, helperPaths, launchdPlist, manifestOf, systemdUnit, windowsAppsEntry, windowsLauncher, windowsStartFile } from "./helper-service.js";
 import { findWiims, houseUrlOk, matchWiims, searchPlan, statusEx } from "../../helper/fmwax-helper.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -210,6 +210,17 @@ let said = null;
 }
 say(`   It answers, and names ${said.names?.length ? said.names.join(", ") : "no WiiM yet"}.`);
 
+// ONE HELPER A HOUSE (2026-12-24): a second computer's and the first one's
+// take the line from each other. Said before anything is set up here.
+if (!before) {
+  const other = await fetch(`${house}/helper/status`, { headers: auth, signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (other?.hands) {
+    say("   A home helper is connected to this house already, from another computer or set up by hand. One is enough: two get in each other's way.");
+    say("   To move it here, first remove the other one (the setup page's Home helper step, Remove).");
+    if (TTY && !/^y/i.test(await ask("   Set this one up as well? Type y for yes, or press Return to stop: "))) { say("   Nothing was changed."); process.exit(0); }
+  }
+}
+
 // 2. The WiiMs: the house's, or found here and matched.
 say("2. The WiiMs");
 let speakers = said.speakers ?? {};
@@ -275,7 +286,12 @@ if (before) stopService(before.service);
 if (REPLACE && handMade.some((f) => !f.endsWith(`${SERVICE_NAME}.service`) && !f.endsWith(".plist") && !f.endsWith(".vbs"))) {
   say("   The other helper's start file is left as it is: stop it yourself if both should not run.");
 }
+// `mode` counts only for a folder or file made now: one already there, a
+// helper's set up by hand, kept its own and left the key readable by others
+// (2026-12-24; login.js has the same). Windows has no such bits.
+const ownerOnly = (f, mode) => { try { chmodSync(f, mode); } catch { /* not POSIX */ } };
 mkdirSync(P.config, { recursive: true, mode: 0o700 });
+ownerOnly(P.config, 0o700);
 mkdirSync(dirname(P.script), { recursive: true });
 mkdirSync(dirname(P.keymap), { recursive: true });
 const made = [...(before?.made ?? [])];
@@ -283,6 +299,7 @@ let envBackup = before?.envBackup ?? null;
 if (strangeEnv && !envBackup) { envBackup = `${P.envFile}.before-helper-install`; copyFileSync(P.envFile, envBackup); }
 if (!existsSync(P.known) && !made.includes(P.known)) made.push(P.known);
 writeFileSync(P.envFile, `HOUSE_URL=${house}\nHELPER_SECRET=${key}\n`, { mode: 0o600 });
+ownerOnly(P.envFile, 0o600);
 if (!strangeEnv || !envBackup) made.push(P.envFile);
 // The program, copied, so the downloaded folder can go; and this command
 // beside it, so taking it away needs no download (the Mac test, 2026-10-19).
@@ -314,7 +331,7 @@ if (!NO_SERVICE) {
   mkdirSync(dirname(P.service.file), { recursive: true });
   writeFileSync(P.service.file, P.service.kind === "linux" ? systemdUnit({ node, script: P.script })
     : P.service.kind === "mac" ? launchdPlist({ node, script: P.script, log: P.log })
-    : windowsLauncher({ node, script: P.script, log: P.log }));
+    : windowsStartFile(windowsLauncher({ node, script: P.script, log: P.log })));
   made.push(P.service.file);
 }
 // On Windows, in Settings, Apps, for taking it away (2026-10-21).

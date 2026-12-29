@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 
 import worker from "../worker.js";
 import { MADE_KEYS } from "../settings.js";
+import { SUBS_KEY } from "../curator-events.js";
 import { makeEnv, makeHouseStore } from "./harness.js";
 
 const KEY = "setup-key-0123456789abcdef";
@@ -108,4 +109,31 @@ test("every other browser signed out: the lost phone's sign-in ends, this one st
   assert.match(await (await go(e, "/setup/keys?out=1", { cookie: laptop })).text(), /Signed out of 1 other browser\. This one stays signed in\./);
   assert.equal((await go(e, "/setup/keys", { cookie: phone })).headers.get("location"), `${ORIGIN}/setup`, "the phone is signed out");
   assert.match(await (await go(e, "/setup/keys", { cookie: laptop })).text(), /This one only/);
+});
+
+test("what the old key opened ends with it: the curator's callback and the helper's line, renewed or replaced by a restore", async () => {
+  const { e, store } = await house();
+  const me = cookieOf(await go(e, "/setup/claim", { method: "POST", form: { key: KEY } }));
+  const open = async () => {
+    await e.PROGRAMS.put(SUBS_KEY, JSON.stringify([{ id: "sub_1", refreshBefore: new Date(Date.now() + 86400e3).toISOString() }]));
+    e.STATION.endless.hands = async () => ({ ok: true });
+  };
+  const restore = (keys) => {
+    const body = new FormData();
+    body.append("file", new File([JSON.stringify({ kind: "fmwax-house-backup", version: 1, page: {}, keys })], "b.json"));
+    return worker.fetch(new Request(`${ORIGIN}/setup/restore`, { method: "POST", redirect: "manual", headers: { cookie: me, origin: ORIGIN }, body }), e, null);
+  };
+  await open();
+  await go(e, "/setup/keys", { method: "POST", form: { key: "MCP_SECRET" }, cookie: me });
+  assert.ok(await e.PROGRAMS.get(SUBS_KEY), "another key's renewal leaves it");
+  await go(e, "/setup/keys", { method: "POST", form: { key: "AGENT_SECRET" }, cookie: me });
+  assert.equal(await e.PROGRAMS.get(SUBS_KEY), null);
+
+  await open();
+  const { AGENT_SECRET, HELPER_SECRET } = keysIn(store);
+  await restore({ AGENT_SECRET, HELPER_SECRET });
+  assert.ok(await e.PROGRAMS.get(SUBS_KEY) && e.STATION.endless.hands, "the same keys back: nothing ends");
+  await restore({ AGENT_SECRET: "another-agent-key-0123456789", HELPER_SECRET: "another-helper-key-0123456789" });
+  assert.equal(await e.PROGRAMS.get(SUBS_KEY), null);
+  assert.equal(e.STATION.endless.hands, null);
 });

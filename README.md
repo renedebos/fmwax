@@ -2,7 +2,7 @@
 
 **Radio-style DJs for your WiiM speaker's preset buttons, curated by Claude or ChatGPT.**
 
-Ask for music on your phone, in Claude or ChatGPT, and later in the fmwax app too: *"Vibe, play me 20 minutes for a quiet morning."* A few minutes later a newly created playlist starts on your WiiM. The set also stays on a preset button, so a press on the WiiM remote plays it again. Some of the DJs play endlessly, adding new songs as long as you listen. Two of the DJs write program notes to read with their sets.
+Ask for music on your phone, in Claude or ChatGPT, and later in the fmwax app too: *"Vibe, play me 20 minutes for a quiet morning."* A few minutes later a newly created playlist starts on your WiiM. The set also stays on a preset button, so a press on the WiiM remote plays it again. Some of the DJs play endlessly, adding new songs while you listen. Two of the DJs write program notes to read with their sets.
 
 Your house comes with **an app of its own for your phone** (iPhone and Android): a web app you add to your home screen, with no app store. It shows what's playing, your speakers and presets, and the DJs. [Start here](START-HERE.md#step-4-follow-the-setup-page) has the steps. On a tablet it can show [the TV's screens, by touch](docs/install/tv.md#on-a-tablet) instead.
 
@@ -16,7 +16,7 @@ You install Level 1 first, in about an hour. Everything after it is added later 
 |---|---|---|---|
 | **Level 1 · Ask a DJ** | Ask any of the twelve DJs for a set, in Claude or ChatGPT. It plays on your WiiM and stays on one preset button, Requests. Your house's own app on your phone. | Spotify Premium. Free Cloudflare and GitHub accounts. Claude or ChatGPT (a free ChatGPT account worked in our test). | about an hour |
 | **Level 2 · DJ presets** | A DJ on a preset button of their own, with an hour of their songs on it from the start. For new songs, ask that DJ for a set. | Nothing more. | a few minutes per added preset |
-| **Level 3 · Endless** | Your DJ presets add songs by themselves for as long as you listen. A guest DJ preset for any DJ. Ask from the DJ pages in your house's app. | A paid plan: Claude Pro or ChatGPT Plus (or higher). | 30 to 45 minutes |
+| **Level 3 · Endless** | Your DJ presets add songs by themselves while you listen. A guest DJ preset for any DJ. Ask from the DJ pages in your house's app. | A paid plan: Claude Pro or ChatGPT Plus (or higher). | 30 to 45 minutes |
 | **Extra · Home helper** | A small program on a computer at home. While it runs, your house sees what is saved on each WiiM preset, and can press them for you. | A computer at home (Mac, Windows or Linux). It helps whenever that computer is on; it need not stay on. | 15 minutes |
 | **Extra · Talk** | Ask by voice in your house's app: a DJ, a preset, "more like this". | Your own OpenAI API key, paid by the minute (about 5 cents). Not part of ChatGPT Plus. | 10 to 15 minutes |
 | **Extra · On your TV** | Your house as one screen on the TV, worked with its remote: presets, what's playing, the DJs, the Shelf, and About this song. Ask by voice too. | A Google TV or Android TV, with the fmwax TV app (a download) or the free TV Bro browser. Nothing to install on the house. | 15 minutes |
@@ -47,6 +47,8 @@ What is in this repository:
 - `docs/install/`: the install pages, the curator's notes, the secrets, and the note for testers.
 - `docs/house-rules.md`: the source of the app's House rules page. Read the rules in your house's app (the **Speakers** tab, then **House rules**), where each house sees its own; this file carries marks the app fills in, and notes on the author's own house.
 - `art/covers/`: the DJs' faces.
+- `tools/tv/shell/`: the fmwax TV app's code.
+- `docs/index.html`: the start page.
 - `wrangler.jsonc`, `package.json`, `.dev.vars.example`: what the Deploy button reads.
 
 fmwax is a hobby project. It is not an official WiiM product, and it is not made, endorsed or supported by WiiM, Spotify, Anthropic or OpenAI.

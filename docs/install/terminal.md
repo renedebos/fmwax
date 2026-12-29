@@ -7,7 +7,11 @@ Use it in place of **Step 1** and **Step 2** of Start here. Everything else in S
 ## What you need
 
 - Everything in Start here's *What it costs* and *What you need*, except GitHub.
-- **Node.js 22 or newer** on your computer: a Mac, Windows, Linux, or a Chromebook with Linux turned on. Go to [nodejs.org](https://nodejs.org), download the **LTS** version's installer (on a Mac, the *macOS Installer (.pkg)*), and run it. On Windows, leave the installer's *Tools for Native Modules* box unchecked. Nothing else needs installing.
+- **A Cloudflare account,** with its Workers page opened once: part 1 of [Before you start](../../START-HERE.md#before-you-start-two-free-accounts). Opening that page gives your account the web address your house needs.
+- **Node.js 22 or newer** on your computer: a Mac, Windows, Linux, or a Chromebook with Linux turned on. Nothing else needs installing.
+  - **Mac or Windows:** go to [nodejs.org](https://nodejs.org), download the **LTS** version's installer (on a Mac, the *macOS Installer (.pkg)*), and run it. On Windows, leave the installer's *Tools for Native Modules* box unchecked.
+  - **Linux or a Chromebook:** there is no installer to double-click. Open [nodejs.org's download page](https://nodejs.org/en/download), choose **Linux** and an **LTS** version, and copy the commands it shows into your terminal. The version your computer's own app store or `sudo apt install nodejs` gives may be too old.
+  - **Then check it:** in a terminal, type `node --version`. It must say v22 or a higher number. With an older version the install stops with a message that doesn't name the cause, such as "Signing in to Cloudflare did not finish".
 
 ## 1. Get the code
 
@@ -46,7 +50,7 @@ Then go on with **Step 3. Claim your house** in [Start here](../../START-HERE.md
 ## Options
 
 - **Another name for your house:** `node install/door.js --name my-house`. The name becomes the start of your house's address.
-- **A computer with no browser** (one you reach from another computer): add `--no-open`, then open the address it prints in any browser.
+- **A computer with no browser** (one you reach from another computer): signing in to Cloudflare needs a browser on that same computer. So this works only if Wrangler is already signed in there, or a Cloudflare API token is set as `CLOUDFLARE_API_TOKEN`. Then add `--no-open`, and open the setup address it prints in a browser on any computer.
 - **With git instead of the ZIP:** clone the repository, then do the same steps from its `mcp` folder.
 - **If you already use Wrangler:** an API token in your terminal's environment wins over the browser sign-in, and nothing says so. If `echo $CLOUDFLARE_API_TOKEN` prints anything, run `unset CLOUDFLARE_API_TOKEN` first, in the same terminal. In PowerShell: `echo $env:CLOUDFLARE_API_TOKEN`, then `Remove-Item Env:CLOUDFLARE_API_TOKEN`.
 

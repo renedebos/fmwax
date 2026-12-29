@@ -472,7 +472,7 @@ test("play_archive with a WiiM: the helper presses 6 after the write; off or not
     const off = await __test.callTool(e, "play_archive", { refs: ["r0", "r1", "r2"], device: "Ultra" }, { remaining: 40 });
     assert.equal(off.started, false);
     assert.equal(off.start.code, "helper-off");
-    assert.match(off.how_to_hear_it, /home helper on the Chromebook is off[^]*press 6 on the WiiM/);
+    assert.match(off.how_to_hear_it, /home helper is off[^]*press 6 on the WiiM/);
     assert.match(await (await worker.fetch(new Request(`https://x.test/archive/${ARCHIVE.key}.m3u`), e)).text(), /take-0\.wav/, "loaded all the same");
 
     e.STATION.endless.hands = async (cmd) => { pressed.push(cmd); return { ok: true }; };

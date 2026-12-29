@@ -28,13 +28,17 @@ const fold = (s) => String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").to
   .replace(/\(.*?\)|\[.*?\]/g, " ").replace(/\s+-\s+.*$/, "").replace(/&/g, " and ").replace(/[’']/g, "")
   .replace(/[^a-z0-9]+/g, " ").replace(/^the /, "").trim();
 // The artist matches when either name holds the other, or they share the
-// first name ("Rufus & Chaka Khan" is filed under "Rufus").
+// first name ("Rufus & Chaka Khan" is filed under "Rufus"). In whole words,
+// titles too: "Prince" is not in "Princess", nor "Free" the start of "Freedom".
+const holds = (a, b) => ` ${a} `.includes(` ${b} `);
 function sameArtist(want, got) {
   const w = fold(want), g = fold(got);
   if (!w || !g) return false;
-  return w === g || w.includes(g) || g.includes(w) || w.split(" and ")[0] === g.split(" and ")[0];
+  return holds(w, g) || holds(g, w) || w.split(" and ")[0] === g.split(" and ")[0];
 }
-const sameTitle = (want, got) => { const w = fold(want), g = fold(got); return !!w && (g === w || g.startsWith(w) || w.startsWith(g)); };
+const sameTitle = (want, got) => { const w = fold(want), g = fold(got); return !!w && !!g && (`${g} `.startsWith(`${w} `) || `${w} `.startsWith(`${g} `)); };
+// Of the results that match, the exact title first, then the exact artist.
+const looseness = (t, a, r) => (fold(r.title) === fold(t) ? 0 : 2) + (fold(r.primary_artist?.name ?? r.artist_names) === fold(a) ? 0 : 1);
 
 async function ask(env, path) {
   const r = await subrequest(env, `https://api.genius.com${path}`, {
@@ -71,8 +75,8 @@ export async function geniusSong(env, { title = "", artist = "" } = {}) {
   } catch { /* asked again */ }
   try {
     const found = await ask(env, `/search?q=${encodeURIComponent(`${fold(t)} ${a}`)}`);
-    const hit = (found?.hits ?? []).map((h) => h?.result).find((r) => r?.id && sameArtist(a, r.primary_artist?.name ?? r.artist_names)
-      && sameTitle(t, r.title));
+    const hit = (found?.hits ?? []).map((h) => h?.result).filter((r) => r?.id && sameArtist(a, r.primary_artist?.name ?? r.artist_names)
+      && sameTitle(t, r.title)).sort((x, y) => looseness(t, a, x) - looseness(t, a, y))[0];
     if (!hit) {
       if (found) { try { await kv.put(key, JSON.stringify({ miss: true }), { expirationTtl: MISS_TTL_S }); } catch { /* asked again */ } }
       return null;

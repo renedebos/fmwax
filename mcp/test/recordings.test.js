@@ -864,3 +864,24 @@ test("offered where search_tracks is: the owner's list and the curator's, never 
   assert.equal(schema.properties.performers.maxItems, 4);
   assert.equal(schema.properties.year.type, "integer");
 });
+
+// ANOTHER ORCHESTRA WITH THE SAME WORDS IN ITS NAME (2026-12-24).
+test("a band credited under a longer name is a question, never taken silently; named as credited, it is found", async () => {
+  const loose = (asked, credit) => { const m = matcher(asked); return [m.on(credit), m.loose(credit)]; };
+  for (const [asked, credit] of [["Royal Philharmonic", "Royal Liverpool Philharmonic Orchestra"], ["BBC Symphony Orchestra", "BBC Scottish Symphony Orchestra"],
+    ["Philharmonia Orchestra", "Philharmonia Baroque Orchestra"], ["London Symphony Orchestra", "London Symphony Chorus"]]) assert.deepEqual(loose(asked, credit), [true, true], `${asked} / ${credit}`);
+  for (const [asked, credit] of [["Royal Philharmonic", "Royal Philharmonic Orchestra"], ["the London Symphony", "London Symphony Orchestra"], ["Vienna Philharmonic", "Wiener Philharmoniker"],
+    ["Concertgebouw Orchestra", "Royal Concertgebouw Orchestra"], ["Bavarian Radio Symphony", "Symphonieorchester des Bayerischen Rundfunks"]]) assert.deepEqual(loose(asked, credit), [true, false], `${asked} / ${credit}`);
+  const RLPO = "Royal Liverpool Philharmonic Orchestra";
+  const planets = pressing(album("rlpoPlanets", "Holst: The Planets", { artists: ["Gustav Holst", RLPO] }),
+    [["The Planets, Op. 32: I. Mars", ["Gustav Holst", RLPO], 430000], ["The Planets, Op. 32: II. Venus", ["Gustav Holst", RLPO], 480000]]);
+  const sp = spotifyFake({ search: () => [planets.hit(1), planets.hit(2)], albums: [planets] });
+  try {
+    const e = makeEnv();
+    const out = await callTool(e, "find_recording", { composer: "Holst", work: "The Planets, Op. 32", performers: ["Royal Philharmonic Orchestra"] }, BUDGET());
+    assert.equal(out.status, "choices"); assert.equal(out.choices.length, 1); assert.deepEqual(out.choices[0].players, [RLPO]);
+    assert.match(out.note, /credits "Royal Liverpool Philharmonic Orchestra", which may not be the Royal Philharmonic Orchestra/);
+    assert.deepEqual((await e.PROGRAMS.list({ prefix: "recording:" })).keys, [], "a question is not kept");
+    assert.equal((await callTool(e, "find_recording", { composer: "Holst", work: "The Planets, Op. 32", performers: [RLPO] }, BUDGET())).status, "found");
+  } finally { sp.restore(); }
+});

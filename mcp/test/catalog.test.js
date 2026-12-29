@@ -259,10 +259,12 @@ contract("spotify", spotifyCatalog, {
 });
 
 test("spotify: playlist references come as id, URI or share URL", () => {
-  for (const ref of [PID, `spotify:playlist:${PID}`, `https://open.spotify.com/playlist/${PID}?si=x`]) {
+  for (const ref of [PID, `spotify:playlist:${PID}`, `https://open.spotify.com/playlist/${PID}?si=x`,
+    `https://open.spotify.com/intl-de/playlist/${PID}?si=x`, `https://open.spotify.com/intl-pt-BR/playlist/${PID}`]) {
     assert.equal(playlistIdFrom(ref), PID);
   }
   assert.equal(playlistIdFrom("button 3"), null);
+  assert.equal(playlistIdFrom(`https://open.spotify.com/intl-de/album/${PID}`), null);
   assert.equal(playlistIdFrom(undefined), null);
 });
 

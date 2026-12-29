@@ -36,20 +36,21 @@ export async function answerLook(request, env, url, m) {
   // reloads when this is newer than what it drew. So does the newest
   // reading of the speakers, which is how Read again comes back to a page
   // that shows it. KV only, never Spotify.
-  const [holders, recs] = await Promise.all([guestHolders(env), readReadings(env, parseSpeakers(env))]);
+  // Beside them, side by side (2026-12-24), the limit's stamp and the helper's
+  // word: none of the four asks Spotify, and the read below waits for all.
+  const [holders, recs, throttle, got] = await Promise.all([
+    guestHolders(env), readReadings(env, parseSpeakers(env)), throttledUntil(env), helperGot(env)]);
   env.__watch?.lap("guests");
   const newest = newestOn(Object.values(holders).filter((h) => !h.failed).map((h) => h.on));
   const readAt = newestOn(Object.values(recs).filter(Boolean));
   // (The asks under the guests' bands, ?asks=1, went with the Loaded tab that
   // drew them, 2026-12-19: a DJ's own page says where an ask stands.)
   const extra = { ...(newest ? { guestsAt: newest } : {}), ...(readAt ? { readAt } : {}) };
-  const throttle = await throttledUntil(env);
   env.__watch?.lap("throttle");
   // THE HOUSE'S KEPT ANSWER FIRST (MC-29): one ledger call brings the
   // helper's reading and the kept Spotify answer, and a read happens only
   // when the helper says something changed or a cap ran out. ?fresh=1 is
   // the now bar's re-check after its own pause, and always reads.
-  const got = await helperGot(env);
   env.__watch?.lap("helper");
   const p = throttle ? null : await housePlayer(withBudget(env, { remaining: 4 }),
     { fresh: url.searchParams.get("fresh") === "1", deadlineMs: PLAYER_DEADLINE_MS, got })
@@ -62,9 +63,23 @@ export async function answerLook(request, env, url, m) {
     const names = [...new Set([...(answer.speakers ?? []).map((sp) => sp.name), ...parseRoomDevices(env)])];
     const name = names.find((n) => speakerSlug(n) === String(url.searchParams.get("room") ?? "")) ?? null;
     if (!name) return say(400, { error: "That is not one of this house's rooms." });
-    const wiim = (answer.speakers ?? []).some((sp) => sp.name === name);
-    return say(200, tvAnswer(answer, { name, slug: speakerSlug(name), wiim, other: !wiim },
-      { readAt, readSig: tvReadSig(recs), canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hueOf: (k) => findDj(env, k)?.colour ?? null }));
+    return say(200, tvLook(env, answer, recs, name));
   }
   return say(200, { ...extra, ...answer });
+}
+// The TV's look at one room, from the house's answer and the speakers' readings.
+function tvLook(env, answer, recs, name) {
+  const wiim = (answer.speakers ?? []).some((sp) => sp.name === name);
+  return tvAnswer(answer, { name, slug: speakerSlug(name), wiim, other: !wiim },
+    { readAt: newestOn(Object.values(recs).filter(Boolean)), readSig: tvReadSig(recs), canTune: !!env.HOUSE, tz: env.HOUSE_TZ ?? null, hueOf: (k) => findDj(env, k)?.colour ?? null });
+}
+// THE LOOK A PAUSE LEAVES (the owner, 2026-12-28: "why does it take a moment
+// for it to pause"): what the TV's next look at that room will say once
+// Spotify has caught up with its own yes, made now from the pause note the
+// press just wrote. The transport route answers the TV's pause with it, so
+// the screen says "Paused" when the house does. KV and the ledger only,
+// never Spotify.
+export async function pausedLook(env, request, name, note) {
+  const recs = await readReadings(env, parseSpeakers(env));
+  return tvLook(env, await nowAnswer(env, request, null, { recs, note }), recs, name);
 }

@@ -502,8 +502,9 @@ export const PLAY_NOW_MODES = ["off", "dry", "on"];
 export const playNowMode = (env) => (PLAY_NOW_MODES.includes(env?.PLAY_NOW) ? env.PLAY_NOW : "off");
 
 // Where a DJ plays from in this house: their own endless preset, else the
-// guest DJ's (the lane), from the config alone, as Alexa's put-on reads it
-// (alexa.js putOnSays). { lane, own: { dj: button } } or null.
+// guest DJ's (the lane), from the presets handed in (playnow-start.js
+// playNowPlacesNow hands them with the ledger's DJs).
+// { lane, own: { dj: button } } or null.
 export function playNowPlaces(cfg) {
   if (!cfg || cfg.mode !== "live") return null;
   const lane = cfg.presets.find((p) => p.lane)?.button ?? null;

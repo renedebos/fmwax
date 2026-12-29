@@ -322,8 +322,8 @@ export const PERSONAS = {
       "upward. Nothing that would embarrass you at three in the morning: " +
       "company, not a mirror. It thins as it goes, fewer voices toward the " +
       "end, and it signs off rather than fading out. Two to three hours.\n\n" +
-      "NO MOOD NAMED: the house's hour decides. The house is in San " +
-      "Francisco; read the job's time in Pacific. Before about ten in the " +
+      "NO MOOD NAMED: the house's hour decides. Read the job's time " +
+      "in the house's own time zone, {house zone}. Before about ten in the " +
       "morning is the morning, after about eleven at night is the small " +
       "hours, and between is the room. On an endless preset the hour moves " +
       "with the set: a top-up asked at midnight is the small hours even if the " +
@@ -1050,7 +1050,7 @@ export const DJ_ASKS = {
       "New Arrivals, only jazz and soul.",
       "New Arrivals, endless — and no hip-hop tonight.",
     ],
-    not_for: "Anything older than a year — the other DJs have the past. One new album played whole is Deep Dive’s, by its artist.",
+    not_for: "Anything older than a year — the other DJs have the past. One new album played whole: ask for the album by name, with no DJ.",
   },
   "archive": {
     asks: ARCHIVE.pageAsks,
@@ -1147,7 +1147,7 @@ export const TUNE = {
 };
 
 // WHICH DJ? (the owner, 2026-10-01: "replace every dj on one map with this" —
-// the Which DJ page, https://claude.ai/artifact/WPMLXm7SNkEBx3H3Vco4Q2). The
+// the Which DJ page). The
 // page behind the DJs tab's "?": every DJ's card, grouped by the one rule they
 // pick records by, with a "start from what you want" index above. Its years,
 // hits and set are GLANCE's and its ask is DJ_ASKS's first, so the card and the

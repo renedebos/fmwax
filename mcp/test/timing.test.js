@@ -171,7 +171,7 @@ test("through the worker: the poll and the pages keep it, the setup pages and th
 
 // STEP D (2026-11-02): every tab carried the same ~105 KB of CSS inline. The
 // app's pages link one sheet named by its contents, which a phone keeps.
-import { APP_CSS, APP_CSS_PATH } from "../programs.js";
+import { APP_CSS, APP_CSS_PATH, withoutNotes } from "../programs.js";
 
 test("the app's pages link the shared sheet and keep their own rules inline after it; a programme's page does not", async () => {
   const e = env();
@@ -205,4 +205,14 @@ test("the sheet is served to anyone, kept a year under its own name, and today's
   assert.equal((await worker.fetch(new Request(`https://x.test${APP_CSS_PATH}`, { method: "HEAD" }), e)).status, 200);
   assert.equal((await worker.fetch(new Request(`https://x.test${APP_CSS_PATH}`, { method: "POST" }), e)).status, 405);
   assert.equal((await worker.fetch(get("/app.css"), e)).status, 404);
+});
+
+// THE NOTES STAY AT HOME (the speed review, 2026-12-24): the sheet's comments
+// were 44 % of its download, and they are for whoever reads the source.
+test("the shared sheet is sent without its comments, and its rules are whole", async () => {
+  const sent = await (await worker.fetch(get(APP_CSS_PATH), env())).text();
+  assert.ok(!sent.includes("/*") && !sent.includes("*/"), "no comment is sent");
+  const count = (c) => sent.split(c).length - 1;
+  assert.equal(count("{"), count("}"), "every rule is whole");
+  assert.equal(withoutNotes(`a{b:c}/* it's */d{content:"/* kept */"}`), `a{b:c}d{content:"/* kept */"}`, "words inside quotes are not a comment");
 });

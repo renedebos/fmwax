@@ -32,8 +32,9 @@ code and building it yourself.
   an open view closes).
 - **The receiver** (`Denon.java`, optional). A Denon on the home network, by
   its own commands on port 23: while a Talk line is open it goes to its TV
-  input, and back when the line closes, only if it is still on TV. The one
-  thing another app may set, a private IPv4 address only:
+  input, and back when the line closes, only if it is still on TV. The only
+  two things another app may set are this address (a private IPv4 address only)
+  and the Home setting below:
   `adb shell am start -n house.fmwax.tv/.Main -e denon 192.168.1.50`
   (`-e denon none` forgets it).
 - **Home to TV** (v1.7, optional, off until asked for). With a receiver set,

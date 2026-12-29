@@ -123,3 +123,23 @@ test("how it is asked: endless at the end, keep it, a fresh start, now or after 
   assert.deepEqual(how("endless love ballads"), { words: "endless love ballads", endless: false, fresh: false, keep: false, when: null });
   assert.equal(read("acoustic grunge endless on the ultra").device, "Ultra");
 });
+
+test("lengths of N and a half hours, an hour and N minutes, and twenty five; never cut out of the middle of a word (2026-12-24)", () => {
+  const len = (w) => { const r = read(w); return [r.words, r.minutes, r.lengthSaid]; };
+  assert.deepEqual(len("acoustic grunge for two and a half hours"), ["acoustic grunge", 120, true]);
+  assert.deepEqual(len("acoustic grunge for 2 and a half hours"), ["acoustic grunge", 120, true]);
+  assert.deepEqual(len("two hours and a half of jazz"), ["jazz", 120, true]);
+  assert.deepEqual(len("1 hour and a half of jazz"), ["jazz", 90, true]);
+  assert.deepEqual(len("twenty five minutes of funk"), ["funk", 30, true]);
+  assert.deepEqual(len("eighty five minutes of funk"), ["funk", 90, true]);
+  assert.deepEqual(len("an hour and thirty minutes of funk"), ["funk", 90, true]);
+  assert.deepEqual(len("one hour 30 minutes of funk"), ["funk", 90, true]);
+  assert.deepEqual(len("bossa nova hour"), ["bossa nova hour", 60, false]);
+  assert.deepEqual(len("saxophone hour"), ["saxophone hour", 60, false]);
+});
+
+test("accents are folded, not cut out, in the words and in a room's name (2026-12-24)", () => {
+  assert.equal(read("Beyoncé").words, "beyonce");
+  assert.equal(read("Sigur Rós and Motörhead").words, "sigur ros and motorhead");
+  assert.equal(readWords("jazz on the café", { rooms: ["Café", "Ultra"], fallback: "Ultra" }).device, "Café");
+});

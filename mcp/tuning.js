@@ -11,12 +11,39 @@
 // object of DJ key -> the dials moved off their own stop. Only moved dials
 // are kept; a DJ with none is not in it.
 import { PERSONAS, TUNE } from "./djs.js";
+import { houseDay } from "./voice.js";
 
 export const TUNING_SETTING = "DJ_TUNING";
 export const TUNING_MAX = 2000;
 const SAME = ["any", "sometimes", "rarely"];
 const NOTES = ["short", "long"];
-export const thisYear = () => new Date().getUTCFullYear();
+// The year on the house's own calendar (HOUSE_TZ), so "now" turns at its
+// midnight, not at UTC's. A zone that is none is UTC here: a misspelt one
+// must not close the Tune page.
+export function thisYear(env = null) {
+  try { return Number(houseDay(env).slice(0, 4)); } catch { return new Date().getUTCFullYear(); }
+}
+
+// YEARS UP TO "NOW" (2026-12-24). The top of a range on a track that ends
+// "now" is kept as the word when it is the current year, and becomes a year
+// only where it is read (yearsAt): kept as a number, "2000 to now" set in
+// 2026 shut 2027's records out from New Year's Day.
+// WHAT WAS KEPT BEFORE THAT: a NUMBER of 2026 or later is "now", for good.
+// The dials began in October 2026 and the page called that top "now", so
+// that is what was set, however late a house takes this version or if it
+// never saves again. A listener who wanted 2026 as the end cannot be told
+// apart; they get newer records too, the page says "now", and one move of
+// the slider ends it at 2026. The other reading would shut new records out
+// without a word. So a set end of 2026 or later, chosen once that year is
+// past, is kept as TEXT ("2026"), which is never read as "now".
+const FIRST_NOW = 2026;
+function yearTop(b, d) {
+  if (!d.open) return Number(b);
+  if (b === "now" || Number(b) === d.track[1] || (typeof b === "number" && b >= FIRST_NOW)) return "now";
+  return Number(b) >= FIRST_NOW ? String(b) : Number(b);
+}
+// A kept range as two years, "now" being this year.
+const yearsAt = (v, d) => [v[0], v[1] === "now" ? d.track[1] : Number(v[1])];
 
 // What the panel shows: a dial's name and its stops' names.
 const STOP_NAMES = {
@@ -44,8 +71,8 @@ export function dialsOf(key, env = null) {
   return (TUNE[key] ?? []).map((d) => {
     const kind = d.as ?? d.id;
     if (d.id === "years") {
-      const track = d.track.map((y) => (y === "now" ? thisYear() : y));
-      return { id: "years", kind, name: DIAL_NAMES.years, track };
+      const track = d.track.map((y) => (y === "now" ? thisYear(env) : y));
+      return { id: "years", kind, name: DIAL_NAMES.years, track, open: d.track[1] === "now" };
     }
     const stops = d.id === "same" ? SAME : d.id === "notes" ? NOTES : d.stops;
     const own = d.id === "notes" ? notesOwn(env) : d.own;
@@ -62,10 +89,10 @@ export function cleanTuning(key, raw, env = null) {
     const v = raw[d.id];
     if (d.id === "years") {
       if (!Array.isArray(v) || v.length !== 2) continue;
-      const [a, b] = v.map(Number);
+      const a = Number(v[0]), top = yearTop(v[1], d), b = yearsAt([a, top], d)[1];
       if (!Number.isInteger(a) || !Number.isInteger(b) || a > b || a < d.track[0] || b > d.track[1]) continue;
       if (a === d.track[0] && b === d.track[1]) continue;
-      out.years = [a, b];
+      out.years = [a, top];
     } else if (d.stops.includes(v) && v !== d.own) out[d.id] = v;
   }
   return out;
@@ -147,7 +174,10 @@ const RECENT = {
 const RECENT_DAYS = { month: 31, season: 92 };
 function lineFor(d, v) {
   switch (d.id) {
-    case "years": return `YEARS: only music recorded from ${v[0]} to ${v[1]} (when the music was made, not when it was issued).`;
+    case "years": {
+      const [a, b] = yearsAt(v, d);
+      return `YEARS: only music recorded from ${a} to ${b} (when the music was made, not when it was issued).`;
+    }
     case "hits": return (d.kind === "landmarks" ? LANDMARKS : d.kind === "albums" ? ALBUMS : HITS)[v] ?? null;
     case "same": return SAME_WORDS[v];
     case "stay": {
@@ -226,17 +256,21 @@ export function tunedSpacing(env, dj) {
 }
 
 // The Tune form's fields, as dial values. The panel's sliders send a stop's
-// place (0, 1, 2…) and the years as years_from and years_to; a stop's name
-// and "1966-1970" are read too. Unknown fields are ignored; cleanTuning keeps
+// place (0, 1, 2…) and the years as years_from and years_to, with the year
+// the form called "now" as years_now (a form drawn in December and sent in
+// January means the now it showed); a stop's name, "1966-1970" and
+// "2000-now" are read too. Unknown fields are ignored; cleanTuning keeps
 // what fits, so a missing field is the DJ's own stop.
 export function tuningFromForm(key, form, env = null) {
   const raw = {};
   const get = (n) => String(form?.get?.(n) ?? "").trim();
   for (const d of dialsOf(key, env)) {
     if (d.id === "years") {
-      const m = get("years").match(/^(\d{4})\s*[-–]\s*(\d{4})$/);
+      const m = get("years").match(/^(\d{4})\s*[-–]\s*(\d{4}|now)$/);
       const a = m ? m[1] : get("years_from"), b = m ? m[2] : get("years_to");
-      if (/^\d{4}$/.test(a) && /^\d{4}$/.test(b)) raw.years = [Number(a), Number(b)];
+      const drawn = get("years_now");
+      // The top stays text: a number would be read as an older save's.
+      if (/^\d{4}$/.test(a) && /^(\d{4}|now)$/.test(b)) raw.years = [Number(a), d.open && b === drawn ? "now" : b];
       continue;
     }
     const v = get(d.id);
@@ -250,6 +284,6 @@ export function tuningFromForm(key, form, env = null) {
 export function tuneDials(env, key) {
   const t = tuningOf(env, key);
   return dialsOf(key, env).map((d) => d.id === "years"
-    ? { ...d, value: t.years ?? d.track, now: thisYear() }
+    ? { ...d, value: t.years ? yearsAt(t.years, d) : d.track, now: thisYear(env) }
     : { ...d, value: d.stops.indexOf(t[d.id] ?? d.own), ownAt: d.stops.indexOf(d.own) });
 }

@@ -36,12 +36,14 @@ export const ALEXA_INVOCATION = "maple crate";
 // As said at the start of a sentence: "Wax room."
 export const ALEXA_NAME = ALEXA_INVOCATION.charAt(0).toUpperCase() + ALEXA_INVOCATION.slice(1);
 
+// Accents folded first, so "Café" is "cafe" and never "caf" (2026-12-24).
+export const plainLetters = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}+/gu, "");
 // The words Alexa writes for a name: lower case, letters, apostrophes and
 // single spaces, "Dr." said as "doctor", digits said as words. Amazon's
 // samples and slot values take nothing else.
 const DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 export function spoken(name) {
-  return String(name ?? "").toLowerCase()
+  return plainLetters(name).toLowerCase()
     .replace(/\bdr\b\.?/g, "doctor ")
     .replace(/&/g, " and ")
     .replace(/([a-z])(\d)/g, "$1 $2")

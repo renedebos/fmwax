@@ -40,8 +40,8 @@ export function updateWorkflow(source) {
   return `# Get the latest version of fmwax, keeping this house's own name and stores.
 # Made by the house's setup page (Updates). To update: this repository's
 # Actions tab, "Get the latest version", Run workflow. Cloudflare deploys the
-# result as it deploys every push here. To go back: revert the commit this
-# makes ("The latest version of fmwax"), and Cloudflare deploys the one before.
+# result as it deploys every push here. To go back: run it again with the 40
+# characters an earlier update's note names ("Taken from ... at ...").
 name: Get the latest version
 on:
   workflow_dispatch:
@@ -73,7 +73,7 @@ jobs:
           if git diff --cached --quiet; then echo "This house has the latest version already."; exit 0; fi
           echo "What changes:"; git diff --cached --stat | tail -n 60
           FROM=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).from.slice(0, 7))' "$RUNNER_TEMP/latest/.fmwax-copy")
-          git -c user.name="fmwax update" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "The latest version of fmwax ($FROM)" -m "Taken from $SOURCE at $REV. To go back: revert this commit on GitHub, and Cloudflare deploys the version before it."
+          git -c user.name="fmwax update" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "The latest version of fmwax ($FROM)" -m "Taken from $SOURCE at $REV. To go back: run Get the latest version again with the 40 characters from the note of an earlier update, or of an earlier version in the public repository."
           git push
 `;
 }
@@ -88,6 +88,7 @@ export const runLink = (own) => `${own.web}/actions/workflows/update.yml`;
 // made before `day` was written), read at most once an hour. Null when it
 // cannot be read.
 const LATEST_KEY = "update:latest";
+const LATEST_MISS_MS = 5 * 60_000, latestMissed = new Map();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export async function latestVersion(env, now = Date.now(), source = updateSource(env)) {
   if (!source) return null;
@@ -97,8 +98,11 @@ export async function latestVersion(env, now = Date.now(), source = updateSource
     const kept = await programsKV(env).get(key, { type: "json" });
     if (kept?.from && now - kept.read < 3600e3) return { from: kept.from, day: DAY.test(kept.day ?? "") ? kept.day : null };
   } catch { /* read it again */ }
+  // GITHUB SILENT DOES NOT HOLD A PAGE (2026-12-24): three seconds, and one
+  // that did not answer is left alone for five minutes, where this code runs.
+  if (now - (latestMissed.get(source.slug) ?? -Infinity) < LATEST_MISS_MS) return null;
   try {
-    const r = await fetch(`https://raw.githubusercontent.com/${source.slug}/main/.fmwax-copy`, { headers: { "user-agent": "fmwax-house" } });
+    const r = await fetch(`https://raw.githubusercontent.com/${source.slug}/main/.fmwax-copy`, { headers: { "user-agent": "fmwax-house" }, signal: AbortSignal.timeout(3000) });
     if (!r.ok) return null;
     const copy = await r.json();
     const from = String(copy?.from ?? "");
@@ -106,7 +110,7 @@ export async function latestVersion(env, now = Date.now(), source = updateSource
     const day = DAY.test(String(copy?.day ?? "")) ? copy.day : DAY.test(String(copy?.at ?? "").slice(0, 10)) ? String(copy.at).slice(0, 10) : null;
     try { await programsKV(env).put(key, JSON.stringify({ from, day, read: now }), { expirationTtl: 86400 }); } catch { /* read again next time */ }
     return { from, day };
-  } catch { return null; }
+  } catch { latestMissed.set(source.slug, now); return null; }
 }
 
 // A VERSION A PERSON CAN READ (the owner, 2026-11-05: "should there be a

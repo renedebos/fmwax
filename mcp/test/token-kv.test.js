@@ -114,3 +114,21 @@ test("a token Spotify answers 401 to is not used again: the next call refreshes,
     assert.deepEqual(sent, ["Bearer revoked", "Bearer test-token"]);
   } finally { globalThis.fetch = inner; forgetAccessTokens(); f.restore(); }
 });
+
+test("a sign-in address that is busy or down is said so, not as a login to make again", async () => {
+  const f = installFetch();
+  const inner = globalThis.fetch;
+  try {
+    const e = makeEnv();
+    for (const status of [429, 503]) {
+      await e.TOKENS.put("spotify", JSON.stringify({ refresh_token: "r1" }));
+      globalThis.fetch = async (u, init) => (String(u).includes("accounts.spotify.com/api/token") ? new Response("upstream", { status }) : inner(u, init));
+      forgetAccessTokens();
+      await assert.rejects(getAccessToken(e), (err) => err.status === status && /did not answer the sign-in just now/.test(err.message) && !/re-run login/.test(err.message));
+      assert.equal(JSON.parse(await e.TOKENS.get("spotify")).refresh_token, "r1");
+    }
+    globalThis.fetch = async (u, init) => (String(u).includes("accounts.spotify.com/api/token") ? new Response("bad client", { status: 400 }) : inner(u, init));
+    forgetAccessTokens();
+    await assert.rejects(getAccessToken(e), /re-run login/, "a refusal still says what mends it");
+  } finally { globalThis.fetch = inner; forgetAccessTokens(); f.restore(); }
+});

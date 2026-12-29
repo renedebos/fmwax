@@ -380,7 +380,7 @@ export async function ownPresetRows(env, endlessKeys = {}) {
       const t = await tileFor(budget, catalogFor(budget, "spotify"), f.id, budget.__budget, cache, { serveStale: true }).catch(() => null);
       return { btn: k.btn, kind, pid: f.id, eyebrow: "Requests",
         name: dj?.name ?? (t?.count === 0 ? "Empty for now" : on ? "A set" : "Requests"),
-        meta: t?.count === 0 ? "Ask a DJ for a set in the Claude app"
+        meta: t?.count === 0 ? "Ask a DJ for a set in Claude or ChatGPT"
           : [t?.count != null ? `${t.count} ${t.count === 1 ? "track" : "tracks"}` : null, t?.runtime ?? null, on?.at ? when(on.at) : null].filter(Boolean).join(" · ") };
     }
     // A preset that waits for its curator (MC-40) plays its songs and stops.
@@ -432,7 +432,7 @@ export function laneKeyLine(env, cfg, state) {
   return { [lane.button]: { name: dj.name, sub, source: "Spotify" } };
 }
 // THE HOUSE RULES, EACH HOUSE ITS OWN (the owner, 2026-10-18: "role on every
-// key", from https://claude.ai/artifact/SYPeHudMsPjp4GvZdbquVM). What the
+// key"). What the
 // rules page fills in from the house's settings: every preset 1 to 12 with
 // its role and who is on it now, what each kind of preset means, the
 // numbers, the words docs/house-rules.md's `{if …}` marks test, and the
@@ -787,6 +787,14 @@ export function guestNote(env, dj, endlessBtn = null) {
 // DJs or no requests preset was told to use them): play_endless needs the
 // endless DJs switched on with the guest DJ's preset (endless.js
 // playEndless), a kept set needs a live requests preset.
+// A BRIEF, WITH THIS HOUSE'S TIME ZONE IN IT (Vibe's mood goes by the hour):
+// "{house zone}" is the zone chosen on the setup page or in house.json, the
+// same one the DJ page's own line reads (vibeHourWords).
+export function briefFor(env, dj) {
+  let zone = null;
+  try { zone = houseTz(env); } catch { /* said without its name */ }
+  return String(dj?.brief ?? "").replace(", {house zone}", zone ? `, ${zone}` : "");
+}
 export function howToPlay(env, dj, endlessBtn = null) {
   const g = guestFor(env, "spotify");
   const t = guestFor(env, "tidal");
@@ -883,7 +891,7 @@ export function atWords(w) {
 }
 // THE DAY A REQUEST WAS ASKED, on the house's calendar: "2026-09-12". The
 // stamp is UTC, and the DJ page printed its first ten characters, so an
-// evening ask in San Francisco read as the next day's (found 2026-09-13). A
+// evening ask in the house read as the next day's (found 2026-09-13). A
 // bare day is already a day. A zone that will not parse falls back to UTC's
 // day rather than failing the page; a stamp that does not parse is null,
 // since absent beats wrong.

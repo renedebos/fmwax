@@ -32,6 +32,10 @@ one 16,000-line worker.js until 2026-09-26 and is now split by what it does:
 
 ## Tools
 
+There are 36 in the code (`TOOLS` in `toollist.js`). A house sees only those its
+settings allow: the archive's two need an archive preset, `play_now` needs
+`playNow` not to be off, `look_up_song` a Genius token, `save_reading` a curator.
+
 | Tool | What it does |
 |---|---|
 | `get_dj` | The house DJs and their briefs. Call first when one is named. With `ask` (the listener's words), a DJ with a roll call also returns the acts from it that fit (`mcp/rollcall.js`, data in `mcp/rollcalls.js`, built from `tasks/rollcalls/`). |
@@ -51,9 +55,25 @@ one 16,000-line worker.js until 2026-09-26 and is now split by what it does:
 | `read_playlist` | What is on a playlist, and how much is left if it is the one playing. |
 | `now_playing` | What is on, where, how far in, shuffle/repeat state. |
 | `recently_played` | The last 50 Spotify plays, each labelled with the button or DJ it came from. |
-| `search_archive` | The live-recording archive: 136 songs, 680 takes, with duration/venue/source and loudness range. |
-| `play_archive` | Loads up to three takes onto the archive button. Does **not** start playback — nothing here can. |
+| `search_archive` | A house's own live recordings, with duration, venue, source and loudness range. Only in a house with an archive preset. |
+| `play_archive` | Loads takes onto the archive preset. With `device` a WiiM and the home helper on, the helper presses that preset to start it; otherwise it starts nothing. Only in a house with an archive preset. |
 | `playback_control` | pause / resume / next / previous / volume. |
+| `play_now` | Play an artist, a song, an album or a genre at once, with no DJ named and no length. |
+| `play_endless` | Play a DJ endless: on their own preset, or as the guest DJ. |
+| `steer_endless` | Turn the DJ who is playing, in the listener's words. |
+| `extend_endless` | The curator's: add the next songs to an endless set. |
+| `find_recording` | Find one recording of a classical work. |
+| `look_up_artist` | An artist's albums, names and neighbours, for a DJ choosing songs. |
+| `look_up_song` | A song's writers, samples and covers, from Genius. |
+| `create_playlist` | Make a new playlist. |
+| `make_gatefold_program` | Gatefold's sleeve notes and set, on the Librarian's machinery. |
+| `keep_set` | Keep the set on a requests preset on the Shelf. |
+| `list_requests` | The asks waiting, the endless jobs, and the day's Spotify count. |
+| `fulfill_request` | The curator's: put an asked set on its preset. |
+| `decline_request` | The curator's: pass on an ask, with a reason. |
+| `keep_request_set` | The curator's: write the Shelf page of an asked set. |
+| `save_reading` | The curator's: keep articles and interviews it found about an artist. |
+| `talk_ledger` | The owner's: a day's Talk minutes. |
 
 ## Two ways to play, and only one is preset material
 
@@ -99,9 +119,9 @@ which DJ sits on which preset, holding which playlist, on which catalog:
 Each entry gives the label `"button N"`, and the DJ named there is the button's
 standing owner (`get_dj`, `read_playlist` and the buttons page all take it from
 here — the DJs in `djs.js` know nothing about buttons). `catalog` is `"spotify"`
-or `"tidal"`; only Spotify can be reached by this version, and a Tidal button is
-refused in words by every tool that would touch it rather than searched for by
-name. `PLAYLIST_ALIASES` holds the labels nothing physical points at — the replay
+or `"tidal"`; both are read and written, and only Spotify can be started from
+here (a Tidal preset is started by its key: on the remote, or by the home
+helper). `PLAYLIST_ALIASES` holds the labels nothing physical points at — the replay
 playlist — and refuses a `"button N"` key, so a preset's playlist is only ever
 said in one place:
 
@@ -115,12 +135,14 @@ map as `was … crate …` while their 90-day backups last, because that map is
 the membership set `undoToSnapshot` checks a saved copy against.
 
 A label is **only a label**. This server has no LAN path to the speaker, so it
-cannot check that preset 1 still points where the house says — re-point the
+cannot check by itself that preset 1 still points where the house says (with the
+home helper it sees each WiiM's saved presets, every 15 minutes) — re-point the
 button in the WiiM app and you must edit this too. That is also why there is no
 `preset` parameter: a number would imply the server knows something it cannot.
 
 Resolution is fail-closed at every branch, because a wrong guess overwrites the
-wrong playlist and there is no undo:
+wrong playlist. `restore_playlist` can put it back for 90 days, but only when
+somebody notices:
 
 | Input | Behaviour |
 |---|---|
@@ -190,8 +212,7 @@ alias's value, a bare id, a URI or a share link each names its own service by
 shape, and nothing stores a catalog beside an id. A name is looked for on
 every service the house has buttons on, and one found on both is refused
 with both ids. In a house whose buttons are on both services,
-`search_track`, `search_tracks` and `create_playlist` take a `catalog`
-argument; `get_dj` and `list_requests` say each DJ's catalog beside the
+`search_tracks` and `create_playlist` take a `catalog` argument; `get_dj` and `list_requests` say each DJ's catalog beside the
 button, so the curating routine knows what to pass.
 
 Playback is **not** behind the interface. Play, transfer, volume and "what is
@@ -229,8 +250,9 @@ What it does and does not promise:
 
 - **Copies are versioned**, `snap:<playlistId>:<ms>-<salt>`, and last 90 days.
   A single slot per playlist would look like an undo and stop being one on the
-  second write, when it buried the copy actually wanted back. Restoring twice
-  steps back through them rather than toggling.
+  second write, when it buried the copy actually wanted back. A restore
+  saves a copy too, so restoring twice toggles; an older copy is reached by its
+  key.
 - **A copy that cannot be trusted refuses the write**, before Spotify is
   touched: a truncated read, an unreadable entry (no URI, so restoring shifts
   everything after it), or a local file (which the Web API cannot re-add).
@@ -343,12 +365,11 @@ Other decisions worth knowing:
   `/notes/<PROGRAM_LIBRARY_KEY>` (the old `/library/<…>` was removed on
   2026-10-18) — because an unguessable
   slug per program stops protecting anything once something lists them all. That
-  key is the whole of what guards it, weaker than `MCP_SECRET` deliberately. It
-  is **no longer read-only**: since 2026-08-28 the page activates a programme
-  onto its writer's button and undoes that again, so whoever holds the link can
-  change what a button plays. Bounded on purpose — only a published programme,
-  only onto its own writer's button, so the worst it does is play the owner their
-  own music. **Nothing links to the shelf from a program page**, so
+  key is the house's key: it also opens every page of the app
+  (`/buttons/<key>/…`), plays on the speakers, writes the presets' playlists,
+  deletes Shelf pages and uses Talk, which is paid by the minute. **Treat it like
+  `MCP_SECRET`, and never send a `/notes/` or `/buttons/` link outside the
+  household**: send the public `/programs/<slug>` page. **Nothing links to the shelf from a program page**, so
   sending someone one program still sends them exactly one program. The page is
   `no-store`, unlike a program: it changes whenever one is published, and a
   cached shelf is one quietly missing the newest thing. **And since 2026-09-10
@@ -368,8 +389,8 @@ Other decisions worth knowing:
   now answers 303 to Speakers) — links and no script, the active one decided by the route,
   the Speakers tab wearing the count of presets owed a re-save. **The Shelf**
   is the page above (Program Notes until then; the routes are unchanged).
-  **`/buttons/<key>/djs`** is the DJs tab: every DJ once, a number tile for a
-  preset, *Crate* or *Ask* for the bench, three filter links; declared
+  **`/buttons/<key>/djs`** is the DJs tab: the DJs grouped by role (requests, guest DJ,
+  house DJs, everyone else), a number for a preset; declared
   before the DJ page's catch-all, so no DJ can be called "djs". The wall lost
   its bench section to it; the drop bar is the one take-off target and the
   bar hides while a band is lifted. **`/buttons/<key>/manifest.webmanifest`**
@@ -377,17 +398,14 @@ Other decisions worth knowing:
   standalone, both colours, the icons); the icons are public PNGs at
   `/icon-192.png`, `/icon-512.png` and `/apple-touch-icon.png`, served from
   `icons.js`; the keyed pages link the manifest and wear the Apple metas, a
-  public programme page does neither. **`/buttons/<key>/<dj>/preset`** is
-  the sheet for a benched DJ — "Put <DJ> on a preset", the picker reversed:
-  every live preset a link into the picker's confirm (`?dj=<key>&from=dj`),
-  with who leaves and what the DJ would arrive with on that service; the
-  press returns to the DJ's page (`return=dj`). **`/buttons/<key>/programs/<slug>`**
+  public programme page does neither. (The sheet for putting a benched DJ on a preset,
+  `/buttons/<key>/<dj>/preset`, is gone.) **`/buttons/<key>/programs/<slug>`**
   is a programme read inside the app: the same page with the bar and a way
   back (`?from=<dj>` → that DJ, else the Shelf), because the public page
   links nowhere and an installed app has no browser back; every keyed page
   links this twin, the tools still return the public URL. Plan:
   `tasks/done/mc14-tab-bar.md`.
-- **Talk, the fifth tab** (MC-15, 2026-09-12; by the minute since MC-16 the
+- **Talk, the fourth tab** (MC-15, 2026-09-12; by the minute since MC-16 the
   same day). **`/buttons/<key>/talk`** is one hold-to-talk control, a hang-up
   button while a line is open, the conversation as a thread (since 2026-12-03;
   kept on the phone for two hours, never by the house), the speaker
@@ -397,7 +415,8 @@ Other decisions worth knowing:
   **`POST /buttons/<key>/talk/session`**: the Worker opens a row in the
   ledger (`station.js`, the `voice-*` ops; the day is the house's, from
   `HOUSE_TZ`, else the Tidal country's capital, else UTC) if at least a
-  minute of the day's sixty is left, builds the GPT-Live session —
+  minute of the day's allowance is left (10, 20, 30 or 60 minutes, chosen on the
+  setup page; 60 where nothing was chosen), builds the GPT-Live session —
   `VOICE_MODEL` (`gpt-live-1.2`, voice.js) with the voice prompt, delegating to `VOICE_BACKEND_MODEL`
   (default `gpt-5.6-terra`) with the backend prompt, the voice's function
   definitions and `web_search` — binds OpenAI's session id to the row, and
@@ -418,8 +437,10 @@ Other decisions worth knowing:
   speaker rule — a start, a resume or a volume must name a speaker on
   `ROOM_DEVICES`, any speaker named is checked whole, every speaker equal —
   then `callTool`. The voice's list (`VOICE_TOOLS`): play, read, search and
-  rewrite playlists, and since 2026-09-12 the seven programme writers and
-  `activate_program` — not the delete, the moves or the requests. Every
+  rewrite playlists, `play_now`, `play_endless` and `steer_endless`,
+  `press_preset` and `move_music` (Talk's own), `ask_dj` (a set asked of a DJ),
+  `keep_set`, `write_program` (one tool for the two DJs who write) and
+  `activate_program` — not the delete or the curator's request tools. Every
   body is read under a ceiling. **`talk_ledger`**
   (owner only) reads a house day's seconds and lines and can relabel a
   day's rows. Rules and prompts are `voice.js`; design
@@ -496,9 +517,10 @@ Other decisions worth knowing:
   Until then a set no preset held was copied to the replay playlist first.
   `replay` stays for Talk: a set asked for with no DJ is written there.
 - **A programme goes back to the DJ WHO WROTE IT, read from the record.** The
-  shelf lists everybody's work behind one key, so the thing that keeps that key
-  bounded is that a row can only ever reach its own author's playlist — a
-  Librarian survey cannot be pressed onto the Professor's button. `programDj`
+  shelf lists everybody's work behind one key, so the thing that keeps a
+  row bounded is that it can only ever reach its own author's preset, or the
+  Requests preset when they have none — a Librarian survey cannot be pressed
+  onto another DJ's own preset. `programDj`
   resolves it, and a record with no `dj` at all falls back to the Professor,
   which is not a guess: the field has been written since programs existed, so a
   record missing it predates there being anyone else. (He was cut on
@@ -506,14 +528,13 @@ Other decisions worth knowing:
   any cut DJ's is.) More than one row can be
   live at once now, so the on-air marker is a set of slugs and reads *On The
   Librarian's button* rather than *On the button*.
-- **`activate_program` writes the DJ's CONFIGURED playlist**, not the
-  `playlistId` frozen in the record — an alias re-pointed since publication
-  would otherwise send an old set into whatever that id is now. When the two
-  disagree it **refuses**: writing to the configured one would set
-  `current:<new id>` while the program's page reads `current:<the id it was
-  published to>`, so the page would either hide the link for a set that is on
-  the button or offer one pointing where the set no longer is. It starts
-  nothing; `play_program` afterwards plays it straight from the button and
+- **`activate_program` puts the set on its DJ's own preset if they have one,
+  else on the Requests preset** for the set's service (`destinationFor`), never
+  on the `playlistId` frozen in the record: an alias re-pointed since
+  publication would otherwise send an old set into whatever that id is now.
+  When the record names an older playlist, it is moved to the new one after the
+  write and the old pointer is cleared. (It refused such a record until MC-18.)
+  It starts nothing; `play_program` afterwards plays it straight from the button and
   writes nothing.
 - **A verification mismatch clears the pointer instead of setting it.** Two
   disagreeing read-backs mean the playlist contents are unknown, and a listen
@@ -552,7 +573,7 @@ comes only with an artist's album list); `best_match=true` on a search adds
 
 ## Listener requests
 
-Any DJ page carries a small form: mood or occasion, a length (30/60/90), an
+Any DJ page carries a small form: mood or occasion, a length (30/60/90/120), an
 optional avoid. Submitting it is the whole interface the household has — what
 happens next is a pipeline with one rule everywhere: **the family gains a
 voice, not the keys.**
@@ -566,8 +587,9 @@ same routine sweeps stragglers. The routine speaks to this Worker through the
 "fmwax curator" connector, whose address carries `AGENT_SECRET` — a second
 credential that answers to the curator's tools only (`AGENT_TOOLS` in
 toollist.js). Nothing else answers it: no playback, no button change, no
-owner surface. It curates as the DJ, replaces the DJ's own button playlist
-through the same backed-up safe write as every other write, and records Ready.
+owner surface. It curates as the DJ, writes the set to the Requests preset
+(or to the DJ's own, while the house waits for a curator) through the same
+backed-up safe write as every other write, and records Ready.
 
 **Until 2026-10-16** the ring was a file committed to a private GitHub
 doorbell repo, whose push woke the routine; it stayed as the fallback until
@@ -577,9 +599,8 @@ subscribes to the `house.work` event on the curator's door, which speaks
 MCP 2026-07-28 beside the legacy versions. `emitRequestEvent` then sends
 each live subscription a signed web call (Standard Webhooks) carrying the
 work's id only. Subscriptions are kept in PROGRAMS under `events:subs`, and
-`list_requests` shows how many (`event_subscriptions`). Until the setup
-page lets a house choose one curator, the owner pauses the Claude routines
-while ChatGPT is tried.
+`list_requests` shows how many (`event_subscriptions`). The house rings only
+the curator chosen on the setup page.
 
 **States** (mcp/station.js is the machine): pending → claimed (leased, held
 by a token) → ready | needs-attention; declined and dismissed leave from
@@ -590,7 +611,7 @@ Durable Object (STATION binding) because the fired run and the sweep are
 concurrent by design and KV cannot serialize their claims; everything else
 stays in KV.
 
-**Keeping one** (groundwork; nothing calls it yet): a fulfilled request can
+**Keeping one:** a fulfilled request can (through `keep_request_set`)
 reserve exactly one page for itself. `keep-reserve` stores a `kept_slug` on
 the row — and hands the SAME one back to every later caller, because
 `makeSlug` salts each slug it makes and two curators would otherwise publish
@@ -650,8 +671,9 @@ real Durable Object in workerd: `npm run test:workerd` (vitest 4 and
 Cloudflare's `@cloudflare/vitest-plugin`; package.json's `overrides` lift
 three of the plugin's pinned dependencies past known advisories).
 
-`node --test`, no dependencies beyond two dev tools: esbuild (pinned to the
-deploy's wrangler's version, to bundle as the deploy does) and acorn. It stubs `globalThis.fetch` and KV rather than
+`node --test`, no dependencies beyond three dev tools: esbuild (pinned to the
+deploy's wrangler's version, to bundle as the deploy does), acorn and
+smol-toml. It stubs `globalThis.fetch` and KV rather than
 injecting a client, so the code under test builds its own URLs and refreshes its
 own token exactly as it does in production. The cases that matter are the ones
 that cannot be produced on demand against the real API: a failure after the
@@ -699,11 +721,18 @@ retrying the latter can duplicate tracks.
     npx wrangler secret put MCP_SECRET        # long random string, see below
     npx wrangler secret put TIDAL_CLIENT_ID      # only for a house with a Tidal button
     npx wrangler secret put TIDAL_REFRESH_TOKEN  # from tidal/probe.py's login; TIDAL_COUNTRY is a var
-    npx wrangler@4.162.0 deploy
+    npx wrangler secret put PROGRAM_LIBRARY_KEY  # long random string: the key of the house's own pages
+    npm run deploy
+
+(This is the recipe by hand. A new house is easier by [Start here](../START-HERE.md)
+or [from a terminal](../docs/install/terminal.md): both end at `/setup`, where the
+house is claimed and makes its own keys.) `npm run deploy` checks the config, the
+rules page and the pages, then deploys with `wrangler@4.162.0` and stamps the
+version; a bare `wrangler deploy` skips all of that.
 
 **The version is pinned on purpose, and the reason survived the thing that
-caused it.** Wrangler is not a dependency here — there is no `node_modules`, no
-lockfile, nothing in `package.json` — so a bare `npx wrangler` runs whatever the
+caused it.** Wrangler is not a direct dependency here (the lockfile holds an older
+one, which the Workers-runtime tests bring along), so a bare `npx wrangler` runs whatever the
 npx cache happens to hold. The pin was first put in because **wrangler 4.87.0
 hard-fails on Node.js below 22** and this box was on Node 20, which made three
 of the four cached versions unrunnable. Node is 22 now and that half is gone.
@@ -824,7 +853,8 @@ Consequences worth accepting knowingly:
 - **The blast radius is wider than "playback".** Whoever holds the URL can also
   replace or append to any playlist on the account, create playlists, read every
   playlist, and read listening history. **A leak can erase a curated set, not
-  just change the current song** — and `replace_playlist` does not roll back.
+  just change the current song**. `restore_playlist` can put a replaced playlist
+  back for 90 days, but the same URL reaches that too.
   It is still not the Spotify password, and it reaches nothing else in the
   house. An earlier version of this line said "nothing else", which understated
   it.
@@ -889,6 +919,12 @@ write to its own secrets, so a rotated token would be lost and the next call
 would fail. `SPOTIFY_REFRESH_TOKEN` is therefore a bootstrap value only: on first
 refresh the live token is written to KV and read from there afterwards.
 
+If KV refuses that write (the day's thousand spent, or a brief fault), the new
+record waits in the `StationLedger` object and is used from there until KV takes
+a write again (2026-12-24; `loadTokens` and `refreshAccessToken` in
+`services.js`, `tokenKeep` in `station.js`). A reconnect supersedes it. The log
+says `tokens:kv-write-failed`, never the token.
+
 If the server starts failing with `token refresh failed`, the chain is broken —
 run `spotify_cli.py login` locally, push a fresh `SPOTIFY_REFRESH_TOKEN`, and
 delete the `spotify` key from KV so it re-seeds.
@@ -935,7 +971,7 @@ Smoke test:
 ## Notes carried over from the CLI
 
 - Search returns **at most 10** results (capped Feb 2026) and Spotify has no
-  batch lookup, so every track costs its own request. `search_tracks` hides that
+  batch search, so every track looked for costs its own request. `search_tracks` hides that
   by fanning out inside the Worker: one MCP round trip, six requests in flight.
   Measured on a twelve-track set, 2.7s against 6.6s done one at a time — and the
   saving is larger from a phone, where the twelve round trips it replaces each

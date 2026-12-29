@@ -8,7 +8,7 @@ import vm from "node:vm";
 import worker from "../worker.js";
 import { renderTv, tvAnswer, tvBand, tvClock, tvFlashWords, tvHue, tvNarrow, tvReadSig, tvSig, tvSong } from "../tv.js";
 import { renderTvShelf, renderTvTune, tvRuntime } from "../tvpages.js";
-import { makeEnv, installFetch, makeHouseStore } from "./harness.js";
+import { makeEnv, installFetch, installTidalFetch, makeHouseStore } from "./harness.js";
 
 const KEY = "abcdefabcdefabcdefabcdef";
 const SECRET = "helper-secret-000000000000";
@@ -32,7 +32,7 @@ const helper = (e, speakers) => worker.fetch(new Request("https://x.test/helper/
   method: "POST", headers: { authorization: `Bearer ${SECRET}`, "content-type": "application/json" }, body: JSON.stringify({ speakers }) }), e);
 const reading = (e, slug = "pro-plus") => e.PROGRAMS.put(`reading:${slug}`, JSON.stringify({ at: new Date().toISOString(), by: "helper",
   presets: [{ btn: 1, name: "Requests · Spotify", source: "Spotify" }, { btn: 2, name: "Requests · Tidal", source: "TIDAL" },
-    { btn: 6, name: "Sessions", source: "Spotify" }, { btn: 10, name: "KQED-FM", source: "newTuneIn" }] }));
+    { btn: 6, name: "Sessions", source: "Spotify" }, { btn: 10, name: "WNYC-FM", source: "newTuneIn" }] }));
 const post = (e, path, fields) => call(e, path, { method: "POST", body: new URLSearchParams(fields) });
 
 // THE DJ'S COLOUR, ONLY WHERE IT PLAYS (design F″; the owner, 2026-12-05):
@@ -126,10 +126,10 @@ test("the band: Tidal or the radio as the helper read it, paused and played by t
   assert.match(tidal.quality, /^Lossless/);
   // Without the helper's hands it is read, not worked.
   assert.equal(tvBand({ state: "quiet", lan: lan({ state: "play", source: "Tidal", track: "x" }, false) }, PRO).ctl, null);
-  const paused = tvBand({ state: "quiet", lan: lan({ state: "pause", source: "newTuneIn", station: "KQED-FM" }) }, PRO);
+  const paused = tvBand({ state: "quiet", lan: lan({ state: "pause", source: "newTuneIn", station: "WNYC-FM" }) }, PRO);
   assert.equal(paused.tone, "held");
   assert.equal(paused.ctl.do, "hplay");
-  assert.match(paused.line3, /^Paused · Pro Plus · KQED-FM$/);
+  assert.match(paused.line3, /^Paused · Pro Plus · WNYC-FM$/);
   // Spotify stopped on the speaker, Spotify itself saying nothing: the preset's key, pressed again.
   const rest = tvBand({ state: "quiet", lan: lan({ state: "stop", source: "Spotify", track: "Uptown Funk", preset: { btn: 6, name: "Sessions", endless: true } }) }, PRO);
   assert.equal(rest.tone, "held");
@@ -201,7 +201,7 @@ test("the page: rooms, twelve tiles and the band; every control a button or a li
     assert.match(html, /data-k="1"[^>]*aria-label="Press 1, Sessions, on the Pro Plus">[\s\S]*?<span class="tname">Sessions<\/span><span class="tsub" data-sub="Spotify">/, "named for whose set is on the requests preset (2026-11-18)");
     assert.match(html, /<span class="tname">Requests<\/span><span class="tsub" data-sub="Tidal"><span>Tidal</);
     assert.match(html, /<span class="tname">Sessions<\/span><span class="tsub" data-sub="Endless"><span>Endless</);
-    assert.match(html, /<span class="tname">KQED-FM<\/span><span class="tsub" data-sub="TuneIn"><span>TuneIn</);
+    assert.match(html, /<span class="tname">WNYC-FM<\/span><span class="tsub" data-sub="TuneIn"><span>TuneIn</);
     assert.match(html, /<div class="tile dim" data-k="3"><span class="ttop"><span class="tnum">3<\/span><\/span><span class="tbody"><span class="tsub">Nothing saved<\/span>/);
     // Quiet: said, and no control offered.
     assert.match(html, /<section class="band" aria-label="Now playing" data-tone="off">[\s\S]*?<p class="b1 slide"><span>Nothing is playing on the Pro Plus<\/span><\/p>/);
@@ -410,7 +410,7 @@ test("the band's new buttons: Move while Spotify plays here, Tune for a DJ who c
   assert.equal(tt.line2, "Lime Cordiale · I Touch Myself (triple j Like A Version)");
   assert.deepEqual(tt.pos, { ms: 146904, of: 215308, age: 2000 });
   assert.equal(tt.song.uri, "tidal:track:195651662");
-  const radio = tvBand({ state: "quiet", lan: { hands: true, speakers: { "Pro Plus": { state: "play", source: "newTuneIn", station: "KQED-FM", track: "News" } } } }, PRO, 0);
+  const radio = tvBand({ state: "quiet", lan: { hands: true, speakers: { "Pro Plus": { state: "play", source: "newTuneIn", station: "WNYC-FM", track: "News" } } } }, PRO, 0);
   assert.equal(radio.song, null); assert.equal(radio.skip, "");
   // A Spotify song the speaker holds, stopped, while Spotify plays elsewhere
   // (2026-11-25, "Summer Breeze" on the Pro Plus): its cover, album, place,
@@ -433,7 +433,7 @@ test("the band's new buttons: Move while Spotify plays here, Tune for a DJ who c
 });
 
 test("the house's clock, what comes next and the DJ's words, and what the Shelf and the dials came to", () => {
-  // 2026-11-15 20:42:05 in San Francisco.
+  // 2026-11-15 20:42:05 in the house.
   assert.equal(tvClock("America/Los_Angeles", Date.UTC(2026, 10, 16, 4, 42, 5)), 20 * 3600 + 42 * 60 + 5);
   assert.equal(tvClock(null), null); assert.equal(tvClock("Not/AZone"), null);
   // 23:07, not 11:07, in a house that asks for 24 hours (the owner, 2026-12-02).
@@ -525,6 +525,7 @@ test("once a song: /tv/song answers from the Shelf page or the endless list, and
 test("the Shelf on the TV: a press opens the program, Play is on its page and comes back to it; a Tidal program plays through the helper on a WiiM", async () => {
   const e = env();
   const f = installFetch();
+  installTidalFetch(); // answers a Tidal playlist as Tidal does: an answer with no playlist in it is refused as a backup
   try {
     const put = (slug, rec, meta) => e.PROGRAMS.put(`program:${slug}`, JSON.stringify({ slug, ...rec }), { metadata: { tracks: 2, ...meta } });
     const A = "spotify:track:" + "a".repeat(22);
@@ -844,6 +845,11 @@ test("the words TV Bro heard, read as maple crate's sentences: the longest fixed
   assert.deepEqual(read("what's playing"), ["NowIntent", {}]);
   assert.deepEqual(read("The Librarian the Cramps live 1979"), ["AskTheLibrarian", { words: "the cramps live 1979" }], "years stay figures");
   assert.equal(read("hello world"), null);
+  // Accents folded, never cut out (2026-12-24), and an accented room still found.
+  assert.equal(tvWords("play Beyoncé"), "play beyonce");
+  assert.equal(tvWords("Genre, Sigur Rós"), "genre sigur ros");
+  assert.equal(tvIntent("play Motörhead", rooms, { playNow: true }).body.request.intent.slots.words.value, "motorhead");
+  assert.equal(tvIntent("pause on the Café", ["Café", "Ultra"]).body.request.intent.slots.room.resolutions.resolutionsPerAuthority[0].values[0].value.name, "cafe");
   const { alexaHeard } = await import("../alexa.js");
   assert.equal(alexaHeard(tvIntent("play preset 30", rooms).body, { ROOM_DEVICES: JSON.stringify(rooms) }).kind, "no-preset", "no thirtieth key: the door says so");
   const room = tvIntent("pause on the den 2", rooms).body.request.intent.slots.room;
@@ -1231,6 +1237,13 @@ test("an album's article says so in its first sentence; a song's article that na
   assert.equal(t("This Is Hardcore is the sixth studio album by the English rock band Pulp.", "Pulp"), true);
   assert.equal(t("Fresh is the sixth album by American funk band Sly and the Family Stone.", "Sly & The Family Stone"), true);
   assert.equal(t("Too Far to Care is the third studio album by Wilco.", "Old 97's"), false, "another artist's");
+  // The name in whole words (2026-12-24): "al" is in "album", "a" in everything.
+  assert.equal(t("Call Me is the second studio album by the American band Blondie.", "Al Green"), false);
+  assert.equal(t("Call Me is the seventh album by soul singer Al Green.", "Al Green"), true);
+  assert.equal(t("Midnight Marauders is a studio album by a band from Ohio.", "A Tribe Called Quest"), false);
+  assert.equal(t("Midnight Marauders is the third studio album by American hip hop group A Tribe Called Quest.", "A Tribe Called Quest"), true);
+  assert.equal(t("Cookin' is an album by American jazz musician Miles Davis.", "Miles Davis Quintet"), true);
+  assert.equal(t("I Am is the ninth studio album by the band Earth, Wind & Fire.", "Earth, Wind & Fire, The Emotions"), true);
   assert.equal(cleanAlbum("A.M. (2017 Remaster)"), "A.M.");
   assert.equal(cleanAlbum("Superfly - Deluxe 25th Anniversary Edition"), "Superfly");
   assert.equal(cleanAlbum("Black Rhythm Revolution!"), "Black Rhythm Revolution!");
@@ -1252,6 +1265,26 @@ test("the microphone opens Talk on the TV where the house has Talk, the voice he
   const without = renderTv({ base: "/b/k", rooms: [PRO, ULTRA], room: PRO, now: null, readings: {} });
   assert.ok(without.includes('<button type="button" class="room mic" data-f="mic" data-open="voice" aria-label="Voice: how to say it">'));
   for (const h of [withTalk, without]) assert.ok(!h.includes('class="room app"'));
+});
+
+// ABOUT FMWAX'S "LAST HEARD" (2026-12-28, the owner's photo of the TV: "last
+// heard 9:43 AM" in a house that reads 24 hours everywhere else, and with no
+// day). The same words as the phone's Talk tab for the same Echo (crateWhen):
+// the hour alone today, the day too before, never AM or PM.
+test("About fmwax says when the Echos were last heard in the house's 24-hour clock, with the day once it is not today", async () => {
+  const { station } = await import("../station.js");
+  const mk = () => Object.assign(env(), { ALEXA_SECRET: "alexa-secret-0000000000000000", ALEXA_SKILL_ID: "amzn1.ask.skill.test" });
+  const rowOf = (html) => /Maple crate[\s\S]{0,400}?last heard ([^<]*)</.exec(html)?.[1] ?? null;
+  const f = installFetch();
+  try {
+    const old = mk();
+    await station(old, "alexa-heard", { heard: "play hank", said: "ok", now: Date.parse("2026-11-08T03:35:00Z") });
+    assert.equal(rowOf(await (await call(old, `${KEY}/tv/about?room=pro-plus`)).text()), "Nov 7, 19:35");
+    const today = mk();
+    await station(today, "alexa-heard", { heard: "play hank", said: "ok", now: Date.now() });
+    const said = rowOf(await (await call(today, `${KEY}/tv/about?room=pro-plus`)).text());
+    assert.match(said ?? "", /^\d\d:\d\d$/, "today: the hour alone, two digits, no AM or PM");
+  } finally { f.restore(); }
 });
 
 // TALK ON THE TV IS THE APP'S (2026-11-19, before the app's download): a
@@ -1398,6 +1431,12 @@ test("a song with little said of it: Last.fm's words on the song and the artist'
   assert.ok(tidyLastfm(`${bio}\n\n${bio} ${bio} ${bio}`, 400).length <= 401, "held to a length");
   assert.equal(mainTextOf({ albumWiki: { text: "about the album" } }, { about: "genius" }), "about the album");
   assert.equal(mainTextOf(null, { about: "genius" }), "genius");
+  // A band whose name starts with a number is one act (2026-12-24).
+  const more = " They made records for years, toured the world more than once, and are still played on the radio by people who grew up with them, which is most people.";
+  for (const one of ["Three Dog Night is an American rock band formed in Los Angeles.", "3 Doors Down is an American rock band.", "311 is an American rock band from Omaha.",
+    "Two Door Cinema Club are a Northern Irish band.", "Five Finger Death Punch is one of the biggest metal bands there is."]) assert.ok(tidyLastfm(one + more), one);
+  for (const many of ["There are at least three artists with this name.", "Two different bands share this name.", "3 artists are called this.", "There is more than one artist with this name.", "Multiple acts use it."])
+    assert.equal(tidyLastfm(many + more), "", many);
 
   const e = { ...env(), ARTIST_LOOKUP: "on", LASTFM_KEY: "0123456789abcdef0123", __mbSleep: async () => {} };
   const original = globalThis.fetch;

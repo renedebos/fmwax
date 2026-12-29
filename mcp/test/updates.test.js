@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import worker from "../worker.js";
-import { dayWords, githubRepo, houseVersion, turnOnLink, updateFacts, updateWorkflow, versionCode, versionLine, versionWords, WORKFLOW_PATH } from "../updates.js";
+import { dayWords, githubRepo, houseVersion, latestVersion, turnOnLink, updateFacts, updateWorkflow, versionCode, versionLine, versionWords, WORKFLOW_PATH } from "../updates.js";
 import { renderRules, renderSetup } from "../programs.js";
 import { mergeConfig, update } from "../install/update.mjs";
 import { makeEnv, makeHouseStore } from "./harness.js";
@@ -49,7 +49,7 @@ test("the workflow: run by hand, the house's OWN updater on an exact commit it n
   assert.match(wf, /REV=\$\(git -C "\$RUNNER_TEMP\/latest" rev-parse HEAD\)/);
   assert.match(wf, /echo "Taking \$SOURCE at \$REV"/);
   assert.match(wf, /git diff --cached --stat/, "what changes is shown before it is committed");
-  assert.match(wf, /-m "Taken from \$SOURCE at \$REV\. To go back: revert this commit on GitHub/);
+  assert.match(wf, /-m "Taken from \$SOURCE at \$REV\. To go back: run Get the latest version again with the 40 characters/);
   assert.match(wf, /^permissions:\n {2}contents: write$/m);
   assert.ok(!/\$\{\{[^}]*\}\}/.test(wf.split("run: |")[1]), "no expression inside the script itself");
   assert.match(wf, /git diff --cached --quiet; then echo "This house has the latest version already\."; exit 0; fi/);
@@ -297,5 +297,20 @@ test("the version line: this house's own, stamped at the deploy or from the copy
     const later = makeEnv(); later.SOURCE_REPO = SOURCE;
     assert.equal(await versionLine(later, Date.now(), mine),
       "This house runs the version of 17 November 2026 (code 4a04154). GitHub has a newer version: the version of 20 November 2026 (code ccccccc).");
+  } finally { globalThis.fetch = inner; }
+});
+
+test("the version check: GitHub gets three seconds, and one that did not answer is not asked again for five minutes", async () => {
+  const inner = globalThis.fetch, asked = [];
+  globalThis.fetch = async (u, init) => { asked.push(init?.signal); throw new DOMException("timed out", "TimeoutError"); };
+  try {
+    const source = { slug: "someone/silent" }, T = Date.now(), e = makeEnv();
+    assert.equal(await latestVersion(e, T, source), null);
+    assert.ok(asked[0] instanceof AbortSignal, "the wait has an end");
+    assert.equal(await latestVersion(e, T + 60_000, source), null);
+    assert.equal(asked.length, 1);
+    globalThis.fetch = async () => { asked.push(1); return Response.json({ from: "a".repeat(40), day: "2026-12-24" }); };
+    assert.equal((await latestVersion(e, T + 301_000, source)).day, "2026-12-24");
+    assert.equal(asked.length, 2);
   } finally { globalThis.fetch = inner; }
 });

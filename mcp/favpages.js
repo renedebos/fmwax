@@ -2,7 +2,7 @@
 // "Favorite songs"). Both are pages of the Shelf with the now bar and a
 // script, unlike the Shelf's other two lists: a heart answers in place, and
 // About this song opens in the bar's own panel.
-import { NB_HEART, ROOM_CSS, WALL_FONTS, appMeta, esc, head, helperMark, icon, pageHelp, shelfSwitch, shutWords, tabBar } from "./programs.js";
+import { NB_HEART, ROOM_CSS, SUBMIT_GUARD, WALL_FONTS, appMeta, esc, head, helperMark, icon, pageHelp, shelfSwitch, shutWords, tabBar } from "./programs.js";
 
 const NOTE = `<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="6.5" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="16.5" cy="16" r="2.6" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>`;
 const DOTS = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8" fill="currentColor"></circle><circle cx="12" cy="12" r="1.8" fill="currentColor"></circle><circle cx="19" cy="12" r="1.8" fill="currentColor"></circle></svg>`;
@@ -24,6 +24,7 @@ const page = ({ title, about, body, self, room, reading, n, hmark, help, owed, t
   </header>${body}
 </article>
 ${tabBar({ base: room, active: "shelf", owed, shelfHref: self, talk })}
+${SUBMIT_GUARD}
 <script>${script}</script>
 </body>
 </html>
@@ -100,11 +101,6 @@ export function renderFavorites({ self, room, list, speakers = [], device = "", 
 const FAV_JS = `(function () {
   var m = document.getElementById("favsheet"), from = null;
   var play = document.getElementById("favplay"), out = document.getElementById("favout");
-  /* A form sent twice by a quick second tap would start the room twice. */
-  Array.prototype.forEach.call(document.querySelectorAll("article form, #favsheet form"), function (f) {
-    f.addEventListener("submit", function (e) { if (f.__sent) { e.preventDefault(); return; } f.__sent = true; setTimeout(function () { f.__sent = false; }, 8000); });
-  });
-  window.addEventListener("pageshow", function () { Array.prototype.forEach.call(document.forms, function (f) { f.__sent = false; }); });
   /* A heart tapped on the bar while this list is open: the list read again. */
   document.addEventListener("house:favdone", function () {
     if (!document.documentElement.classList.contains("sheetlock")) location.replace(location.pathname + (/[?&]all=1/.test(location.search) ? "?all=1" : ""));

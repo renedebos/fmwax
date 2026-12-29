@@ -31,7 +31,7 @@ import { ringFailedAgain } from "./asks.js";
 import { handleRequest } from "./routes.js";
 import { LOOK_PATH, answerLook } from "./looks.js";
 import {
-  THROTTLE_KEY, cachedAccess, refusedAccess, deviceDisplayName, flushKvTally, flushSpotifyTally,
+  THROTTLE_KEY, cachedAccess, keptTokens, refusedAccess, deviceDisplayName, flushKvTally, flushSpotifyTally,
   getAccessToken, parseAliases, placeOf, reachableDj, resolveDevice, setService,
   stampThrottle, throttledUntil,
 } from "./services.js";
@@ -78,7 +78,7 @@ export const __test = {
   favTap,
   getAccessToken,
   // A fresh isolate, for the token tests: nothing cached in memory.
-  forgetAccessTokens: () => { for (const k of Object.keys(cachedAccess)) delete cachedAccess[k]; for (const k of Object.keys(refusedAccess)) delete refusedAccess[k]; },
+  forgetAccessTokens: () => { for (const m of [cachedAccess, keptTokens, refusedAccess]) for (const k of Object.keys(m)) delete m[k]; },
   pickFor, callTool, snapshotPlaylist, replacePlaylistSafely,
   listSnapshots, snapKey, resolveDevice, pickCover, pickImage,
   undoToSnapshot, deviceDisplayName, house, parseButtons, findDj, parseAliases,
@@ -107,6 +107,16 @@ export default {
     // with as a Server-Timing header.
     const watch = stopwatch();
     env = { ...env, __kvTally: new Map(), __spotifyTally: new Map(), __watch: watch };
+    // The notes nobody waits for (later, services.js): each on waitUntil the
+    // moment it is made, so one from work that outlives the answer is kept too.
+    const after = [];
+    if (ctx?.waitUntil) {
+      env.__after = (work) => {
+        const done = Promise.resolve(work).catch(() => {});
+        after.push(done);
+        ctx.waitUntil(done);
+      };
+    }
     try {
       // The house's settings from its own store (MC-31, settings.js), the
       // vars underneath, once the house is claimed (before that the store is
@@ -120,6 +130,8 @@ export default {
       const kept = request.method === "GET" && /^\/(buttons|notes)\//.test(path) && !/^\/buttons\/[^/]+\/spotify(\/|$)/.test(path);
       // The stylesheet (MC-37 step D) reads no setting either.
       const bare = path === "/health" || /^\/app\.[0-9a-f]{8}\.css$/.test(path);
+      // The same pages ask the ledger for the same thing once (station.js).
+      if (kept) env.__once = new Map();
       if (!bare && await houseClaimed(env)) env = await withSettings(env, ctx, kept ? { keepMs: SETTINGS_KEEP_MS } : undefined);
       watch.lap("settings");
       // A LOOK (looks.js): the now bar's and the TV's, every few seconds,
@@ -133,7 +145,11 @@ export default {
     } finally {
       // After the response, never in front of it. A counter that adds latency
       // to a page load has bought the wrong thing.
-      const flush = Promise.all([flushKvTally(env), flushSpotifyTally(env)]);
+      // The notes first: what they read and wrote is counted with the rest.
+      const flush = (async () => {
+        while (after.length) await Promise.all(after.splice(0));
+        await Promise.all([flushKvTally(env), flushSpotifyTally(env)]);
+      })();
       if (ctx?.waitUntil) ctx.waitUntil(flush);
       else await flush;
     }

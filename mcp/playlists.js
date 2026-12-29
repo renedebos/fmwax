@@ -61,7 +61,12 @@ export async function snapshotPlaylist(env, pl, budget) {
   // A backup that is not known-good is worse than none: restoring from it
   // deletes whatever the read never saw, silently, with no error anywhere.
   // Refuse here, before the caller reaches its destructive write.
-  if (!complete) {
+  // Short of the service's own count is a part of it too (2026-12-24: a short
+  // page, then an empty one, passed as the whole list). An unavailable song, a
+  // podcast or a video keeps its place in the read, so it is counted. Spotify
+  // only: that Tidal's `numberOfItems` always matches what it lists is not
+  // measured, and a count that ran ahead would block every write there.
+  if (!complete || (cat.name === "spotify" && items.length < total)) {
     throw new Error(
       `refusing to overwrite "${pl.name}" (${pl.id}): its contents could not be read ` +
       `in full (${items.length} of ${total} seen), so the backup taken first would be ` +
@@ -202,6 +207,27 @@ export async function verifySequence(env, pl, uris, budget) {
   }
 }
 
+// WHAT A WRITE WITH NO CLEAR ANSWER LEFT (services.js spotify(), `unsure`;
+// 2026-12-24: a 502 after Spotify had made the write was told as "nothing was
+// written", and the retry then backed up the new set as the old one). Read
+// once, after a moment, since a read straight after a write can be stale:
+// "new", "old", or null when the playlist cannot be read or holds neither.
+async function lookAfter(env, pl, fresh, old) {
+  // The read has to run whatever is left of the budget; enforcement goes back
+  // on when the old set proves to be there.
+  const budget = env.__budget, was = budget?.critical;
+  if (budget) budget.critical = true;
+  await new Promise((r) => setTimeout(r, 800));
+  try {
+    const { items, total, complete } = await playlistItems(catalogOf(env, pl), pl.id, budget);
+    const holds = (want) => complete && items.length >= total && items.length === want.length &&
+      items.every((tr, i) => tr && (tr.uri === want[i] || tr.linked_from?.uri === want[i]));
+    if (holds(fresh)) return "new";
+    if (holds(old)) { if (budget) budget.critical = was; return "old"; }
+  } catch { /* not known */ }
+  return null;
+}
+
 // Every destructive playlist write goes through here. Splitting snapshot,
 // write, verify and rollback across four call sites is how one of them ends up
 // missing a step, and the step it misses is always the backup.
@@ -270,11 +296,28 @@ export async function replacePlaylistSafely(env, { pl, uris, budget, programSlug
   }
   const snap = await snapshotPlaylist(env, pl, budget);
 
-  let landed = 0;
+  let landed = 0, found;
+  const first = uris.slice(0, cat.batch);
   try {
-    await cat.replaceItems(pl.id, uris.slice(0, cat.batch), { entries: snap.entries });
-    landed = Math.min(cat.batch, uris.length);
+    try { await cat.replaceItems(pl.id, first, { entries: snap.entries }); } catch (e) {
+      if (e.unsure) found = await lookAfter(env, pl, first, snap.uris);
+      if (found !== "new") throw e;
+    }
+    landed = first.length;
   } catch (e) {
+    if (found === null) {
+      await dropTile(env, pl.id);
+      try { await programsKV(env).delete(`items:${pl.id}`); } catch { /* cache */ }
+      if (liveGuest) await dropOn(env, pl.id);
+      return {
+        ok: false, pl, snapshot: snap, landed: 0, verified: "not attempted", rolledBack: false,
+        what_happened: `${cat.label} did not confirm the write (${e.message}), and reading the playlist ` +
+          "afterwards did not settle it: it may hold the old set, the new one or something else. Nothing " +
+          `more was written. The old set is saved at ${snap.key} — read_playlist first, then ` +
+          "restore_playlist or write again. Do NOT claim the old contents are safe.",
+        warnings: [],
+      };
+    }
     if (!e.torn) {
       // Nothing was written, so the old contents are intact and a retry is
       // safe. This is the last moment at which throwing is the right answer.

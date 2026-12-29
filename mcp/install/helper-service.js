@@ -87,6 +87,11 @@ Loop
 `;
 }
 
+// As Windows reads it: without a mark a .vbs is taken for the computer's old
+// code page, and a user name like René came out wrong (2026-12-24). UTF-16
+// with its mark is read as written.
+export const windowsStartFile = (text) => Buffer.from(`\ufeff${text}`, "utf16le");
+
 // WINDOWS' OWN LIST OF PROGRAMS (the owner, 2026-10-21): the helper in
 // Settings, Apps, where a Windows person looks to take a program away. One
 // key under the person's own part of the registry (no admin rights), whose

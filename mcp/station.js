@@ -1169,6 +1169,27 @@ export function keptPlayerOut(cur) {
   return cur?.at ? { at: cur.at, st: cur.st ?? null } : null;
 }
 
+// A SIGN-IN KV WOULD NOT TAKE (the review, 2026-12-24). A refresh whose KV
+// write failed (refreshAccessToken, services.js) leaves the new record here:
+// the service has already ended the old refresh token, so this is the only
+// good one. It is kept with the fingerprint of the token KV still holds
+// (`follows`) and handed out only to a caller holding that one; after a
+// reconnect, or any write that did land, KV holds another and the record is
+// passed over. `store` is the object's own storage (the fake's, in a test).
+export const TOKEN_OPS = new Set(["token-read", "token-keep", "token-drop"]);
+export async function tokenKeep(store, op, { service, follows, rec } = {}) {
+  if (service !== "spotify" && service !== "tidal") return { ok: false, code: "bad-request" };
+  const k = `tokens:${service}`;
+  if (op === "token-drop") { await store.delete(k); return { ok: true }; }
+  if (op === "token-keep") {
+    if (!follows || !rec?.refresh_token) return { ok: false, code: "bad-request" };
+    await store.put(k, { follows, rec });
+    return { ok: true };
+  }
+  const had = await store.get(k);
+  return { ok: true, held: !!had, rec: had && had.follows === follows ? had.rec : null };
+}
+
 export class StationLedger {
   constructor(state, env) {
     this.state = state;
@@ -1884,6 +1905,8 @@ export class StationLedger {
       await this.state.storage.put(VOICE_KEY_FORGET, 1);
       return Response.json({ ok: true, gone: await this.#voiceKeyGo() });
     }
+    // The sign-in kept while KV would not take it: never part of any other answer.
+    if (TOKEN_OPS.has(op)) return Response.json(await tokenKeep(this.state.storage, op, args));
     if (op === "voice-sweep") {
       const swept = await this.#voiceSweep(now);
       await this.#voiceKeyGo();
@@ -1962,7 +1985,30 @@ export function stationStub(env) {
   return env.STATION.get(env.STATION.idFromName("household"));
 }
 
-export async function station(env, op, args = {}, { unbudgeted = false } = {}) {
+// ONE READ OF THE SAME THING PER PAGE (2026-12-24): a page's helpers do not
+// know of each other, and asked the ledger for the same document two and three
+// times over. While one of the owner's pages is drawn (worker.js sets
+// `__once`, on a GET of theirs only, never on a press), these two reads are
+// asked once. The TEXT is kept, and each caller parses a copy of its own,
+// since callers change what they are handed. Any other call that is not a
+// known read lets them go, so a page that writes reads its own write.
+const ONCE_OPS = new Set(["endless-get", "helper-get"]);
+const READ_OPS = new Set([...ONCE_OPS, "endless-peek", "endless-list", "list", "voice-day", "fav-has", "fav-read", "calls", "kv-ops",
+  "kv-count", "count-many"]);
+export async function station(env, op, args = {}, opts = {}) {
+  const once = env?.__once;
+  if (once && !READ_OPS.has(op)) for (const k of ONCE_OPS) once.delete(k);
+  if (!once || !ONCE_OPS.has(op) || Object.keys(args).length) return stationAsk(env, op, args, opts);
+  const had = once.get(op);
+  // A shared read that failed is nobody else's failure: this caller asks for itself.
+  if (had) { try { return JSON.parse(await had); } catch { return stationAsk(env, op, args, opts); } }
+  const text = stationAsk(env, op, args, { ...opts, read: (r) => r.text() });
+  once.set(op, text);
+  text.catch(() => { if (once.get(op) === text) once.delete(op); });
+  return JSON.parse(await text);
+}
+
+async function stationAsk(env, op, args = {}, { unbudgeted = false, read = (r) => r.json() } = {}) {
   // The ledger fetch is a real subrequest, so it rides the same budget as
   // every Spotify call whenever the caller attached one (withBudget). Same
   // marker discipline as the Worker's subrequest(): a broad catch has to be
@@ -1989,7 +2035,7 @@ export async function station(env, op, args = {}, { unbudgeted = false } = {}) {
   try {
     // Timed whole, the answer read included (timing.js, MC-37): the object
     // answers one call at a time, so a wait here can be a queue behind others.
-    return await timed(env, "ledger", call().then((r) => r.json()));
+    return await timed(env, "ledger", call().then(read));
   } catch (err) {
     // A deploy resets the Durable Object under an in-flight call, and the
     // caller gets an error rather than an answer — measured the hard way
@@ -2007,7 +2053,7 @@ export async function station(env, op, args = {}, { unbudgeted = false } = {}) {
     // that was pressed. Its error stays an error: sent, not known.
     if (op !== "claim" && op !== "helper-command" && /reset|code was updated|durable object/i.test(String(err?.message ?? ""))) {
       await new Promise((r) => setTimeout(r, 400));
-      return (await call()).json();
+      return read(await call());
     }
     throw err;
   }

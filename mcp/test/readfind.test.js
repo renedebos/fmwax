@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
-import { FIND_DAY_MAX, FIND_OPEN_MAX, checkLink, fileFind, findNews, findItems, findJobs, findLine, findSlug, findState, findUrl, saveFind } from "../readfind.js";
+import { FIND_DAY_MAX, FIND_OPEN_MAX, checkLink, fileFind, findNews, findItems, findJobs, findLine, findSlug, findSlugOk, findState, findUrl, saveFind } from "../readfind.js";
 import { qrMatrix, qrSvg } from "../qr.js";
 import { AGENT_TOOLS, toolsWithMeta } from "../toollist.js";
 import { aboutView, askLink } from "../about.js";
@@ -36,6 +36,11 @@ function withFetch(answers, run) {
 test("a song's key is its first artist and its plain title; a house with no curator offers nothing", async () => {
   assert.equal(findSlug(SONG), findSlug({ title: "October", artist: "Okonski" }));
   assert.equal(findSlug({ title: "", artist: "Okonski" }), null);
+  // Titles in another script are songs of their own (2026-12-24).
+  const jp = ["\u6050\u6016\u306e\u661f", "\u71b1\u5e2f\u591c"].map((title) => findSlug({ title, artist: "Haruomi Hosono" }));
+  assert.match(jp[0], /^haruomi-hosono-x[a-z0-9]+$/); assert.notEqual(jp[0], jp[1]);
+  assert.ok(findSlugOk(findSlug({ title: "\u5927\u6d25\u6ce2".repeat(30), artist: "\u5742\u672c " + "long name ".repeat(20) })), "never too long for a key");
+  assert.equal(findSlug({ title: "Sm\u00f8rrebr\u00f8d", artist: "M\u00d8" }), "m-sm-rrebr-d", "a Latin letter keeps the key it had");
   assert.deepEqual(await findState(envOf(), SONG), { slug: findSlug(SONG), state: "ask" });
   assert.equal(await findState({ PROGRAMS: kvOf() }, SONG), null);
   assert.equal((await fileFind({ PROGRAMS: kvOf() }, SONG)).code, "no-curator");
@@ -337,4 +342,26 @@ test("kept and removed are never cut short: past the end, a keep or a removal is
   await e.PROGRAMS.put("readindex:hidden", JSON.stringify(Array.from({ length: HIDDEN_MAX }, (_, i) => `w:https://a.example.org/h${i}`)));
   assert.equal(await readingAct(e, { act: "remove", pk: "w:https://b.example.org/y" }), "full");
   assert.equal(JSON.parse(await e.PROGRAMS.get("readindex:hidden")).at(-1), `w:https://a.example.org/h${HIDDEN_MAX - 1}`, "the oldest removal is still there");
+});
+
+test("one missed read never writes the removed, kept or Guardian list away", async () => {
+  const lists = { "readindex:hidden": ["w:https://a.example.org/1", "w:https://a.example.org/2"],
+    "readindex:kept": [{ pk: "w:https://a.example.org/3" }, { pk: "w:https://a.example.org/4" }],
+    "readindex:guardian": [{ key: "olu", at: "2026-12-01T00:00:00.000Z", name: "Olu", items: [{ id: "music/2026/dec/01/olu" }] }] };
+  const missing = (key) => {
+    const e = envOf();
+    for (const [k, v] of Object.entries(lists)) e.PROGRAMS.m.set(k, JSON.stringify(v));
+    const get = e.PROGRAMS.get;
+    e.PROGRAMS.get = async (k, o) => { if (k === key) throw new Error("KV GET failed: 503"); return get(k, o); };
+    return e;
+  };
+  const now = (e) => Object.fromEntries(Object.keys(lists).map((k) => [k, JSON.parse(e.PROGRAMS.m.get(k))]));
+  for (const [key, act] of [["readindex:hidden", "remove"], ["readindex:kept", "remove"], ["readindex:kept", "keep"], ["readindex:kept", "unkeep"]]) {
+    const e = missing(key);
+    assert.equal(await readingAct(e, { act, pk: "w:https://a.example.org/3" }), "failed", `${act} without ${key}`);
+    assert.deepEqual(now(e), lists);
+  }
+  const g = missing("readindex:guardian");
+  await indexGuardian(g, "Okonski", "Okonski", [{ id: "music/2024/jan/01/okonski-interview" }]);
+  assert.deepEqual(now(g), lists);
 });

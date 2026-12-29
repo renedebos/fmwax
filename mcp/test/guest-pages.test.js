@@ -98,7 +98,7 @@ function playBodies() {
 
 test("when, in the house's own clock: the time today, the weekday this week, the date before that", () => {
   const e = { HOUSE_TZ: "America/Los_Angeles" };
-  const now = Date.parse("2026-09-13T19:00:00Z"); // Sunday, noon in San Francisco
+  const now = Date.parse("2026-09-13T19:00:00Z"); // Sunday, noon in the house
   assert.deepEqual(houseClockWords(e, "2026-09-13T16:05:00Z", now), { time: "09:05", day: null });
   // 23:30 on Saturday in the house is 06:30 on Sunday in UTC: the house's day decides.
   assert.deepEqual(houseClockWords(e, "2026-09-13T06:30:00Z", now), { time: "23:30", day: "Sat" });
@@ -162,7 +162,7 @@ test("a guest's Play starts its playlist on the speaker chosen and comes back to
 const KEYED = (over = {}) => flipEnv({ PLAYLIST_ALIASES: JSON.stringify({ replay: P(9), "was button 1": P(1),
   "was button 2": P(2), "was button 4": P(4), "was button 5": P(5), "was button 10": GT, "was button 10 spotify": P(10) }), ...over });
 // (1 is "Scratch" too: the fake names every playlist so, and the gate compares names.)
-const PRO_READ = [[1, "Scratch", "Spotify"], [2, "DJ Guest · Tidal", "Tidal"], [3, "Novato", "Prime"],
+const PRO_READ = [[1, "Scratch", "Spotify"], [2, "DJ Guest · Tidal", "Tidal"], [3, "Dinner Jazz", "Prime"],
   [4, "Sunny", "Spotify"], [5, "Scratch", "Spotify"], [6, ARCHIVE.name, "Web stream"], [7, "NPO 3FM", "WiiM radio"],
   [8, "Scratch", "Spotify"], [10, "Scratch", "Spotify"]].map(([btn, name, source]) => ({ btn, name, source, saved: null }));
 const readPro = (e) => e.PROGRAMS.put("reading:pro-plus", JSON.stringify({ at: new Date().toISOString(), speaker: "Pro Plus", presets: PRO_READ }));
@@ -215,7 +215,7 @@ test("a preset key's Play: the playlist on file for that number, on the WiiM nam
     };
     await refused("btn=5", 400, /The preset keys belong to the speakers this house named \(Pro Plus, Ultra\); (?:&quot;|")(?:&quot;|") is not one of them/);
     await refused("btn=5&device=Kitchen", 400, /(?:&quot;|")Kitchen(?:&quot;|") is not one of them\. Nothing was played\./);
-    await refused("btn=3&device=Pro+Plus", 400, /The Pro Plus holds Novato \(Prime\) on preset 3 — nothing this server can start[\s\S]*Press 3 on the remote\./);
+    await refused("btn=3&device=Pro+Plus", 400, /The Pro Plus holds Dinner Jazz \(Prime\) on preset 3 — nothing this server can start[\s\S]*Press 3 on the remote\./);
     await refused("btn=2&device=Pro+Plus", 400, /holds DJ Guest · Tidal \(Tidal\) on preset 2/);
     await refused("btn=6&device=Pro+Plus", 400, new RegExp(`holds ${ARCHIVE.name} \\(Web stream\\) on preset 6`));
     await refused("btn=7&device=Pro+Plus", 400, /holds NPO 3FM \(WiiM radio\) on preset 7/);
@@ -740,9 +740,9 @@ test("the bar speaks for one speaker (2026-09-23): quiet is said of that speaker
   // What else the WiiM may play, in the house's own words (unseenWords, 2026-11-25).
   const TIDAL_ARCHIVE = { or: "Tidal, the radio or the archive", and: "Tidal, the radio and the archive", tidal: true };
   assert.deepEqual(barWords({ state: "quiet", speaker: "Pro Plus", unseen: TIDAL_ARCHIVE }), { tone: "off",
-    one: "Pro Plus · Not on Spotify", two: "Tidal, the radio or the archive — only the speaker knows" });
-  assert.equal(barWords({ state: "quiet", speaker: "Pro Plus" }, { or: "Tidal or the radio" }).two, "Tidal or the radio — only the speaker knows");
-  assert.equal(barWords({ state: "quiet", speaker: "Pro Plus" }).two, "The radio or another service — only the speaker knows",
+    one: "Pro Plus · Not on Spotify", two: "Quiet, or Tidal, the radio or the archive — only the speaker knows" });
+  assert.equal(barWords({ state: "quiet", speaker: "Pro Plus" }, { or: "Tidal or the radio" }).two, "Quiet, or Tidal or the radio — only the speaker knows");
+  assert.equal(barWords({ state: "quiet", speaker: "Pro Plus" }).two, "Quiet, or the radio or another service — only the speaker knows",
     "a house with Spotify alone, or no word given: no Tidal, no archive");
   assert.equal(barWords({ state: "quiet" }, { or: "the radio or another service" }).two, "Quiet, or the radio or another service — only the speaker knows");
   assert.deepEqual(barWords({ state: "quiet", speaker: "Pro Plus", elsewhere: "Ultra" }), { tone: "off",
@@ -1248,7 +1248,7 @@ test("a DJ whose set is on a guest: the block says which and since when, Play pl
     assert.ok(!sunny.includes(`${VIBE}’s sets go onto the guest presets`));
     // Without the composer (requests off) the paragraph is still the page's word on it.
     const noAsk = await page(flipEnv(), `/buttons/${KEY}/vibe`);
-    assert.ok(noAsk.includes(`${VIBE}’s sets go onto the guest presets, one at a time, and none of theirs is on one now. Ask Claude for one`));
+    assert.ok(noAsk.includes(`${VIBE}’s sets go onto the guest presets, one at a time, and none of theirs is on one now. Ask Claude or ChatGPT for one`));
     assert.ok(!sunny.includes('<form class="vact"'));
     const sunnyPlay = await worker.fetch(post(`/buttons/${KEY}/vibe/play`, "device=Pro+Plus"), e);
     assert.equal(sunnyPlay.status, 400);

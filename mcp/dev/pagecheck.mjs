@@ -127,7 +127,7 @@ const SAMPLES = {
   "Tidal, read by the helper": { state: "quiet", lan: { at: t, hands: true, speakers: { "Pro Plus": { state: "play", source: "Tidal",
     track: "Just Like Honey", artists: "The Jesus and Mary Chain" } } }, lanBand: { speaker: "Pro Plus", btn: 2, name: "Requests · Tidal", state: "play" } },
   "the radio, read by the helper": { state: "quiet", lan: { at: t, hands: true, speakers: { "Pro Plus": { state: "play", source: "newTuneIn",
-    station: "KQED-FM" } } } },
+    station: "WNYC-FM" } } } },
   "Spotify stopped on a WiiM, its preset known": { state: "quiet", lan: { at: t, hands: true, speakers: { "Pro Plus": { state: "stop",
     source: "Spotify", track: "Cruel to Be Kind", preset: { btn: 3, name: "Guest DJ · Pub Rock", lane: true, endless: true },
     list: "https://open.spotify.com/playlist/SAMPLEPLAYLIST00000002",

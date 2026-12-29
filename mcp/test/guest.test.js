@@ -1014,3 +1014,51 @@ test("a Play after Spotify signed the house out says that on the DJ's page, not 
   } finally { td.restore?.(); f.restore(); }
 });
 
+
+test("a page deleted by the tool is forgotten by the request it was kept from", async () => {
+  const f = installFetch({ contents: [track("old")] });
+  try {
+    const e = houseEnv({ BUTTONS: JSON.stringify([guest({ live: true })]) });
+    await e.PROGRAMS.put("request:r1", JSON.stringify({ id: "r1", dj: "hank", mood: "trains", length: 60, avoid: null, keep: true, at: new Date().toISOString() }));
+    await station(e, "submit", { id: "r1", dj: "hank", normalized: "n1" });
+    await callTool(e, "fulfill_request", { request_id: "r1", uris: uris("a1", "a2", "a3") }, b());
+    const kept = await callTool(e, "keep_request_set", { request_id: "r1", title: "Trains", intro: "A line." }, b());
+    const slug = kept.url.split("/").pop();
+    const row = async () => (await station(e, "get", { id: "r1" })).row;
+    assert.equal((await row()).kept_slug, slug);
+    // The list does not answer: the page stays, and says so.
+    const real = e.STATION;
+    e.STATION = { idFromName: () => "x", get: () => ({ fetch: async () => { throw new Error("down"); } }) };
+    await assert.rejects(() => callTool(e, "unpublish_program", { id: slug, confirm: true }, b()), /page is still up/);
+    assert.ok(await e.PROGRAMS.get(`program:${slug}`));
+    e.STATION = real;
+    await callTool(e, "unpublish_program", { id: slug, confirm: true }, b());
+    assert.equal(await e.PROGRAMS.get(`program:${slug}`), null);
+    assert.equal((await row()).kept_slug, null);
+  } finally { f.restore(); }
+});
+
+test("a revision whose page could not be saved says the preset changed, and gives the undo", async () => {
+  const f = installFetch({ contents: [track("a1"), track("a2")] });
+  try {
+    const e = houseEnv({ BUTTONS: JSON.stringify([guest({ live: true })]) });
+    const rec = { slug: "s1", dj: "Hank", shape: "setlist", title: "S", thesis: "t", playlistId: GS, tracks: 2, runtime: "0:02",
+      sections: [{ label: null, years: null, heading: null, prose: [], tracks: uris("a1", "a2").map((uri) => ({ uri, title: uri, duration_ms: 1000 })) }] };
+    await e.PROGRAMS.put("program:s1", JSON.stringify(rec), { metadata: { title: "S" } });
+    await e.PROGRAMS.put(`current:${GS}`, "s1");
+    const put = e.PROGRAMS.put.bind(e.PROGRAMS);
+    let full = true;
+    e.PROGRAMS.put = async (k, ...a) => { if (full && k === "program:s1") throw new Error("KV put() limit exceeded for the day."); return put(k, ...a); };
+    const revise = () => callTool(e, "revise_program", { id: "s1", uris: uris("a2", "a1"), why: "The order" }, b());
+    const out = await revise();
+    assert.equal(out.playlist_written, true);
+    assert.equal(out.page_revised, false);
+    assert.match(out.undo_snapshot, /^snap:/);
+    assert.match(out.what_happened, /limit exceeded/);
+    assert.deepEqual(f.state.contents.map((t) => t.uri), uris("a2", "a1"));
+    // The same call again, later, brings the page up to date.
+    full = false;
+    await revise();
+    assert.deepEqual((await e.PROGRAMS.get("program:s1", { type: "json" })).sections[0].tracks.map((t) => t.uri), uris("a2", "a1"));
+  } finally { f.restore(); }
+});

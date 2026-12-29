@@ -10,7 +10,7 @@ import { advance, decideSubmit, prunable, decideClaim, destinationHolder, waitin
   voiceDecide, voiceDue, voiceTotals, voiceEndFor, voiceSweepDecide,
   helperPutDoc, playerPutDoc, playerForgetDoc, keptPlayerOut, weekRepeats, weekList, REST_MS,
   alexaOnceAnswer, ALEXA_SEEN_KEEP_MS, alexaHeardRow, ALEXA_HEARD_KEEP,
-  playRow, playHad, playsCsv, playsYearSpan, PLAYS_ADD_MAX } from "../station.js";
+  playRow, playHad, playsCsv, playsYearSpan, PLAYS_ADD_MAX, TOKEN_OPS, tokenKeep } from "../station.js";
 import { APP_CSS } from "../programs.js";
 import { endlessPeekOf } from "../endless.js";
 import { arrivalsOp } from "../arrivals.js";
@@ -483,6 +483,10 @@ export function makeStation() {
   const seen = new Map(), sentBack = new Map();
   const arrivalsKept = new Map();
   const arrivalsStore = { get: async (k) => structuredClone(arrivalsKept.get(k)), put: async (k, v) => { arrivalsKept.set(k, structuredClone(v)); } };
+  // The sign-in kept when KV would not take it (station.js, tokenKeep).
+  const tokensKept = new Map();
+  const tokensStore = { get: async (k) => structuredClone(tokensKept.get(k)), put: async (k, v) => { tokensKept.set(k, structuredClone(v)); },
+    delete: async (k) => tokensKept.delete(k) };
   const alexaSeen = new Map(); // maple crate's request ids -> { at, by_call }
   const alexaHeardRows = []; // what maple crate heard, oldest first
   // The house's week (week.js): its rows, as the real object's table holds them.
@@ -566,6 +570,7 @@ export function makeStation() {
         category: args.category ?? "other", reason: args.reason ?? null, calls_24h: n });
       return { ok: true };
     }
+    if (TOKEN_OPS.has(op)) return tokenKeep(tokensStore, op, args);
     if (op === "helper-put") {
       endless.helper = JSON.stringify(helperPutDoc(endless.helper ? JSON.parse(endless.helper) : null, args.doc, now));
       return { ok: true };
@@ -815,7 +820,7 @@ export function makeStation() {
       ? { ok: true, row: result.row, note: result.note } : result;
   };
   return {
-    rows, calls, kvops, hits, sessions, endless, week, plays,
+    rows, calls, kvops, hits, sessions, endless, week, plays, tokensKept,
     idFromName(name) { return name; },
     get() {
       return {

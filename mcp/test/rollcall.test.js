@@ -76,7 +76,7 @@ test("an endless job for a DJ with a roll call carries a slice for its steer, an
   const e = makeEnv();
   e.ENDLESS = JSON.stringify({ mode: "live", dailyRuns: 12, presets: [
     { button: 4, dj: "pub-rock", playlist: "SAMPLEPLAYLIST00000013" },
-    { button: 5, dj: "vibe", playlist: "1xHAwCR7p9w3ptiTGPJMjq" }] });
+    { button: 5, dj: "vibe", playlist: "SAMPLEPLAYLIST00000014" }] });
   const at = Date.now();
   e.STATION.endless.doc = JSON.stringify({ rev: 1,
     jobs: {
@@ -192,7 +192,7 @@ test("get_dj for Genre carries the jazz slice for a jazz ask, nothing for anothe
 test("an endless job for Genre on jazz carries the jazz slice; on another genre, none", async () => {
   const e = makeEnv();
   e.ENDLESS = JSON.stringify({ mode: "live", dailyRuns: 12, presets: [
-    { button: 3, dj: "genre", playlist: "3xHAwCR7p9w3ptiTGPJMjq" }] });
+    { button: 3, dj: "genre", playlist: "SAMPLEPLAYLIST00000015" }] });
   const at = Date.now();
   e.STATION.endless.doc = JSON.stringify({ rev: 1,
     jobs: {

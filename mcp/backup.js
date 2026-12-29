@@ -7,12 +7,12 @@
 // Keys set as Worker secrets (a terminal install, the owner's) are not in
 // the file: they live in Cloudflare and are never read back. Neither is who
 // owns the house: a restore is done by a signed-in owner and keeps them.
-import { BACKUP_KEYS, PAGE_SETTINGS, SETTINGS_READ_MS, forgetLastKnown, houseFetch, readSeen } from "./settings.js";
-import { CURATOR_QUIET_MS, CURATOR_SEEN_KEY, nameDevice, programsKV, spotify, spotifyLogin, tokensKV, withBudget } from "./services.js";
+import { BACKUP_KEYS, PAGE_SETTINGS, SETTINGS_READ_MS, forgetLastKnown, houseFetch, houseStub, readSeen } from "./settings.js";
+import { CURATOR_QUIET_MS, CURATOR_SEEN_KEY, nameDevice, programsKV, rememberDeviceLabel, spotify, spotifyLogin, tokensKV, withBudget } from "./services.js";
 import { station } from "./station.js";
 import { parseButtons } from "./house.js";
 import { parseEndless } from "./endless.js";
-import { curatorKind, workSubscriptions } from "./curator-events.js";
+import { SUBS_KEY, curatorKind, workSubscriptions } from "./curator-events.js";
 
 export const BACKUP_KIND = "fmwax-house-backup";
 const pick = (o, names) => Object.fromEntries(names.filter((n) => typeof o?.[n] === "string" && o[n]).map((n) => [n, o[n]]));
@@ -23,6 +23,9 @@ const pick = (o, names) => Object.fromEntries(names.filter((n) => typeof o?.[n] 
 // house restored onto new stores had its default speaker by a name nothing
 // answered to.
 const DEVICE_ID = /^[A-Za-z0-9]{8,64}$/;
+// A name typed on the setup page is 40 characters at most; one learned from
+// Spotify is kept to 64 (rememberDeviceLabel), and goes back the same way.
+const NAMED_MAX = 40, LABEL_MAX = 64;
 async function speakerNames(env) {
   const kv = programsKV(env), out = {};
   let cursor;
@@ -31,7 +34,7 @@ async function speakerNames(env) {
     for (const k of page.keys) {
       const id = k.name.slice("device-label:".length);
       const name = DEVICE_ID.test(id) ? await kv.get(k.name) : null;
-      if (name) out[id] = name;
+      if (name && Object.keys(out).length < 50) out[id] = name;
     }
     cursor = page.list_complete ? null : page.cursor;
   } while (cursor && Object.keys(out).length < 50);
@@ -56,7 +59,9 @@ const PAGE_CHECKS = {
   ROOM_DEVICES: list,
   WIIM_NAMES: list,
   BUTTONS: (v) => { try { return Array.isArray(JSON.parse(v)) && (parseButtons(v), true); } catch { return false; } },
-  ENDLESS: (v) => { try { return typeof JSON.parse(v) === "object" && !!parseEndless({ ENDLESS: v }); } catch { return false; } },
+  // No presets at all is what the page itself writes when the last DJ preset
+  // is taken away (the review, 2026-12-24: that house's backup was refused).
+  ENDLESS: (v) => { try { const e = JSON.parse(v); return typeof e === "object" && (!!parseEndless({ ENDLESS: v }) || (Array.isArray(e?.presets) && !e.presets.length)); } catch { return false; } },
   REQUEST_ROUTINE_ID: (v) => /^trig_[A-Za-z0-9]{10,64}$/.test(v),
   REQUESTS_ENABLED: (v) => v === "true" || v === "false",
   AUTOFULFILL_ENABLED: (v) => v === "true" || v === "false",
@@ -85,23 +90,56 @@ export function readBackup(text) {
   const values = Object.values(keys);
   if (new Set(values).size !== values.length) return { why: "Two of the backup's keys are the same, and each must be its own. Nothing changed." };
   const speakers = b.speakers && typeof b.speakers === "object" ? b.speakers : {};
-  if (Object.entries(speakers).some(([id, name]) => !DEVICE_ID.test(id) || typeof name !== "string" || !name.trim() || name.length > 40)
+  if (Object.entries(speakers).some(([id, name]) => !DEVICE_ID.test(id) || typeof name !== "string" || !name.trim() || name.length > LABEL_MAX)
     || Object.keys(speakers).length > 50) return { why: "The backup's speaker names are not readable. Nothing changed." };
   return { ok: true, page, keys, speakers, made_at: typeof b.made_at === "string" ? b.made_at : null };
+}
+
+// WHAT THE OLD KEY OPENED ENDS WITH IT (the review, 2026-12-24), for a key
+// made new and for one a backup replaces: the helper's line, and the Work
+// chat's callback, which went on being rung for up to a week. The Work chat
+// subscribes again when it is given the new address.
+export async function endOldKey(env, name) {
+  try {
+    if (name === "HELPER_SECRET") await station(env, "helper-drop", {});
+    if (name === "AGENT_SECRET") await programsKV(env).delete(SUBS_KEY);
+  } catch { /* the line fails its next sign-in; a callback runs out in a week */ }
 }
 
 export async function restoreBackup(env, text) {
   const b = readBackup(text);
   if (!b.ok) return b;
+  // Only a key that changes: a Worker secret of the name wins over the file's.
+  const changed = Object.keys(b.keys).filter((n) => b.keys[n] !== env[n] && (!env[n] || (env.__keys ?? []).includes(n)));
   const r = await houseFetch(env, "/restore", { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ page: b.page, keys: b.keys }) });
   const said = await r.json().catch(() => null);
   if (!r.ok || !said?.ok) return { why: "The house could not put the backup back just now. Nothing changed: try again in a minute." };
   forgetLastKnown(env);
+  for (const n of changed) await endOldKey(env, n);
   for (const [id, name] of Object.entries(b.speakers)) {
-    try { await nameDevice(env, id, name); } catch { /* the setup page names it again */ }
+    try { await (name.length > NAMED_MAX ? rememberDeviceLabel : nameDevice)(env, id, name); } catch { /* the setup page names it again */ }
   }
   return { ok: true, page: Object.keys(b.page).length, keys: Object.keys(b.keys).length };
+}
+
+// WHAT WAS HERE BEFORE THE LAST RESTORE (settings.js /restore): when it was
+// kept, or null; and the page's settings of then put back, the ones of now
+// kept in their place. The keys stay as they are. Asked once, never twice:
+// a second try would change them about again.
+export async function restoredOver(env) {
+  try { return (await (await houseFetch(env, "/restore")).json())?.before ?? null; } catch { return null; }
+}
+export async function undoRestore(env) {
+  let said = null;
+  try {
+    const r = await houseStub(env).fetch("https://house/restore", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ undo: true }) });
+    said = await r.json();
+  } catch { said = null; }
+  forgetLastKnown(env);
+  return said?.ok ? { ok: true } : { why: said?.code === "nothing-kept" ? "The house holds no settings from before a restore. Nothing changed."
+    : "The house did not answer just now. Look at the checklist before you try again: the old settings may be back already." };
 }
 
 // CHECK THE HOUSE: each part asked now, once. A row is { title, state,

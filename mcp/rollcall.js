@@ -13,7 +13,7 @@
 // nothing and gets a spread instead, leaning on acts the brief does not name
 // and the DJ has not played lately — the part that should spread an endless
 // DJ furthest.
-import { ROLL_CALLS } from "./rollcalls.js";
+import { ROLL_CALLS, ROLL_CALL_ACTS } from "./rollcalls.js";
 
 const FITS = 12, NOTS = 3;
 const STOP = new Set(("a an and the of for in on to my me i it its is be with what when they their from every all into up " +
@@ -47,13 +47,15 @@ const GENRES = {
     unless: /\b(smooth|acid|nu|electro)[ -]?(jazz|swing)\b|\bjazz[ -]?(rap|hop|house|dance)\b/ },
 };
 // The roll call an ask reaches: the DJ's own, or for Genre the genre's its
-// words name. Null when there is none.
+// words name. Null when there is none. Asked by name only: reaching for
+// ROLL_CALLS[key] opens that whole list (rollcalls.js).
+const hasList = (key) => Object.hasOwn(ROLL_CALL_ACTS, key);
 function rollCallKey(djKey, words = "") {
   const key = String(djKey ?? "");
-  if (ROLL_CALLS[key]) return key;
+  if (hasList(key)) return key;
   if (key !== "genre") return null;
   const t = String(words ?? "").toLowerCase();
-  const g = Object.keys(GENRES).find((g) => ROLL_CALLS[`genre:${g}`] && GENRES[g].asks.test(t) && !GENRES[g].unless.test(t));
+  const g = Object.keys(GENRES).find((g) => GENRES[g].asks.test(t) && !GENRES[g].unless.test(t) && hasList(`genre:${g}`));
   return g ? `genre:${g}` : null;
 }
 // A few words that mean the same thing in an ask as in a reason line.
@@ -146,9 +148,9 @@ export const hasRollCall = (djKey, words = "") => !!rollCallKey(djKey, words);
 // genres Genre has one for.
 export function rollCallsOf(djKey) {
   const key = String(djKey ?? "");
-  if (ROLL_CALLS[key]) return [{ acts: ROLL_CALLS[key].in.length }];
-  return key === "genre" ? Object.keys(GENRES).filter((g) => ROLL_CALLS[`genre:${g}`])
-    .map((g) => ({ genre: g, acts: ROLL_CALLS[`genre:${g}`].in.length })) : [];
+  if (hasList(key)) return [{ acts: ROLL_CALL_ACTS[key] }];
+  return key === "genre" ? Object.keys(GENRES).filter((g) => hasList(`genre:${g}`))
+    .map((g) => ({ genre: g, acts: ROLL_CALL_ACTS[`genre:${g}`] })) : [];
 }
 
 // A word that matches a third of a roll call says nothing about which acts

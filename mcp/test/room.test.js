@@ -269,7 +269,7 @@ test("the premise is the recorded ask when no program is loaded — and absent w
 });
 
 test("the ask's date is the house's day, not UTC's", async () => {
-  // 20:30 on the 12th in San Francisco is 03:30 on the 13th in UTC, and the
+  // 20:30 on the 12th in the house is 03:30 on the 13th in UTC, and the
   // line printed the UTC one: an evening ask read as the next day's.
   const e = env();
   e.HOUSE_TZ = "America/Los_Angeles";
@@ -1555,7 +1555,7 @@ test("with nobody wired up the page promises no time, no self-check and no sweep
       "no time is promised, because nothing is coming on its own");
     assert.ok(!html.includes("This page checks on its own"));
     assert.ok(!html.includes("again on the hour"));
-    assert.match(html, /filled when somebody ASKS Claude for them/);
+    assert.match(html, /filled when somebody ASKS Claude or ChatGPT for them/);
     assert.match(html, /Opening the app does not do it on its own/,
       "the distinction the owner asked about: opening is not asking");
     // And the page stops re-reading itself every minute: what changes a
@@ -3337,8 +3337,8 @@ test("/playing answers GET only, on the key, and says quiet, not ours, unknown a
   } finally { f3.restore(); }
 });
 
-// SHORT NOTES OR THE LONG READ (the owner, 2026-10-18, board A of
-// https://claude.ai/artifact/EV8axCzhAPaamK7Zzon8yM): a writer's page offers
+// SHORT NOTES OR THE LONG READ (the owner,
+// 2026-10-18): a writer's page offers
 // the choice beside Keep, starting on the house's default; nobody else's does.
 test("a writer's page offers short notes or the long read with Keep; another DJ's does not", async () => {
   const e = reqEnv();

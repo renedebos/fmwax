@@ -14,13 +14,13 @@ import { makeEnv, makeHouseStore, TWO_REQUESTS } from "./harness.js";
 
 const KEY = "abcdefabcdefabcdefabcdef";
 const pid = (n) => `${"A".repeat(21)}${n}`;
-const HEX = { pro: "5cf5b2ea4bd7f0857dc305309b08cd4e0842a48c", ultra: "5e9e3c1bae8ed3521d3caf9dffd8b88a46c8a3de" };
+const HEX = { pro: "a1".repeat(20), ultra: "b2".repeat(20) };
 const ENDLESS = JSON.stringify({ mode: "live", dailyRuns: 20, presets: [
   { button: 4, dj: "dr-funkenstein", playlist: pid(4) }, { button: 5, dj: "hank", playlist: pid(5) },
   { button: 3, lane: true, playlist: pid(3) }] });
 const TABLE = [
   { btn: 1, name: "Requests · Spotify", source: "Spotify" }, { btn: 3, name: "Guest DJ", source: "Spotify" },
-  { btn: 4, name: "Dr. Funkenstein", source: "Spotify" }, { btn: 10, name: "KQED", source: "TuneIn" },
+  { btn: 4, name: "Dr. Funkenstein", source: "Spotify" }, { btn: 10, name: "WNYC", source: "TuneIn" },
 ];
 const uri = (n) => `spotify:track:${String(n).padStart(22, "0")}`;
 

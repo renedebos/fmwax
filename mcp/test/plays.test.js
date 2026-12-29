@@ -267,7 +267,7 @@ test("the Use page says how long the list is, and hands it over as a file for a 
     assert.equal(lines.length, 3);
     assert.equal(lines[1], `2026-12-03 21:41,Sade,Smooth Operator,Diamond Life,4:18,spotify,,,,,${T(1)}`, "the newest first, in the house's time");
     // A year alone, by the house's own clock: 05:00 UTC on New Year's Day is
-    // still the old year's evening in San Francisco.
+    // still the old year's evening in the house.
     await logPlays(e, [{ at: Date.parse("2026-01-01T05:00:00Z"), uri: T(3), title: "New Year's Eve", catalog: "spotify", via: "history" },
       { at: Date.parse("2026-01-01T09:00:00Z"), uri: T(4), title: "New Year's Day", catalog: "spotify", via: "history" }]);
     const y = await worker.fetch(get(`/buttons/${KEY}/plays.csv?year=2025`), e);

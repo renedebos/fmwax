@@ -425,3 +425,40 @@ test("a revival label said with no DJ is Hank's; Stax stays Soul's", async () =>
   }
   assert.equal(beforeSearch(readPlayNow("play some Stax", { rooms: [] }))?.dj, "soul");
 });
+
+// WHO IS ON A PRESET IS THE LEDGER'S (2026-12-24): a DJ moved from their page
+// is started where they are now, not where the config first put them.
+test("play now after two DJs swapped presets: the DJ asked for starts on the key they hold now, and is the one steered", async () => {
+  const { startDjWithWords, playNowPlacesNow } = await import("../playnow-start.js");
+  const P5 = "SAMPLEPLAYLIST00000015";
+  const swapped = (extra = {}) => env({ ENDLESS: JSON.stringify({ mode: "live", dailyRuns: 12, presets: [
+    { button: 4, dj: "dr-funkenstein", playlist: P4 }, { button: 5, dj: "hank", playlist: P5 }, { button: 7, lane: true, playlist: LANE }] }), ...extra });
+  const swap = (e) => endlessUpdate(e, (st) => { st.assign = { 4: { dj: "hank" }, 5: { dj: "dr-funkenstein" } }; return {}; });
+  const sp = spotify();
+  const e = swapped();
+  await swap(e);
+  assert.deepEqual(await playNowPlacesNow(e), { lane: 7, own: { "hank": 4, "dr-funkenstein": 5 } });
+  const keys = [];
+  const r = await startDjWithWords(e, { dj: "hank", words: "70s soul", device: "Pro Plus", press: async (n) => { keys.push(n); return "ok"; } });
+  assert.deepEqual(keys, [4], "Hank's key now, not the config's 5");
+  assert.equal(r.say, "Starting Hank on the Pro Plus, on preset 4, Hank's own; the songs turn to 70s soul after this one.");
+  const steer = Object.values((await endlessLoad(e)).jobs).find((j) => j.kind === "steer");
+  assert.equal(steer.btn, 4);
+  assert.equal(steer.dj, "hank");
+  // Hank put on 4 in a house whose config names no preset for him: his own
+  // now, so the start is said and the words are kept.
+  const e2 = env();
+  await endlessUpdate(e2, (st) => { st.assign = { 4: { dj: "hank" } }; return {}; });
+  const h = await startDjWithWords(e2, { dj: "hank", words: "70s soul", device: "Pro Plus" });
+  assert.equal(h.say, "Starting Hank on the Pro Plus, on preset 4, Hank's own; the songs turn to 70s soul after this one.");
+  assert.equal(sp.me.ctx, `spotify:playlist:${P4}`);
+  assert.equal(h.did.steer, "asked");
+  // Moved onto a preset between the reading and the start: said as started too.
+  const e3 = env();
+  await endlessUpdate(e3, (st) => { st.assign = { 4: { dj: "hank" } }; return {}; });
+  const late = await startPlayNow(e3, { kind: "genre", dj: "hank", place: { button: 7, own: false }, words: "70s soul", title: "70s soul", songs: [],
+    album: null, device: "Pro Plus" });
+  assert.equal(late.did.put, "own-preset");
+  assert.equal(late.did.steer, "asked");
+  assert.match(late.say, /^Starting Hank on the Pro Plus, on preset 4/);
+});

@@ -53,7 +53,7 @@
 // it is the same album).
 import { cleanSongTitle } from "./about.js";
 import { curatorKind } from "./curator-events.js";
-import { researchSlug } from "./endless.js";
+import { wideSlug } from "./endless.js";
 import { readName } from "./readmore.js";
 import { artistReading, fold, indexFound, readingLists } from "./readindex.js";
 import { programsKV, subrequest } from "./services.js";
@@ -80,7 +80,7 @@ export const findOn = (env) => !!curatorKind(env);
 export function findSlug({ title, artist }) {
   const t = cleanSongTitle(title), a = readName(artist);
   if (!t || !a) return null;
-  const slug = researchSlug(`${a} ${t}`);
+  const slug = wideSlug(`${a} ${t}`);
   return /^[a-z0-9][a-z0-9-]{2,79}$/.test(slug) ? slug : null;
 }
 export const findSlugOk = (s) => (typeof s === "string" && /^[a-z0-9][a-z0-9-]{2,79}$/.test(s) ? s : null);

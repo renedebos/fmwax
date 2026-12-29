@@ -16,7 +16,7 @@
 // handed to the Echo door's reader and its acts (alexa.js alexaHeard,
 // alexa-act.js alexaAct) as the intent Amazon would have sent. Nothing here
 // decides what a request does: that is the door's, already tried by voice.
-import { alexaModel, alexaRoomId, spoken } from "./alexa-model.js";
+import { alexaModel, alexaRoomId, plainLetters, spoken } from "./alexa-model.js";
 import { ROSTER } from "./djs.js";
 
 // Words the Echos never need (Alexa keeps "pause" and "stop" for itself, so
@@ -69,9 +69,9 @@ function patterns(rooms, playNow = false) {
 // What was said, near enough as Alexa would write it: lower case, "Dr." as
 // "doctor", no punctuation, no wake words, no "please", the skill's name
 // dropped ("ask maple crate for"). Numbers stay figures ("preset 12", "1979"):
-// a speaker's name is compared said both ways ("daughter 2", "daughter two").
+// a speaker's name is compared said both ways ("kitchen 2", "kitchen two").
 export function tvWords(text) {
-  let s = String(text ?? "").slice(0, 300).toLowerCase().replace(/\bdr\b\.?/g, "doctor ").replace(/&/g, " and ")
+  let s = plainLetters(String(text ?? "").slice(0, 300)).toLowerCase().replace(/\bdr\b\.?/g, "doctor ").replace(/&/g, " and ")
     .replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
   s = s.replace(/^(?:hey google|ok google|okay google|alexa)\s+/, "")
     .replace(/^(?:ask|tell) maple crate(?: (?:for|to))?\s*/, "")

@@ -104,6 +104,12 @@ export async function wiimPress(env, deviceName, n) {
 async function heldOn(env, box, n) {
   try { return (await readReadings(env, [box]))[box.slug]?.presets?.find((x) => x.btn === n) ?? null; } catch { return null; }
 }
+// Whether a key's own name on that WiiM is the DJ's, exactly (Codex's review,
+// 2026-11-08: "Soul Train" on Soul's key once read as Soul).
+export async function keyNames(env, device, n, who) {
+  const held = await heldOn(env, wiimOf(env, device), n);
+  return !!held && fold(held.name) === fold(who);
+}
 const heldName = (held) => (held?.name ? String(held.name).replace(/\s*·\s*/g, " on ") : null);
 // A press, said: { say, did } once it was sent (pressed, or not known), or
 // { fallback: code } when nothing reached the WiiM.
@@ -186,10 +192,7 @@ async function ownKeyOf(env, key) {
 // { say, did } once the press was sent, or null: nothing reached the WiiM.
 async function pressKeyOf(env, own, key, device) {
   const who = nameOf(key);
-  const held = await heldOn(env, wiimOf(env, device), own.button);
-  // The key's own name is the DJ's, exactly (Codex's review, 2026-11-08:
-  // "Soul Train" on Soul's key once read as Soul).
-  if (!held || fold(held.name) !== fold(who)) return null;
+  if (!(await keyNames(env, device, own.button, who))) return null;
   const p = await pressSaid(env, own.button, device, who);
   return p.fallback ? null : { say: p.say, did: { put: "pressed", ...p.did } };
 }
@@ -588,7 +591,7 @@ async function steer(env, s) {
     }
     return steerWords(env, s.kind === "more" ? MORE_WORDS(pl) : CHANGE_WORDS, true, s.dj ?? null);
   }
-  return steerWords(env, s.words, false);
+  return steerWords(env, s.words, false, s.dj ?? null);
 }
 async function steerWords(env, words, replaceRest, dj = null) {
   let code;

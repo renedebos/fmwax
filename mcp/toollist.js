@@ -583,7 +583,7 @@ export const TOOLS = [
     description:
       "PLAY SOMETHING NOW (MC-47): \"play the Beatles\", \"put on Kind of Blue in the kitchen\", \"play Waterloo " +
       "Sunset\", \"play some 80s hip hop\": an artist, a song, an album or a genre, with NO DJ named and NO length. " +
-      "One Spotify search reads it; an artist, a song or a genre starts at once on the guest DJ's preset (3) with " +
+      "One Spotify search reads it; an artist, a song or a genre starts at once on the guest DJ's preset with " +
       "the songs it found, and the DJ who fits (Deep Dive for an artist or a song, Genre for a genre) carries it on " +
       "from the next song, endless; an album plays as itself, in order; a style a house DJ owns (funk of the 70s, " +
       "Stax, acoustic, a revival label like Daptone or Ubiquity) starts that DJ's own preset, steered toward it. Whoever was the guest DJ is replaced, at once. " +
@@ -630,7 +630,7 @@ export const TOOLS = [
       "\"play Morning\" Vibe with \"the morning\". Words are kept for every top-up; other words for the " +
       "guest already playing make a new opening. " +
       "A house DJ (on their own endless preset) plays it. Anyone else becomes the GUEST DJ on " +
-      "preset 3 and starts AT ONCE from their newest Spotify program on the Shelf; a DJ with none, or given words, gets " +
+      "the guest DJ's preset and starts AT ONCE from their newest Spotify program on the Shelf; a DJ with none, or given words, gets " +
       "an opening made first, about four minutes, and it starts on the speaker when it lands. Whoever was in " +
       "the guest DJ before is replaced. Spotify only. Say what happened in one line from `said`.\n\n" +
       // Talk's "An artist or a style, endless" (voice.js), for the Claude app.
@@ -744,7 +744,9 @@ export const TOOLS = [
       "first-release-date) and its recording date only with evidence (the " +
       "set's notes, an article, the record it was the demo for); else say it " +
       "is not known. Ask MusicBrainz one call at a time, at least a second " +
-      "apart, with curl where you have a shell (or your web tool where you do not):\n" +
+      "apart, with curl, ONLY IF YOU HAVE A SHELL (a web tool is turned away: " +
+      "MusicBrainz's robots rule bars these addresses to crawlers; without a " +
+      "shell use the folder and the Wikipedia discography):\n" +
       "curl -sS -A 'fmwax-house/1.0 ( https://fmwax.com )' " +
       "'https://musicbrainz.org/ws/2/release-group?query=releasegroup:%22<title>%22%20AND%20artist:%22<artist>%22&fmt=json&limit=3'\n" +
       "and read first-release-date. In the address, percent-encode every " +
@@ -1231,7 +1233,7 @@ export const TOOLS = [
       "Which tool, when it could be several. A new set to hear now, no DJ named: this tool. A new set for a " +
       "named button or preset, or for later ('for tomorrow morning', 'have it ready', 'change what button 1 " +
       "plays'): replace_playlist, with `play: true` there if they also want to hear it now. A playlist or a " +
-      "button that already exists ('put Vibe on', 'play button 2 again'): play_playlist.\n\n" +
+      "button that already exists ('play my Dinner playlist', 'play button 2 again'): play_playlist.\n\n" +
       "A loose queue is not for saving a WiiM preset: this leaves `context` null, so a preset saved while " +
       "it plays would pin one track and then hand over to Spotify's autoplay. Use play_playlist for " +
       "anything preset-related.\n\n" +
@@ -1271,8 +1273,8 @@ export const TOOLS = [
     name: "play_playlist",
     description:
       "Play a saved playlist as a playlist. Use it when the user names one that already exists, or a " +
-      "button: 'put Vibe on', 'play button 2 again', 'play The Librarian on the Pro Plus', 'start Hank's " +
-      "playlist'.\n\n" +
+      "button: 'play button 2 again', 'play my Dinner playlist in the kitchen'. A DJ named to play ('play " +
+      "Vibe', 'put Hank on') is play_endless, or as get_dj's how_to_play says where a house plays no DJ endless.\n\n" +
       "How it differs from play_uris cannot be heard, and it matters. play_uris hands the speaker a loose " +
       "list of tracks; this hands over the playlist itself. Same songs, same order. But a WiiM preset " +
       "snapshots whatever is being handed over: saved during play_uris it pins one track and then falls " +
@@ -1282,7 +1284,7 @@ export const TOOLS = [
       "setting a button up, use this and not play_uris.\n\n" +
       "It does not curate: it plays what is already saved, unchanged. To build something new, choose the " +
       "tracks yourself: play_uris to hear a set with no DJ named, replace_playlist to put a set on a button " +
-      "or to write a DJ's set (with `play: true` to hear it at once). 'Play Vibe' means this tool; 'Vibe, " +
+      "or to write a DJ's set (with `play: true` to hear it at once). 'Vibe, " +
       "give me an hour' means get_dj and a set of your own.\n\n" +
       "Shuffle is switched off first. Every playlist here is sequenced (a writer's notes follow the set in " +
       "order), so shuffle is not a user preference worth preserving.",
@@ -1528,8 +1530,10 @@ export const TOOLS = [
       "WHAT IT CANNOT DO. Copies are only taken when this server writes to a " +
       "playlist, and they last 90 days. A playlist edited in the Spotify or Tidal " +
       "app, or one this server has never written to, has nothing to restore — and this " +
-      "says so rather than guessing. Each write saves a new copy, so restoring " +
-      "twice steps back through them rather than toggling.\n\n" +
+      "says so rather than guessing. Each write saves a new copy, a restore " +
+      "included, so a second restore without `snapshot` brings back the set the " +
+      "first one took away. To go further back, pass the older key from " +
+      "other_saved_copies.\n\n" +
       "It is itself reversible: whatever is on the playlist now is saved before " +
       "the old contents go back.",
     inputSchema: {
@@ -1561,7 +1565,9 @@ export const TOOLS = [
     description:
       "The Librarian's own tool: take a SUBJECT WITH A BOUNDARY, survey what is " +
       "inside it, and publish it as a PROGRAM — a written tour at a permanent " +
-      "URL with its playlist ready for her button.\n\n" +
+      "URL with its playlist ready for a preset. HER BUTTON, below, is her own " +
+      "preset if she has one, or else the Requests preset, where the set may be " +
+      "another DJ's.\n\n" +
       "THIS IS THE INTRODUCTION TOOL. Use it for 'an introduction to X', 'a " +
       "primer on X', 'where do I start with X', 'show me around X', 'the best " +
       "of X' — where X is a LABEL (Stiff, Third Man, Atlantic in the eighties), " +
@@ -1814,7 +1820,9 @@ export const TOOLS = [
       "button in the same call. Ninety minutes is his default — two sides' " +
       "worth — which is five or six records at three or four tracks each.\n\n" +
       "PASS load_button: true only when they have actually said they want to " +
-      "hear it now. That overwrites what his button currently holds.\n\n" +
+      "hear it now. That overwrites what his button currently holds: his own " +
+      "preset if he has one, or else the Requests preset, where the set may be " +
+      "another DJ's. Say what is being replaced.\n\n" +
       "WRITING UP A SET THAT IS ALREADY ON HIS BUTTON. DO NOT RE-CURATE — " +
       "read_playlist his button and pass those exact URIs, with load_button: " +
       "true so the page and the room agree.\n\n" +
@@ -1910,10 +1918,11 @@ export const TOOLS = [
   {
     name: "activate_program",
     description:
-      "Put a published program back on its own DJ's button.\n\n" +
-      "Writes that program's tracks to the playlist belonging to the DJ WHO " +
-      "WROTE IT, replacing what is there — each writer's on their own button, " +
-      "never anyone else's. The previous contents are saved first " +
+      "Put a published program back on a preset.\n\n" +
+      "Writes that program's tracks to the preset of the DJ WHO WROTE IT, if " +
+      "they have one of their own, or else to the Requests preset, replacing the " +
+      "set there, which may be another DJ's: say whose before you do it. The " +
+      "previous contents are saved first " +
       "and restore_playlist can put them back.\n\n" +
       "Use it when the user wants an old program to BE the set on the button " +
       "again — 'put the dub program back on 3', 'make that one the current one'. " +
@@ -2650,7 +2659,7 @@ export const VOICE_BRIEFS = {
     "is play_endless; a length is a set. `status` unsure: ask `question`, then call again with \"the album …\" or " +
     "\"the song …\" first. Say the line in `said`.",
   play_endless: "Play a DJ endless on a speaker: `dj` by name, `device` the speaker's exact name. A house DJ " +
-    "plays their own preset; anyone else becomes the guest DJ on 3 and starts at once from their newest program, " +
+    "plays their own preset; anyone else becomes the guest DJ and starts at once from their newest program, " +
     "or makes an opening in about four minutes. Deep Dive takes the artist in `words` (one artist, endless), " +
     "Genre the genre (a genre no DJ owns). Optional `words` for any other guest: Vibe a mood, Soul the South, " +
     "the North or a label, Sessions a series, New Arrivals a style or how new. " +
@@ -2764,7 +2773,7 @@ export function voiceFunctions(env) {
       let parameters = t.inputSchema;
       if (parameters?.properties?.device) {
         const required = new Set(parameters.required ?? []);
-        if (t.name === "play_playlist" || t.name === "play_program" || t.name === "play_now") required.add("device");
+        if (["play_playlist", "play_program", "play_now", "play_endless"].includes(t.name)) required.add("device");
         parameters = { ...parameters,
           properties: { ...parameters.properties, device: VOICE_DEVICE },
           required: [...required] };

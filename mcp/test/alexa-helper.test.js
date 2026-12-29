@@ -25,7 +25,7 @@ const HOUSE_BUTTONS = TWO_REQUESTS;
 const TABLE = [
   { btn: 1, name: "Requests · Spotify", source: "Spotify" }, { btn: 2, name: "Requests · Tidal", source: "TIDAL" },
   { btn: 4, name: "Dr. Funkenstein", source: "Spotify" }, { btn: 5, name: "Hank", source: "Spotify" },
-  { btn: 10, name: "KQED", source: "TuneIn" },
+  { btn: 10, name: "WNYC", source: "TuneIn" },
 ];
 
 async function house({ speakers = { "Pro Plus": { name: "Pro Plus", state: "stop" }, Ultra: { name: "Ultra", state: "stop" } },
@@ -69,7 +69,7 @@ function spotify() {
   };
 }
 afterEach(() => { if (original) globalThis.fetch = original; original = null; alexaActClock.deadlineMs = ACT_DEADLINE_MS; });
-const pressed = (a) => ({ ok: true, reading: { name: a.speaker, state: "play", source: "TuneIn", station: "KQED" } });
+const pressed = (a) => ({ ok: true, reading: { name: a.speaker, state: "play", source: "TuneIn", station: "WNYC" } });
 
 async function act(e, req) {
   const later = [];
@@ -81,7 +81,7 @@ async function act(e, req) {
 test("with the helper on, a preset is pressed on the WiiM, whatever it holds: the radio, Tidal, a DJ", async () => {
   spotify();
   const { e, asked } = await house({ hands: pressed });
-  assert.equal((await act(e, presetN(10))).say, "Pressed 10 on the Pro Plus: KQED.");
+  assert.equal((await act(e, presetN(10))).say, "Pressed 10 on the Pro Plus: WNYC.");
   assert.deepEqual(asked.at(-1), { cmd: "key", n: 10, speaker: "Pro Plus" });
   assert.equal((await act(e, presetN(2))).say, "Pressed 2 on the Pro Plus: Requests on Tidal.");
   const five = await act(e, presetN(5));
@@ -122,7 +122,7 @@ test("a speaker with no keys: what a preset holds is the WiiMs' own word, and an
   e.PLAYLIST_ALIASES = JSON.stringify({ "was button 10 spotify": sp(10), "was button 11 spotify": sp(7), "was button 6": sp(6) });
   const at = (n) => intent("PresetIntent", { number: { value: String(n) }, room: matched("living room", "Living_Room") });
   assert.equal((await act(e, at(10))).say,
-    "Preset 10 is KQED, on the radio, which plays only on the Pro Plus and the Ultra. Ask for preset 10 on the Pro Plus.");
+    "Preset 10 is WNYC, on the radio, which plays only on the Pro Plus and the Ultra. Ask for preset 10 on the Pro Plus.");
   assert.equal((await act(e, at(11))).say,
     "Preset 11 is Party Music for Everyone, on Pandora, which plays only on the Pro Plus and the Ultra. Ask for preset 11 on the Pro Plus.");
   assert.equal((await act(e, at(12))).say,
@@ -141,7 +141,7 @@ test("a speaker with no keys: what a preset holds is the WiiMs' own word, and an
 test("a press the WiiM hasn't begun playing four seconds on is said as starting, never as not playing", async () => {
   spotify();
   const { e } = await house({ hands: async (a) => ({ ok: true, reading: { name: a.speaker, state: "stop", source: "Web stream" } }) });
-  assert.equal((await act(e, presetN(10))).say, "Pressed 10 on the Pro Plus: KQED. It may take a few seconds to start.");
+  assert.equal((await act(e, presetN(10))).say, "Pressed 10 on the Pro Plus: WNYC. It may take a few seconds to start.");
 });
 
 test("a timeout is not a no: said as sent, and nothing else is started", async () => {
@@ -154,7 +154,7 @@ test("a timeout is not a no: said as sent, and nothing else is started", async (
   spotify();
   const un = await house({ hands: async () => ({ ok: false, code: "unreachable" }) });
   assert.equal((await act(un.e, presetN(10))).say,
-    "Preset 10 is KQED, on the radio, which can't be started from here: the helper couldn't reach it. Press 10 on the remote.");
+    "Preset 10 is WNYC, on the radio, which can't be started from here: the helper couldn't reach it. Press 10 on the remote.");
 });
 
 test("a slow helper: past the deadline the press is said as sent, never as playing", async () => {
@@ -194,8 +194,8 @@ test("a house DJ put on by name is pressed on the key they hold now, only when t
 
 test("hush and carry on reach the radio and Tidal through the helper, one room surely", async () => {
   spotify();
-  const one = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "KQED" }, Ultra: { name: "Ultra", state: "stop" } },
-    hands: async (a) => ({ ok: true, reading: { name: a.speaker, state: a.cmd === "pause" ? "pause" : "play", source: "TuneIn", station: "KQED" } }) });
+  const one = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "WNYC" }, Ultra: { name: "Ultra", state: "stop" } },
+    hands: async (a) => ({ ok: true, reading: { name: a.speaker, state: a.cmd === "pause" ? "pause" : "play", source: "TuneIn", station: "WNYC" } }) });
   assert.equal((await act(one.e, intent("QuietIntent"))).say, "Paused the radio on the Pro Plus.");
   assert.deepEqual(one.asked.at(-1), { cmd: "pause", speaker: "Pro Plus" });
   // Its reading now says paused: carry on resumes it, with no Spotify note.
@@ -222,15 +222,15 @@ test("skip and go back reach a Tidal song through the helper; the radio has no n
   assert.equal((await act(t.e, intent("BackIntent"))).say, "Back a song.");
   assert.deepEqual(t.asked.at(-1), { cmd: "prev", speaker: "Ultra" });
   spotify();
-  const r = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "KQED" } }, hands: pressed });
+  const r = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "WNYC" } }, hands: pressed });
   await act(r.e, intent("SkipIntent"));
   assert.equal(r.asked.length, 0, "a station is not skipped");
 });
 
 test("what's playing names the radio or Tidal when Spotify plays nothing", async () => {
   spotify();
-  const { e } = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "KQED" } } });
-  assert.equal((await act(e, intent("NowIntent"))).say, "On the Pro Plus: KQED, on the radio.");
+  const { e } = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "TuneIn", station: "WNYC" } } });
+  assert.equal((await act(e, intent("NowIntent"))).say, "On the Pro Plus: WNYC, on the radio.");
   spotify();
   const t = await house({ speakers: { Ultra: { name: "Ultra", state: "play", source: "TIDAL", track: "Just Like Honey", artists: "The Jesus and Mary Chain" } } });
   assert.equal((await act(t.e, intent("NowIntent"))).say, "On the Ultra: Just Like Honey, by The Jesus and Mary Chain, on TIDAL.");
@@ -252,4 +252,17 @@ test("a WiiM on an input is not playing: what's playing passes it by, and hush n
   spotify();
   const radio = await house({ speakers: { "Pro Plus": { name: "Pro Plus", state: "play", source: "WiiM radio", station: "Radio Paradise" } } });
   assert.equal((await act(radio.e, intent("NowIntent"))).say, "On the Pro Plus: Radio Paradise, on the radio.");
+});
+
+// PLAY NOW'S PRESS OF A DJ'S OWN KEY has "put on Hank"'s guard (2026-12-24):
+// only a key whose saved name on that WiiM is still the DJ's.
+test("play now presses a DJ's own key only when the WiiM still names it theirs; the guest DJ's key has no name to check", async () => {
+  const { pressFor } = await import("../playnow-start.js");
+  const { e, asked } = await house({ hands: pressed });
+  const press = pressFor(e, "Pro Plus");
+  assert.equal(await press(5, "Hank"), "ok");
+  assert.equal(asked.length, 1);
+  assert.equal(await press(4, "Hank"), null, "the key still says Dr. Funkenstein: Spotify starts it instead");
+  assert.equal(asked.length, 1, "nothing pressed");
+  assert.equal(await press(3), "ok");
 });

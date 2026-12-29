@@ -34,7 +34,8 @@ import { parseEndless } from "./endless.js";
 import { fallbackDevice, parseRoomDevices } from "./room.js";
 import { station } from "./station.js";
 import { askDjOn } from "./toollist.js";
-import { beforeSearch, playNow, playNowMode, playNowPlaces, readPlayNow, sayFor } from "./playnow.js";
+import { beforeSearch, playNow, playNowMode, readPlayNow, sayFor } from "./playnow.js";
+import { playNowPlacesNow } from "./playnow-start.js";
 import { catalogFor, throttledUntil } from "./services.js";
 
 export const ALEXA_WINDOW_MS = 150 * 1000;
@@ -477,11 +478,11 @@ export async function alexaPlayNow(body, env, heard, { now = Date.now(), catalog
   }
 
   if (await throttledUntil(env)) return { ...heard, kind: "play-now-limited", say: PLAY_NOW_LIMITED, end: true };
-  const places = playNowPlaces(parseEndless(env));
   const t0 = Date.now();
   let x;
   try {
-    x = await inTimeOrNull(playNow(words, { catalog: catalog ?? catalogFor(env, "spotify"), rooms, fallback, places }), ms);
+    x = await inTimeOrNull(playNowPlacesNow(env).then((places) =>
+      playNow(words, { catalog: catalog ?? catalogFor(env, "spotify"), rooms, fallback, places })), ms);
   } catch (e) {
     return { ...heard, kind: "play-now-failed", say: PLAY_NOW_FAILED, end: true, error: String(e?.message ?? e).slice(0, 120) };
   }

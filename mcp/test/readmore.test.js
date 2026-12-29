@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { guardianId, guardianOn, parasOf, pickPieces, pieceOf, readName } from "../readmore.js";
+import { guardianId, guardianOn, parasOf, pickPieces, pieceOf, readMore, readName, readNames } from "../readmore.js";
+import { makeEnv } from "./harness.js";
 import { renderTvPiece, renderTvRead } from "../tvpages.js";
 import { aboutView, askLink } from "../about.js";
 
@@ -77,4 +78,31 @@ test("the phone's About this song lists the pieces as links to the Guardian's ow
   assert.match(html, /Interview · The Guardian · 2011 · 9 min/);
   assert.doesNotMatch(html, /evil\.example|Not the Guardian/);
   assert.doesNotMatch(aboutView({ title: "Kiss", artist: "Prince", ask }), /Read more/);
+});
+
+test("an act with a comma in its name is asked whole first; a second artist's comma costs no call", async () => {
+  assert.deepEqual(readNames("Earth, Wind & Fire"), ["Earth, Wind & Fire", "Earth"]);
+  assert.deepEqual(readNames("Tyler, The Creator, Kali Uchis"), ["Tyler, The Creator", "Tyler"]);
+  assert.deepEqual(readNames("Crosby, Stills, Nash & Young"), ["Crosby, Stills, Nash & Young", "Crosby"]);
+  assert.deepEqual(readNames("Orgone, Fanny Franklin"), ["Orgone"]);
+  const e = { ...makeEnv(), GUARDIAN_KEY: "0123456789abcdef0123" };
+  const inner = globalThis.fetch, asked = [];
+  let down = false;
+  globalThis.fetch = async (u) => {
+    const url = new URL(String(u)); asked.push(`${url.pathname.slice(1)} ${url.searchParams.get("q")}`);
+    if (down) return new Response("busy", { status: 503 });
+    if (url.pathname === "/tags") return Response.json({ response: { status: "ok", results: url.searchParams.get("q") === '"Earth, Wind & Fire"' ? [{ id: "music/earthwindandfire", webTitle: "Earth, Wind & Fire" }] : [] } });
+    return Response.json({ response: { status: "ok", results: [{ id: "music/2016/feb/5/maurice-white", type: "article", webTitle: "Earth, Wind & Fire: how they did it", sectionId: "music",
+      webPublicationDate: "2016-02-05", fields: { wordcount: "1200" }, tags: [{ id: "tone/features" }] }] } });
+  };
+  try {
+    const got = await readMore(e, "Earth, Wind & Fire");
+    assert.equal(got.name, "Earth, Wind & Fire"); assert.equal(got.items.length, 1);
+    assert.ok(!asked.some((a) => a.endsWith('"Earth"')));
+    const n = asked.length;
+    await readMore(e, "Earth, Wind & Fire"); assert.equal(asked.length, n, "kept");
+    down = true;
+    assert.equal(await readMore(e, "Tyler, The Creator"), null);
+    assert.ok(!asked.some((a) => a.endsWith('"Tyler"')), "no answer is not a no: the shorter name is not asked in its place");
+  } finally { globalThis.fetch = inner; }
 });
