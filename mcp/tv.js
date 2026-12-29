@@ -173,9 +173,14 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
     if (p.again) { band.tone = "held"; band.ctl = { do: "again", device: String(p.device), label: `Play it again on the ${p.device}` }; }
     // THE DJ'S SCREEN AND THE DIALS STAY IN MORE (the owner, 2026-12-28): both
     // are only ways to a screen, which the DJ's own page gives at any time.
-    // Play the album and Move stay out: each starts music somewhere, and only
-    // a song that plays may do that from here.
-    if (p.dj?.key) band.more = { album: null, dj: { key: String(p.dj.key), name: String(p.dj.name || "") } };
+    // AND PLAY THE ALBUM AND MOVE (the owner, the same night: "build play the
+    // album and move while paused"), where the house can start the pause
+    // again: the paused song's album from its first song on the paused
+    // speaker, and the paused set in the room pressed, from the paused place.
+    const alb = p.again && p.songAlbum ? { uri: String(p.songAlbum.uri), name: String(p.album || ""), device: String(p.device) } : null;
+    const mdj = p.dj?.key ? { key: String(p.dj.key), name: String(p.dj.name || "") } : null;
+    if (alb || mdj) band.more = { album: alb, dj: mdj };
+    if (p.again) band.move = String(p.device);
     if (canTune && p.tune && dialsOf(String(p.tune)).length) band.tune = { dj: String(p.tune), name: String(p.dj?.name || "") };
   } else if (st === "quiet") {
     band.title = v.known ? `Nothing is playing on the ${who}` : `Nothing on Spotify on the ${who}`;
@@ -1459,7 +1464,11 @@ const TV_SCRIPT = `<script>
   }
   window.addEventListener("scroll", function () { pages(); }, { passive: true });
   function turn(d) { tvTurn(q(".ascroll"), q(".vabout .vhead"), d); setTimeout(pages, 300); }
-  function roomWord(r) { return r.disabled ? "Playing here" : ""; }
+  /* PAUSED BY THE HOUSE: the band whose round button plays it again. Move and
+     Play the album from it start the pause (2026-12-28, the owner: "build
+     play the album and move while paused"). */
+  function pausedHere() { return !!(band && band.ctl && band.ctl.do === "again"); }
+  function roomWord(r) { return r.disabled ? (pausedHere() ? "Paused here" : "Playing here") : ""; }
   function fillMove() {
     var here = band ? band.move : "";
     all(".mroom").forEach(function (r) {
@@ -1705,22 +1714,30 @@ const TV_SCRIPT = `<script>
       .catch(function () { btn.removeAttribute("aria-busy"); say("The house could not be reached. Try again."); });
   }
   /* MOVE: Spotify's own transfer to the room pressed; then this screen shows
-     that room. */
+     that room. FROM A PAUSED BAND (2026-12-28, the owner: "build play the
+     album and move while paused") the house starts the pause in the room
+     pressed, at the paused song and place, asked for with paused=1: the
+     phone's move sends none, and there a quiet house only picks the speaker.
+     A start Spotify took whose read-back failed ("sent") goes to the room too;
+     the page there reads Spotify fresh, and looks again until it plays. */
   function moveTo(btn) {
-    var name = btn.getAttribute("data-name"), slug = btn.getAttribute("data-slug"), msay = q(".msay");
+    var name = btn.getAttribute("data-name"), slug = btn.getAttribute("data-slug"), msay = q(".msay"), fromPause = pausedHere();
     if (!name || btn.getAttribute("aria-busy") === "true") return;
     btn.setAttribute("aria-busy", "true"); set(btn.querySelector(".mst"), "Moving\\u2026"); show(msay, false);
     function no(t) { btn.removeAttribute("aria-busy"); set(btn.querySelector(".mst"), ""); set(msay, t); show(msay, true); }
-    fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: "do=move&device=" + enc(name), headers: HEAD })
+    fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: "do=move&device=" + enc(name) + (fromPause ? "&paused=1" : ""), headers: HEAD })
       .then(function (r) { return r.json(); })
       .then(function (out) {
-        if (out && (out.ok || out.code === "here")) { location.replace(base + "/tv?room=" + enc(slug) + "&mv=1"); return; }
+        if (out && (out.ok || out.code === "here" || out.code === "sent")) { location.replace(base + "/tv?room=" + enc(slug) + "&mv=1"); return; }
         if (out && out.code === "quiet") { open("ctl"); say("Nothing is playing on Spotify any more, so there was nothing to move."); ask(true); return; }
+        /* The pause had ended meanwhile (an hour, or music started since). */
+        if (out && out.code === "expired") { open("ctl"); say("Nothing is paused here any more, so there was nothing to move."); ask(true); return; }
         var kind = btn.getAttribute("data-kind");
         no(out && out.code === "asleep" ? "The " + name + (kind === "phone" ? " is not in Spotify\u2019s list: a phone is only there while its Spotify app is open. Open Spotify on it and play anything for a moment, then try again."
             : kind === "wiim" ? " did not take it. It has signed off Spotify after sitting idle: press a Spotify preset on its remote, then try again."
             : " did not take it. An Echo that has sat quiet may need waking: say \u201cAlexa, play Spotify\u201d to it, then try again.")
           : out && out.code === "throttled" ? "Spotify is limiting the house for a while, so nothing was moved."
+          : out && out.code === "stuck" ? "Spotify took it, but the music is not what plays on the " + name + "."
           : "Spotify refused to move the music to the " + name + ".");
       })
       .catch(function () { no("The house could not be reached. Try again."); });
@@ -1731,17 +1748,23 @@ const TV_SCRIPT = `<script>
      menu was opened from, where the album shows as soon as it plays. */
   var NO_ALBUM = { asleep: "The speaker did not take it. It may have signed off Spotify: press one of its Spotify presets, then try again.",
     stuck: "Spotify took it, but the album is not what plays there.", failed: "The album did not start. Try again." };
+  /* From a pause, "gone" is the pause over, or the speaker on something else since (2026-12-28). */
+  var ALBUM_PAUSE_OVER = "The pause has ended, or the speaker is playing something else now, so the album was not started.";
   function albumPlay(btn) {
-    var uri = btn.getAttribute("data-uri"), dev = btn.getAttribute("data-device"), osay = q(".osay");
+    var uri = btn.getAttribute("data-uri"), dev = btn.getAttribute("data-device"), osay = q(".osay"), fromPause = pausedHere();
     if (!uri || !dev || btn.getAttribute("aria-busy") === "true") return;
     btn.setAttribute("aria-busy", "true"); set(osay, "Starting the album\\u2026"); show(osay, true);
     function no(t) { btn.removeAttribute("aria-busy"); set(osay, t); show(osay, true); }
     fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: "do=album&device=" + enc(dev) + "&album=" + enc(uri), headers: HEAD })
       .then(function (r) { return r.json(); })
       .then(function (out) {
-        if (!out || !out.ok) { no((out && (NO_ALBUM[out.code] || NO[out.code] || out.why)) || NO_ALBUM.failed); return; }
+        if (!out || !out.ok) { no((out && ((fromPause && out.code === "gone" ? ALBUM_PAUSE_OVER : "") || NO_ALBUM[out.code] || NO[out.code] || out.why)) || NO_ALBUM.failed); return; }
         btn.removeAttribute("aria-busy"); show(osay, false);
         if (view === "more") open("back");
+        /* FROM A PAUSE (2026-12-28, the owner: "build play the album and move
+           while paused"): a play, so looked for at once, and a late "Paused"
+           is not believed for a moment, as with the bar's own play (send). */
+        if (fromPause) { hold = { until: Date.now() + 3900, live: true }; ask(true); }
         setTimeout(function () { ask(true); }, 1500);
         setTimeout(function () { ask(true); }, 4000);
       })

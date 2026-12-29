@@ -1816,10 +1816,13 @@ export async function handleRequest(request, env, ctx) {
         } else if (verb === "next" || verb === "prev") {
           ({ code } = await skipOn(env, ctx, box, verb));
         } else if (verb === "move") {
-          ({ code } = await moveOn(env, box));
+          // `paused=1` (2026-12-28): the TV's and the tablet's Move from a
+          // paused band, which starts the pause in that room (moveOn).
+          ({ code } = await moveOn(env, box, { paused: form?.get("paused") === "1" }));
         } else if (verb === "album") {
           // PLAY THE ALBUM (the song menu, 2026-12-13): the playing song's
-          // album, named by the page from the house's own answer.
+          // album, named by the page from the house's own answer; since
+          // 2026-12-28 also the paused song's, from the TV's paused band.
           ({ code } = await albumOn(env, box, form?.get("album")));
           return new Response(JSON.stringify({ ok: code === "ok" || code === "sent", code }), { status: 200, headers: {
             "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });

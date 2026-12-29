@@ -10,7 +10,7 @@
 // they are the bar's alone.
 
 import { endlessAfterSkip, sleptThrough } from "./endless.js";
-import { dropPauseNote, nowAnswer, PAUSE_NOTE_KEY, PAUSE_NOTE_MS, readPauseNote, roomPlaying, shelfQueueFor } from "./now.js";
+import { dropPauseNote, helperView, nowAnswer, PAUSE_NOTE_KEY, PAUSE_NOTE_MS, readPauseNote, roomPlaying, shelfQueueFor } from "./now.js";
 import { startAlbumOnDevice, startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
 import { foldName, readReadings } from "./room.js";
 import { steerOf } from "./programs.js";
@@ -42,6 +42,12 @@ async function notePause(env, st, deviceName, boxes) {
     // An album playing as itself (Play the album, play now): its id, so the
     // bar's play starts it again at this song (2026-12-13).
     ...(/^spotify:album:[A-Za-z0-9]{22}$/.test(String(st.context?.uri ?? "")) ? { albumUri: st.context.uri } : {}),
+    // THE PAUSED SONG'S OWN ALBUM, whatever was playing it, and how many songs
+    // it holds, for Play the album in the TV's and the tablet's More while
+    // paused (the owner, 2026-12-28: "build play the album and move while
+    // paused"). Not `albumUri` above: that one says an album was playing as
+    // itself, and the bar's play reads it.
+    ...(p?.albumUri ? { songAlbum: { uri: p.albumUri, n: p.albumN || 0 } } : {}),
     // The sleeve and the album, from the same read (the owner, 2026-11-02:
     // "why does the bar not show the cover" a few minutes into a pause).
     // And the 640 (the owner, 2026-12-28: "when i pause a song why is the
@@ -71,10 +77,13 @@ async function notePause(env, st, deviceName, boxes) {
 
 // PLAY AGAIN what the bar's pause wrote down, on the speaker it was paused
 // on: a fresh start of that set from the paused song, never Spotify's resume.
-export async function playAgainOn(env, box) {
+// `anywhere` (the owner, 2026-12-28: "build play the album and move while
+// paused"): on the speaker named, whichever the pause was on. The TV's and the
+// tablet's Move while paused, which is this same fresh start in another room.
+export async function playAgainOn(env, box, { anywhere = false } = {}) {
   let code = "ok";
   const note = await readPauseNote(env);
-  if (!(note?.pid || note?.uris?.length || note?.albumUri) || fold(note.device) !== fold(box.name)) {
+  if (!(note?.pid || note?.uris?.length || note?.albumUri) || (!anywhere && fold(note.device) !== fold(box.name))) {
     code = "expired";
   } else if (!note.pid && !note.uris?.length) {
     // An album: itself again, at the paused song and its place.
@@ -135,7 +144,7 @@ export async function skipOn(env, ctx, box, verb = "next") {
 }
 
 // MOVE what plays to the speaker named: Spotify's own transfer.
-export async function moveOn(env, box) {
+export async function moveOn(env, box, { paused = false } = {}) {
   let code = "ok";
   // MOVE WHAT IS PLAYING (the owner, 2026-09-24: "Play on" in the
   // bar's panel only pointed the app at the Master Bedroom, and the
@@ -143,9 +152,18 @@ export async function moveOn(env, box) {
   // transfer, as the Spotify app does it: same song, same place, the
   // other speaker. Only while something plays; "quiet" otherwise, and
   // the tap stays what it was, the speaker for the next Play.
+  // MOVE WHAT IS PAUSED (the owner, 2026-12-28: "build play the album and
+  // move while paused"): `paused`, sent only by the TV's and the tablet's
+  // Move from a paused band, starts what the bar's pause wrote down on the
+  // speaker named, at the paused song and place: the bar's own play, in
+  // another room ("expired" when nothing is paused that can be started).
+  // Never Spotify's transfer of its own paused session, which the house does
+  // not believe. Without it, a quiet house is "quiet" as before: the phone's
+  // speaker sheet sends this verb too, and there the tap only picks.
   const envB = withBudget(env, { remaining: 10 });
   try {
     const st = await playerState(envB);
+    if ((!st?.device?.id || st.is_playing !== true) && paused) return await playAgainOn(env, box, { anywhere: true });
     if (!st?.device?.id || st.is_playing !== true) code = "quiet";
     else if (fold(st.device.name) === fold(box.name)) code = "here";
     else {
@@ -171,15 +189,31 @@ export async function moveOn(env, box) {
 // skip read it ("gone" otherwise, nothing sent): a panel minutes old must
 // not take a speaker away from Tidal, the radio or the TV (the review,
 // 2026-12-13).
+// OR WHILE THE HOUSE'S OWN PAUSE HOLDS IT (the owner, 2026-12-28: "build play
+// the album and move while paused"): Spotify playing nowhere, the bar's pause
+// note on this speaker, and its song's album the one asked for. The album then
+// takes the room as the bar's play would, unless the home helper hears that
+// speaker playing something that is not Spotify (Tidal, the radio, the TV)
+// since: a screen minutes old still never takes a speaker away from those. The
+// pause is over once the album has started.
 export async function albumOn(env, box, uri) {
   if (!/^spotify:album:[A-Za-z0-9]{22}$/.test(String(uri ?? ""))) return { code: "failed" };
   let code;
   try {
     const st = await playerState(withBudget(env, { remaining: 3 }));
-    if (!st?.device?.id || st.is_playing !== true || fold(st.device.name) !== fold(box.name)) return { code: "gone" };
+    const here = !!st?.device?.id && st.is_playing === true && fold(st.device.name) === fold(box.name);
+    if (!here && (st?.is_playing === true || !(await pausedAlbum(env, box, uri)))) return { code: "gone" };
     code = await startAlbumOnDevice(env, { uri: String(uri) }, box.name, { remaining: 10 });
+    if (!here && (code === "ok" || code === "sent")) await dropPauseNote(env);
   } catch (e) { code = sleptThrough(e) ? "asleep" : "failed"; }
   return { code };
+}
+async function pausedAlbum(env, box, uri) {
+  const note = await readPauseNote(env);
+  if (!note || fold(note.device) !== fold(box.name) || note.songAlbum?.uri !== uri) return false;
+  // No reading (no helper, or none fresh) decides nothing, as for the bar's play.
+  const heard = Object.entries((await helperView(env)).lan?.speakers ?? {}).find(([n]) => fold(n) === fold(box.name))?.[1];
+  return !(heard?.state === "play" && !/^spotify/i.test(String(heard.source ?? "")));
 }
 
 // PAUSE the speaker named, if Spotify is playing there, and write it down.

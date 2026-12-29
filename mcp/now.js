@@ -660,6 +660,11 @@ export function pausedFor(env, note) {
     ...(DJ_KEY.test(String(note.dj?.key ?? "")) ? { dj: { key: note.dj.key, name: String(note.dj.name ?? "").slice(0, 80) } } : {}),
     ...(typeof note.tune === "string" && DJ_KEY.test(note.tune) ? { tune: note.tune } : {}),
     ...(note.album ? { album: String(note.album) } : {}),
+    // The paused song's own album, for Play the album while paused (the
+    // owner, 2026-12-28: "build play the album and move while paused"): an
+    // album's id, and only one of more than one song, as while playing.
+    ...(/^spotify:album:[A-Za-z0-9]{22}$/.test(String(note.songAlbum?.uri ?? "")) && Number.isInteger(note.songAlbum.n) && note.songAlbum.n > 1
+      ? { songAlbum: { uri: note.songAlbum.uri, n: note.songAlbum.n } } : {}),
     ...(listLink(note.pid) ? { list: listLink(note.pid) } : {}),
     ...(note.preset ? { preset: note.preset } : note.from ? { from: note.from } : {}),
     again: !!((note.pid || note.uris?.length || note.albumUri) && pausableSpeaker(env, note.device)) };

@@ -10,7 +10,9 @@
 //    itself (`now`), built from the pause note and never from Spotify, and the
 //    page draws it at once. A play is looked for as soon as the house says yes.
 // 2. THE DJ'S SCREEN AND THE DIALS STAY IN MORE: the pause note keeps the DJ.
-//    Play the album and Move stay out: both start music somewhere.
+//    Play the album and Move stayed out that evening; since the owner's "build
+//    play the album and move while paused" they stay too
+//    (paused-album-move.test.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -72,7 +74,7 @@ test("1: the TV's pause is answered with the look itself, from the pause note, w
     assert.equal(b.tone, "held", "the round button plays it again");
     assert.deepEqual(b.ctl, { do: "again", device: "Pro Plus", label: "Play it again on the Pro Plus" });
     assert.equal(b.art, `${SLEEVE}-640`);
-    assert.equal(b.move, "", "nothing to move while paused");
+    assert.equal(b.move, "Pro Plus", "Move stays while paused (paused-album-move.test.js)");
     // The same band the next look gives, once Spotify has caught up.
     const look = await (await worker.fetch(new Request(`https://x.test/buttons/${KEY}/tv/now?room=pro-plus&fresh=1`), e)).json();
     assert.deepEqual(out.now.band, look.band);
@@ -126,9 +128,9 @@ test("2: the pause note's DJ goes to the bar: the DJ's screen and the dials stay
   assert.equal(paused.tune, "hank");
   assert.ok(dialsOf("hank").length > 0, "Hank has dials");
   const b = tvBand({ state: "quiet", paused }, ROOM, Date.now(), { canTune: true });
-  assert.deepEqual(b.more, { album: null, dj: { key: "hank", name: "Hank" } }, "the DJ's screen; never Play the album");
+  assert.deepEqual(b.more, { album: null, dj: { key: "hank", name: "Hank" } }, "the DJ's screen; a note without the song's album has no Play the album");
   assert.deepEqual(b.tune, { dj: "hank", name: "Hank" });
-  assert.equal(b.move, "");
+  assert.equal(b.move, "Pro Plus");
   // A house that keeps no dials: the DJ's screen only.
   assert.equal(tvBand({ state: "quiet", paused }, ROOM).tune, null);
   // A DJ with a screen and no dial that may be turned (a set that cannot be steered).
