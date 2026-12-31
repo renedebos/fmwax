@@ -56,3 +56,5 @@ fmwax is a hobby project. It is not an official WiiM product, and it is not made
 This repository is a copy, made by a script from the author's own repository. A change made here directly is not kept: please suggest it in an issue instead.
 
 MIT licence: [LICENSE](LICENSE).
+
+**Album reviews from Irie Ites.** The New Arrivals DJ reads the review feed of [Irie Ites](https://www.irieites.de), a German reggae magazine, once a week. Its terms allow private, non-commercial use. The MIT licence covers this code, not their site: to run fmwax commercially, ask Irie Ites first, or take the `reggae` source out of `mcp/arrivals-more.js`.
