@@ -1118,6 +1118,9 @@ export const GLANCE = {
 //   recent  New Arrivals, in place of years (the owner, 2026-12-05): how
 //           new, month / season (three months) / year; the year is the
 //           brief's own, two songs in three from the last three months
+//   styles  New Arrivals (the owner, 2026-12-30): not a slider but a choice,
+//           only these styles or all but these (arrivals-styles.js); its own
+//           is every style
 //   notes   a kept set's notes: short / long; its own is the house's default
 export const TUNE = {
   "dr-funkenstein": [{ id: "years", track: [1960, 1979] }, { id: "hits", stops: ["none", "few", "half"], own: "none" },
@@ -1142,7 +1145,7 @@ export const TUNE = {
     { id: "notes" }],
   "sessions": [{ id: "years", track: [1965, "now"] }, { id: "hits", stops: ["few", "half", "mostly"], own: "half" },
     { id: "same", own: "sometimes" }, { id: "drift", stops: ["close", "drift", "anywhere"], own: "anywhere" }],
-  "new-arrivals": [{ id: "recent", stops: ["month", "season", "year"], own: "year" }, { id: "hits", stops: ["few", "half", "mostly"], own: "half" },
+  "new-arrivals": [{ id: "recent", stops: ["month", "season", "year"], own: "year" }, { id: "styles" }, { id: "hits", stops: ["few", "half", "mostly"], own: "half" },
     { id: "same", own: "rarely" }, { id: "drift", stops: ["close", "drift", "anywhere"], own: "anywhere" }],
 };
 

@@ -1,3 +1,4 @@
+import { STYLES, STYLES_JS, stylesRow } from "./arrivals-styles.js";
 // Programs: a set with notes, stored whole, served as a page. (Professor
 // Programs once, when he was the only writer; he was cut, 2026-10-15.)
 //
@@ -2122,6 +2123,24 @@ body:has(textarea:focus, input[type="text"]:focus, input[type="search"]:focus, i
 .tv .sllab{display:flex;justify-content:space-between;font-size:var(--fs-12);color:var(--ink-3);margin-top:-4px}
 .tv .sllab .on{color:var(--ink);font-weight:600}
 .tv .tvhint{margin:4px 0 0;font-size:var(--fs-12);color:var(--ink-3)}
+/* STYLES (New Arrivals, 2026-12-30): chips in the sheet, real checkboxes under them. */
+.tv .stseg{display:flex;border:1.5px solid var(--rule);border-radius:999px;overflow:hidden}
+.tv .stseg label{flex:1;position:relative;cursor:pointer}
+.tv .stseg span{display:flex;align-items:center;justify-content:center;min-height:42px;font-size:var(--fs-14);font-weight:600;color:var(--ink-2)}
+.tv .stseg input,.tv .stchip input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.tv .stseg input:checked+span{background:var(--ink);color:var(--raised)}
+.tv .stchips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
+.tv .stchip{position:relative;cursor:pointer}
+.tv .stchip span{display:flex;align-items:center;gap:6px;min-height:44px;box-sizing:border-box;padding:0 13px;border:1.5px solid var(--rule);border-radius:999px;font-size:var(--fs-14);font-weight:600}
+.tv .stchip i{font-style:normal;font-weight:400;color:var(--ink-3)}
+.tv .stchip input:checked+span{background:var(--tvc);border-color:var(--tvc);color:#fff}
+.tv .stchip input:checked+span::before{content:"\\2713"}
+.tv .stchip input:checked+span i{color:#fff}
+.tv .stout .stchip input:checked+span{background:transparent;border-color:var(--rule);color:var(--ink-3);text-decoration:line-through}
+.tv .stout .stchip input:checked+span::before{content:none}
+.tv .stout .stchip input:checked+span i{color:var(--ink-3)}
+.tv .stchip input:focus-visible+span,.tv .stseg input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.tv .stseg input:focus-visible+span{outline-offset:-4px}
 .tv .tvfoot{padding:16px 18px 4px}
 .tv .tvapply{appearance:none;-webkit-appearance:none;display:flex;align-items:center;justify-content:center;width:100%;height:52px;
   border:0;border-radius:999px;background:var(--q-deep,#2C3E5C);color:var(--q-on-deep,#EEF1F6);font:inherit;font-weight:600;
@@ -4560,7 +4579,25 @@ ${SHEET_JS}(function () {
   function tuneWire(form, done) {
     if (!form || form.getAttribute("data-wired")) return; form.setAttribute("data-wired", "1");
     var rows = form.querySelectorAll(".tvrow");
+    ${STYLES_JS}
+    /* STYLES: the numbers follow How new, the line says what is picked. */
+    function paintStyles(row) {
+      var names = JSON.parse(row.getAttribute("data-names")), spans = JSON.parse(row.getAttribute("data-spans"));
+      var r = form.querySelector("input[name=recent]"), span = ["month", "season", "year"][r ? +r.value : 2], tally = spans && spans[span], bits = 0;
+      var how = row.querySelector("input[name=styles_how]:checked").value, out = row.querySelector(".tvv"), warn = row.querySelector("[data-st-warn]");
+      Array.prototype.forEach.call(row.querySelectorAll("input[name=style]"), function (c, i) {
+        if (c.checked) bits |= 1 << i;
+        c.parentNode.querySelector("i").textContent = tally ? stCount(tally, "only", 1 << i).toLocaleString("en-US") : "";
+      });
+      var say = stSay(names, tally, how, bits, span, spans && spans.year);
+      row.classList.toggle("stout", how === "out");
+      out.textContent = say.short; out.classList.toggle("ch", say.row !== "All styles");
+      warn.textContent = say.warn; warn.hidden = !say.warn;
+    }
+    var stRow = form.querySelector("[data-dial=styles]");
     function paint(row, moved) {
+      if (row === stRow) { paintStyles(row); return; }
+      if (stRow && row.getAttribute("data-dial") === "recent") paintStyles(stRow);
       var out = row.querySelector(".tvv"), ins = row.querySelectorAll("input[type=range]");
       if (row.getAttribute("data-dial") === "years") {
         var a = +ins[0].value, b = +ins[1].value, lo = +ins[0].min, hi = +ins[0].max, now = row.getAttribute("data-now");
@@ -4583,6 +4620,7 @@ ${SHEET_JS}(function () {
       Array.prototype.forEach.call(row.querySelectorAll("input[type=range]"), function (i) {
         i.addEventListener("input", function () { paint(row, i); });
       });
+      if (row === stRow) row.addEventListener("change", function () { paint(row, null); });
       paint(row, null);
     });
     var rs = form.querySelector("[data-tv-reset]");
@@ -4590,7 +4628,10 @@ ${SHEET_JS}(function () {
       e.preventDefault();
       Array.prototype.forEach.call(rows, function (row) {
         var ins = row.querySelectorAll("input[type=range]");
-        if (row.getAttribute("data-dial") === "years") { ins[0].value = ins[0].min; ins[1].value = ins[1].max; }
+        if (row === stRow) {
+          Array.prototype.forEach.call(row.querySelectorAll("input[name=style]"), function (c) { c.checked = false; });
+          row.querySelector("input[value=only]").checked = true;
+        } else if (row.getAttribute("data-dial") === "years") { ins[0].value = ins[0].min; ins[1].value = ins[1].max; }
         else ins[0].value = row.getAttribute("data-own");
         paint(row, null);
       });
@@ -10545,7 +10586,20 @@ const glanceYearsWords = (g) => !Array.isArray(g.years) ? "Any year: they pick b
 export const TV_SLIDERS = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="2"></circle><circle cx="10" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="2"></circle></svg>`;
 const TV_BACK = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
 const yearWord = (y, now) => (y >= now ? "now" : String(y));
+// New Arrivals' Styles (arrivals-styles.js): which way they count, and a chip
+// each. Without a script it is a plain set of checkboxes and still sends.
+function stylesRowForm(d) {
+  const how = d.value?.out ? "out" : "only", ids = d.value?.[how] ?? [];
+  return `
+      <div class="tvrow${how === "out" ? " stout" : ""}" data-dial="styles" role="group" aria-label="Styles" data-names="${esc(JSON.stringify(STYLES.map((s) => s.name)))}" data-spans="${esc(JSON.stringify(d.spans ?? null))}">
+        <div class="tvline"><span class="tvk">${esc(d.name)}</span><output class="tvv${ids.length ? " ch" : ""}">${esc(stylesRow(d.value))}</output></div>
+        <div class="stseg">${[["only", "Play only"], ["out", "Leave out"]].map(([v, w]) => `<label><input type="radio" name="styles_how" value="${v}"${v === how ? " checked" : ""}><span>${w}</span></label>`).join("")}</div>
+        <div class="stchips">${STYLES.map((s) => `<label class="stchip"><input type="checkbox" name="style" value="${s.id}"${ids.includes(s.id) ? " checked" : ""}><span>${esc(s.name)}<i></i></span></label>`).join("")}</div>
+        <p class="tvhint" data-st-warn hidden></p>
+      </div>`;
+}
 function tuneRow(d) {
+  if (d.id === "styles") return stylesRowForm(d);
   if (d.id === "years") {
     const [lo, hi] = d.track, [a, b] = d.value, span = hi - lo || 1;
     const moved = a !== lo || b !== hi;

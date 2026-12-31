@@ -12,6 +12,7 @@
 // are kept; a DJ with none is not in it.
 import { PERSONAS, TUNE } from "./djs.js";
 import { houseDay } from "./voice.js";
+import { cleanStyles, styleNames, stylesShort } from "./arrivals-styles.js";
 
 export const TUNING_SETTING = "DJ_TUNING";
 export const TUNING_MAX = 2000;
@@ -61,7 +62,7 @@ const STOP_NAMES = {
   recent: { month: "This month", season: "Three months", year: "The year" },
 };
 const DIAL_NAMES = { years: "Years", hits: "Hits", landmarks: "Landmarks", albums: "Albums", same: "Same artist",
-  mood: "Mood", career: "Career", live: "Live takes", order: "Order", notes: "Notes", drift: "Genres", recent: "How new" };
+  mood: "Mood", career: "Career", live: "Live takes", order: "Order", notes: "Notes", drift: "Genres", recent: "How new", styles: "Styles" };
 
 // A kept set's notes start on the house's default (requests.notes).
 const notesOwn = (env) => (env?.REQUEST_NOTES === "long" ? "long" : "short");
@@ -74,6 +75,8 @@ export function dialsOf(key, env = null) {
       const track = d.track.map((y) => (y === "now" ? thisYear(env) : y));
       return { id: "years", kind, name: DIAL_NAMES.years, track, open: d.track[1] === "now" };
     }
+    // Not a slider: which styles (arrivals-styles.js).
+    if (d.id === "styles") return { id: "styles", kind, name: DIAL_NAMES.styles };
     const stops = d.id === "same" ? SAME : d.id === "notes" ? NOTES : d.stops;
     const own = d.id === "notes" ? notesOwn(env) : d.own;
     const name = d.id === "stay" ? `Stay in ${d.in}` : DIAL_NAMES[kind];
@@ -93,6 +96,9 @@ export function cleanTuning(key, raw, env = null) {
       if (!Number.isInteger(a) || !Number.isInteger(b) || a > b || a < d.track[0] || b > d.track[1]) continue;
       if (a === d.track[0] && b === d.track[1]) continue;
       out.years = [a, top];
+    } else if (d.id === "styles") {
+      const picked = cleanStyles(v);
+      if (picked) out.styles = picked;
     } else if (d.stops.includes(v) && v !== d.own) out[d.id] = v;
   }
   return out;
@@ -171,6 +177,21 @@ const RECENT = {
   month: "HOW NEW: this month. Only albums that came out in the last 31 days, every song; check each one's `released`.",
   season: "HOW NEW: three months. Only albums that came out in the last three months, every song; check each one's `released`.",
 };
+// STYLES (New Arrivals, the owner, 2026-12-30: "get new arrivals to play only
+// within one or a selection of genres"). The house cuts the arrivals slice by
+// it (arrivals.js); no machine can hear a style, so the fence is in words. A
+// list run dry stays inside the fence: a second song off an album first.
+function stylesWords(v) {
+  if (v.out) {
+    return `STYLES: no ${styleNames(v.out, "or")}. Not one song in ${v.out.length > 1 ? "those styles" : "that style"}, on any batch; an act who only touches ` +
+      `${v.out.length > 1 ? "one of them" : "it"} may stay with a song that is not. The brief's spread runs across the styles left.`;
+  }
+  const many = v.only.length > 1;
+  return `STYLES: only ${styleNames(v.only)}. A fence: every song is truly ${many ? "in one of these" : "in this style"}, going by the song and not only the act. ` +
+    "The brief's six styles an hour, its quarter-of-a-set limit and its rule on two in a row from one style give way, and a GENRES line moves only inside the fence. " +
+    `${many ? "Share the set about evenly between them where the new albums allow. " : ""}` +
+    "Leave out a song whose style you cannot tell. When the arrivals run short, search for more new albums in the fence, then take a second song from an album already used; never go outside it to fill a set.";
+}
 const RECENT_DAYS = { month: 31, season: 92 };
 function lineFor(d, v) {
   switch (d.id) {
@@ -198,6 +219,7 @@ function lineFor(d, v) {
       : "ORDER: mixed, not in order: the fence's records side by side for contrast, never two from one year in a row.";
     case "drift": return DRIFT[v] ?? null;
     case "recent": return RECENT[v] ?? null;
+    case "styles": return stylesWords(v);
     default: return null; // notes: the Ask form's default, nothing to curate by
   }
 }
@@ -231,6 +253,7 @@ export function tuningSummary(env, key, values = null) {
   return dialsOf(key, env).filter((d) => t[d.id] !== undefined).map((d) => {
     const v = t[d.id];
     if (d.id === "years") return `${v[0]}–${v[1]}`;
+    if (d.id === "styles") return stylesShort(v);
     if (d.id === "stay") return v === "only" ? `only ${d.in}` : v === "mostly" ? `mostly ${d.in}` : `wandering from ${d.in}`;
     return SHORT[d.kind]?.[v] ?? v;
   }).join(", ");
@@ -273,6 +296,13 @@ export function tuningFromForm(key, form, env = null) {
       if (/^\d{4}$/.test(a) && /^(\d{4}|now)$/.test(b)) raw.years = [Number(a), d.open && b === drawn ? "now" : b];
       continue;
     }
+    // The styles as the phone's chips send them (each picked one a "style")
+    // and as the TV's field does ("jazz,blues"), with which way they count.
+    if (d.id === "styles") {
+      const ids = [...(form?.getAll?.("style") ?? []).map(String), ...get("styles").split(",")].map((x) => x.trim()).filter(Boolean);
+      if (ids.length) raw.styles = { [get("styles_how") === "out" ? "out" : "only"]: ids };
+      continue;
+    }
     const v = get(d.id);
     if (!v) continue;
     raw[d.id] = /^\d$/.test(v) ? d.stops[Number(v)] : v;
@@ -285,5 +315,6 @@ export function tuneDials(env, key) {
   const t = tuningOf(env, key);
   return dialsOf(key, env).map((d) => d.id === "years"
     ? { ...d, value: t.years ? yearsAt(t.years, d) : d.track, now: thisYear(env) }
+    : d.id === "styles" ? { ...d, value: t.styles ?? null }
     : { ...d, value: d.stops.indexOf(t[d.id] ?? d.own), ownAt: d.stops.indexOf(d.own) });
 }

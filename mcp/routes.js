@@ -79,6 +79,7 @@ import {
 } from "./shelf.js";
 import { VOICE_TOOLS, VOICE_WRITERS, askDjOn, listStamp, voiceFunctions, voiceWriterCall, writerKindFor } from "./toollist.js";
 import { callTool } from "./tools.js";
+import { arrivalsCounts } from "./arrivals.js";
 import { TUNING_SETTING, dialsOf, tuneDials, tuningFromForm, tuningOf, tuningSummary, tuningWith } from "./tuning.js";
 import { activateProgram, emitRequestEvent, fireRoutine } from "./writes.js";
 import { aboutStop, aboutView, askLink, assistantOf } from "./about.js";
@@ -257,6 +258,15 @@ export function storyAsk(env, act, title, ctx, now = Date.now()) {
   const p = artistNote(env, act, { title }).catch(() => null);
   if (ctx?.waitUntil) ctx.waitUntil(p);
   return p;
+}
+
+// A DJ's dials for a Tune page. New Arrivals' Styles carry how many new albums
+// each has (arrivals.js); nobody else's page asks for them.
+async function tuneDialsFull(env, key) {
+  const dials = tuneDials(env, key);
+  if (!dials.some((d) => d.id === "styles")) return dials;
+  const spans = await arrivalsCounts(env);
+  return dials.map((d) => (d.id === "styles" ? { ...d, spans } : d));
 }
 
 // A SONG'S FACTS, GENIUS AND EXTRA, as About this song shows them: the TV's
@@ -3092,7 +3102,7 @@ export async function handleRequest(request, env, ctx) {
       try { stT = cfgT?.mode === "live" ? await endlessLoad(env) : null; } catch { stT = null; }
       const runsLeft = cfgT ? (stT?.day === houseDay(env, Date.now()) ? Math.max(0, cfgT.dailyRuns - (stT.runs ?? 0)) : cfgT.dailyRuns) : 0;
       return roomPage(renderTvTune({ touch, base, room, dj: { key: slugKey, name: who.name }, action: `${base}/${slugKey}/tune`,
-        dials: tuneDials(env, slugKey), runsLeft }));
+        dials: await tuneDialsFull(env, slugKey), runsLeft }));
     }
     // WHAT IS PLAYING, FOR A PAGE THAT WENT OUT WITHOUT IT (2026-09-12). The
     // presets page draws first when Spotify is slow and asks here after; the
@@ -4413,13 +4423,13 @@ export async function handleRequest(request, env, ctx) {
       // DJ is the one playing (their preset, the guest DJ, their set on the
       // requests preset) and Save otherwise, with the day's runs left. Only
       // where the house keeps settings, which the dials live in.
-      const tuneHere = env.HOUSE && !dj.archiveOnly && dialsOf(slugKey).length ? (() => {
+      const tuneHere = env.HOUSE && !dj.archiveOnly && dialsOf(slugKey).length ? await (async () => {
         const said = url.searchParams.get("tune");
         const runsLeft = endlessCfg ? (doc?.day === houseDay(env, Date.now())
           ? Math.max(0, endlessCfg.dailyRuns - (doc.runs ?? 0)) : endlessCfg.dailyRuns) : 0;
         return { action: `${base}/${slugKey}/tune`, name: dj.name, field: dj.colour?.field ?? null,
           mode: endless?.playing || onThisButton ? "apply" : "save", runsLeft,
-          dials: tuneDials(env, slugKey), summary: tuningSummary(env, slugKey) || null,
+          dials: await tuneDialsFull(env, slugKey), summary: tuningSummary(env, slugKey) || null,
           open: said === "open", said: said && said !== "open" ? said : null };
       })() : null;
       return roomPage(renderDjRoom({
@@ -4521,7 +4531,7 @@ export async function handleRequest(request, env, ctx) {
         try { stV = cfgV?.mode === "live" ? await endlessLoad(env) : null; } catch { stV = null; }
         const runsLeft = cfgV ? (stV?.day === houseDay(env, Date.now()) ? Math.max(0, cfgV.dailyRuns - (stV.runs ?? 0)) : cfgV.dailyRuns) : 0;
         return new Response(tuneForm({ action: `/buttons/${key}/${slugKey}/tune`, name: who.name, field: who.colour?.field ?? null,
-          mode: url.searchParams.get("mode") === "save" ? "save" : "apply", runsLeft, dials: tuneDials(env, slugKey) }, { panel: true }), {
+          mode: url.searchParams.get("mode") === "save" ? "save" : "apply", runsLeft, dials: await tuneDialsFull(env, slugKey) }, { panel: true }), {
           // The room's headers (the locks review, 2026-10-25): the panel's
           // script inserts this, and opened on its own it is held to the
           // room's CSP and frames like any page.

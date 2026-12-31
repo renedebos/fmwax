@@ -1641,6 +1641,9 @@ export async function endlessWatch(env, now = Date.now(), retry = true) {
       if (got?.styles !== undefined) {
         say(arriving.button, got.failed ? "arrivals-failed" : "arrivals", `the styles of ${got.styles} acts read from their pages (${got.found} named)` +
           `${got.left ? `, ${got.left} to go` : ""}${got.failed ? "; Wikipedia stopped answering, tried again in an hour" : ""}`);
+      } else if (got?.source) {
+        say(arriving.button, got.ok ? "arrivals" : "arrivals-failed", got.ok ? `${got.source} read: ${got.albums} albums`
+          : `${got.source} could not be read (${got.why}); tried again in six hours`);
       } else if (got?.ok) say(arriving.button, "arrivals", `the list of ${got.year}'s albums read again: ${got.albums} albums`);
       else if (got) say(arriving.button, "arrivals-failed", `the list of ${got.year}'s albums could not be read again (${got.why}); the copy kept stands`);
     } catch { /* the next look tries again */ }

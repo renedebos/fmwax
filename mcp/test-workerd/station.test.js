@@ -700,6 +700,11 @@ describe("the rule check's tables against the real binding", () => {
       await state.storage.put("arrivals:styles", { g, miss: {} });
       await state.storage.put("arrivals:2026", { at: NOW, rows });
       await state.storage.put("arrivals:2025", { at: NOW, rows: [["2025-12-20", "Z", "Old", "", ""]] });
+      // The other lists (arrivals-more.js), as just read.
+      for (const id of ["hiphop:2025", "reggae"]) await state.storage.put(`arrivals:more:${id}`, { at: NOW, rows: [] });
+      await state.storage.put("arrivals:more:hiphop:2026", { at: NOW, rows: Array.from({ length: 1100 }, (_, i) => [`2026-${String(1 + (i % 11)).padStart(2, "0")}-12`,
+        `Rapper ${i}`, `A Mixtape With a Title ${i}`, "hip-hop", "Self-released", `Rapper ${i}`, "hiphop"]) });
+      await state.storage.put("arrivals:more:world", { at: NOW, rows: [["2026-11-30", "King Ayisoba", "Pure Confusion", "world music", "Mais Um", "", "world"]] });
     });
     const call = async (op, args) => (await stub.fetch("https://station/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, args }) })).json();
     const got = await call("arrivals-slice", { now: NOW, seed: "job-1", words: "only jazz", recent: "season", avoid: ["Act 0 — A Song"] });
@@ -708,8 +713,20 @@ describe("the rule check's tables against the real binding", () => {
     expect(got.slice.albums.filter((l) => l.endsWith("· Jazz")).length).toBe(30);
     expect(got.slice.note).toMatch(/in the last three months, read today/);
     // An album with no genre written takes its act's styles, kept beside the list.
+    // The listener's Styles (arrivals-styles.js), and the Tune page's counts.
+    const fenced = await call("arrivals-slice", { now: NOW, seed: "job-5", fence: { only: ["jazz"] } });
+    expect(fenced.slice.albums.length).toBeGreaterThan(0);
+    expect(fenced.slice.albums.every((l) => /jazz|style unknown/i.test(l))).toBe(true);
+    const counts = await call("arrivals-counts", { now: NOW });
+    expect(counts.spans.year.reduce((n, t) => n + t[2], 0)).toBeGreaterThan(0);
     const blues = await call("arrivals-slice", { now: NOW, seed: "job-2", words: "some blues" });
-    expect(blues.slice.albums.filter((l) => l.endsWith("· delta blues, country blues")).length).toBe(30);
+    // Thirty of the style, and what the six left over happen on.
+    expect(blues.slice.albums.filter((l) => l.endsWith("· delta blues, country blues")).length).toBeGreaterThanOrEqual(30);
+    // The other lists stand beside it: a world album for an African ask, rappers for hip-hop.
+    const african = await call("arrivals-slice", { now: NOW, seed: "job-3", words: "african" });
+    expect(african.slice.albums.some((l) => l.startsWith("by 2026-11-30 · King Ayisoba · Pure Confusion"))).toBe(true);
+    const rap = await call("arrivals-slice", { now: NOW, seed: "job-4", words: "only hip-hop" });
+    expect(rap.slice.albums.filter((l) => l.includes("Rapper ")).length).toBe(30);
     expect(await call("arrivals-refresh", { now: NOW + 1000 })).toEqual({ ok: true, did: null });
   });
 

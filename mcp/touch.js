@@ -112,6 +112,7 @@ html.touch .tlist{gap:1rem}
 html.touch .trow{grid-template-columns:3rem minmax(0,1fr) 3rem;grid-template-areas:"k k k" "m s p";height:auto;row-gap:.125rem}
 html.touch .trow .tk{grid-area:k}html.touch .trow .tval{grid-area:k;justify-self:end;white-space:nowrap}
 html.touch .trow .step[data-step="-1"]{grid-area:m}html.touch .trow .sl{grid-area:s}html.touch .trow .step[data-step="1"]{grid-area:p}
+html.touch .stgrid{grid-template-columns:repeat(3,minmax(0,1fr))}html.touch .stbar{flex-wrap:wrap;row-gap:.5rem}
 html.touch .tfoot{flex-wrap:wrap}
 /* THE SHELF, FAVORITES, THE DJs: four across. */
 html.touch .sgrid,html.touch .dgrid{grid-template-columns:repeat(4,minmax(0,1fr))}

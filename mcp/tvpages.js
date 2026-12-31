@@ -23,6 +23,7 @@
 import { esc, SHAPE_LABELS, spkWords, talkScript } from "./programs.js";
 import { TV_ARROWS_JS, TV_BASE_CSS, TV_I_BACK } from "./tv.js";
 import { touchClass, touchHead, touchJs } from "./touch.js";
+import { STYLES, STYLES_JS, stylesRow } from "./arrivals-styles.js";
 
 const HEAD = (title, css, touch = false) => `<!doctype html>
 <html lang="en"${touchClass(touch)}>
@@ -211,6 +212,31 @@ main.tvt form{height:100%;margin:0;display:flex;flex-direction:column;gap:.625re
 .tval.ch{color:var(--focus)}
 .tfoot{display:flex;align-items:center;gap:1rem;flex:0 0 auto}
 .tfine{margin:0;flex:1;font-size:.9375rem;color:var(--ink-3)}
+/* STYLES (New Arrivals, design A, 2026-12-30): a row among the sliders, and a
+   screen of tiles in the same form, so nothing moved here is lost. */
+.srow{display:grid;grid-template-columns:9rem minmax(0,1fr) auto;align-items:center;gap:.875rem;height:3.5rem}
+.srow .tval{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main.tvt form.picking>:not(.tstyles),main.tvt form:not(.picking)>.tstyles{display:none}
+.tstyles{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:.625rem}
+.stbar{display:flex;align-items:center;gap:1rem;flex:0 0 auto}
+.stbar p{margin:0;font-size:.9375rem;color:var(--ink-3)}
+.stseg{display:flex;gap:.375rem;flex:0 0 auto}
+.stseg button{height:2.5rem;padding:0 1.125rem;border-radius:999px;border:.125rem solid var(--rule);background:transparent;color:var(--ink-2);font:inherit;font-size:1rem;font-weight:700;white-space:nowrap;cursor:pointer}
+.stseg button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--ground)}
+.stgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.625rem;flex:1 1 auto;align-content:start;padding-top:.25rem}
+.stile{box-sizing:border-box;display:flex;align-items:center;gap:.5rem;height:4.25rem;padding:0 .875rem;border:.125rem solid var(--rule);border-radius:1rem;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.stile b{flex:1;font-size:1.0625rem;font-weight:700;line-height:1.15}
+.stile i{font-style:normal;font-size:.9375rem;color:var(--ink-3)}
+.stile[aria-pressed=true]{background:var(--q-deep);border-color:var(--q-deep);color:var(--q-on-deep)}
+.stile[aria-pressed=true] i{color:var(--q-on-deep)}
+.stile[aria-pressed=true] b::before{content:"\\2713\\00a0"}
+.out .stile[aria-pressed=true]{background:transparent;border-color:var(--rule);color:var(--ink-3)}
+.out .stile[aria-pressed=true] b{text-decoration:line-through}
+.out .stile[aria-pressed=true] b::before{content:none}
+.out .stile[aria-pressed=true] i{color:var(--ink-3)}
+.tstyles .stile:focus,.tstyles .stile:focus i{color:var(--on-focus)}
+.stsay{margin:0;flex:1;font-size:1.0625rem;font-weight:600;color:var(--ink)}
+.stsay span{display:block;font-weight:400;font-size:1rem;color:var(--focus)}
 .pill.apply{height:3rem;padding:0 1.5rem;font-size:1.0625rem;font-weight:700;background:var(--q-deep);border-color:var(--q-deep);color:var(--q-on-deep)}`;
 
 const pct = (v, lo, hi) => (hi === lo ? 0 : ((v - lo) / (hi - lo)) * 100).toFixed(2);
@@ -242,12 +268,77 @@ function slider({ label, name, lo, hi, value, own, labels = null, now = 0, other
       </div>`;
 }
 
+// STYLES on the TV (arrivals-styles.js): the row on Tune, and the screen of
+// tiles it opens. `d.value` { only } or { out } or null; `d.spans` the counts.
+function stylesTv(d, djName, touch) {
+  const how = d.value?.out ? "out" : "only", ids = d.value?.[how] ?? [];
+  const row = `
+      <div class="srow"><span class="tk">${esc(d.name)}</span><output class="tval${ids.length ? " ch" : ""}" data-st-row>${esc(stylesRow(d.value))}</output><button type="button" class="pill" data-st-open>Choose styles ›</button></div>`;
+  const screen = `
+    <section class="tstyles${how === "out" ? " out" : ""}" aria-label="Styles for ${esc(djName)}" data-names="${esc(JSON.stringify(STYLES.map((s) => s.name)))}" data-spans="${esc(JSON.stringify(d.spans ?? null))}">
+      <input type="hidden" name="styles" value="${esc(ids.join(","))}"><input type="hidden" name="styles_how" value="${how}">
+      <header class="thead"><button type="button" class="pill" data-st-back>${TV_I_BACK}Back</button><h1>Styles for ${esc(djName)}</h1><span class="gap"></span><button type="button" class="pill" data-st-all>All styles</button></header>
+      <div class="stbar"><div class="stseg">${[["only", "Play only"], ["out", "Leave out"]].map(([v, w]) => `<button type="button" data-st-how="${v}" aria-pressed="${v === how}">${w}</button>`).join("")}</div><p data-st-hint></p></div>
+      <div class="stgrid">${STYLES.map((s) => `<button type="button" class="stile" data-st="${s.id}" aria-pressed="${ids.includes(s.id)}"><b>${esc(s.name)}</b><i></i></button>`).join("")}</div>
+      <footer class="tfoot"><p class="stsay" role="status" data-st-say></p><button type="button" class="pill apply" data-st-done>Done</button></footer>
+    </section>`;
+  return { row, screen, press: touch ? "Tap" : "Press" };
+}
+const STYLES_TV_JS = (press) => `
+  /* STYLES: the tiles write the form's own fields; Apply sends them with the
+     sliders. Back (the button, or the remote's, by the history) and Done both
+     return to Tune with what is picked. */
+  var st = main.querySelector(".tstyles");
+  var stSync = function () {}, stReset = function () {};
+  if (st) (function () {
+    ${STYLES_JS}
+    var names = JSON.parse(st.getAttribute("data-names")), spans = JSON.parse(st.getAttribute("data-spans"));
+    var tiles = Array.prototype.slice.call(st.querySelectorAll("[data-st]")), fIds = st.querySelector('[name="styles"]'), fHow = st.querySelector('[name="styles_how"]');
+    var opener = main.querySelector("[data-st-open]"), row = main.querySelector("[data-st-row]"), was = "";
+    function on(el) { return el.getAttribute("aria-pressed") === "true"; }
+    function span() { var i = main.querySelector('input[name="recent"]'); return ["month", "season", "year"][i ? Number(i.value) : 2]; }
+    function bits() { return tiles.reduce(function (n, t, i) { return on(t) ? n | (1 << i) : n; }, 0); }
+    stSync = function () {
+      var how = fHow.value, sp = span(), tally = spans && spans[sp], say = stSay(names, tally, how, bits(), sp, spans && spans.year);
+      st.classList.toggle("out", how === "out");
+      Array.prototype.forEach.call(st.querySelectorAll("[data-st-how]"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-st-how") === how)); });
+      tiles.forEach(function (t, i) { t.querySelector("i").textContent = how === "out" && on(t) ? "left out" : tally ? stCount(tally, "only", 1 << i).toLocaleString("en-US") : ""; });
+      st.querySelector("[data-st-hint]").textContent = (how === "out" ? "${press} a style to leave it out" : "${press} the styles you want") +
+        (tally ? " \u00b7 numbers are new albums, " + (sp === "month" ? "this month" : sp === "season" ? "the last three months" : "the last twelve months") : "");
+      var p = st.querySelector("[data-st-say]"); p.textContent = say.line;
+      if (say.warn) { var w = document.createElement("span"); w.textContent = say.warn; p.appendChild(w); }
+      fIds.value = tiles.filter(on).map(function (t) { return t.getAttribute("data-st"); }).join(",");
+      row.textContent = say.row; row.classList.toggle("ch", say.row !== "All styles");
+    };
+    stReset = function () { tiles.forEach(function (t) { t.setAttribute("aria-pressed", "false"); }); fHow.value = "only"; stSync(); };
+    function show(open) {
+      form.classList.toggle("picking", open);
+      window.scrollTo(0, 0);
+      if (open) { was = fHow.value + fIds.value; (tiles.filter(on)[0] || tiles[0]).focus(); }
+      else (was !== fHow.value + fIds.value ? main.querySelector(".tfoot .apply[type=submit]") : opener).focus();
+    }
+    function leave() { if (history.state && history.state.styles) history.back(); else show(false); }
+    window.addEventListener("popstate", function () { var open = !!(history.state && history.state.styles); if (open !== form.classList.contains("picking")) show(open); });
+    if (history.state && history.state.styles) history.replaceState(null, "");
+    main.addEventListener("click", function (ev) {
+      var t = ev.target && ev.target.closest ? ev.target.closest("button") : null; if (!t) return;
+      if (t === opener) { history.pushState({ styles: 1 }, ""); show(true); }
+      else if (t.hasAttribute("data-st-back") || t.hasAttribute("data-st-done")) leave();
+      else if (t.hasAttribute("data-st-all")) { tiles.forEach(function (x) { x.setAttribute("aria-pressed", "false"); }); stSync(); }
+      else if (t.hasAttribute("data-st-how")) { fHow.value = t.getAttribute("data-st-how"); stSync(); }
+      else if (t.hasAttribute("data-st")) { t.setAttribute("aria-pressed", String(!on(t))); stSync(); }
+    });
+    stSync();
+  })();`;
+
 // `dials` as tuning.js's tuneDials gives them; `action` the Tune route. The
 // TV's Tune is only offered while that DJ plays, so it always applies (the
 // route keeps the dials and says so when the DJ has stopped meanwhile).
 export function renderTvTune({ base, room = null, dj, action, dials = [], runsLeft = 0, touch = false }) {
   const back = `${base}/tv${room ? `?room=${encodeURIComponent(room.slug)}` : ""}`;
+  const styles = dials.find((d) => d.id === "styles"), stv = styles ? stylesTv(styles, dj.name, touch) : null;
   const rows = dials.map((d) => {
+    if (d.id === "styles") return stv.row;
     if (d.id === "years") {
       const [lo, hi] = d.track, [a, b] = d.value;
       return slider({ label: "From the year", name: "years_from", lo, hi, value: a, own: lo, now: d.now, other: b }) +
@@ -267,7 +358,7 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
     <p class="tsubl">${touch ? "Drag a slider, or tap − and +" : "Press − or + to move a slider"} · <i class="ring" aria-hidden="true"></i>marks ${esc(dj.name)}'s own · changes start after this song</p>
     <div class="tlist">${rows}
     </div>
-    <footer class="tfoot"><p class="tfine">${esc(fine)}</p><button type="submit" class="pill apply">Apply after this song</button></footer>
+    <footer class="tfoot"><p class="tfine">${esc(fine)}</p><button type="submit" class="pill apply">Apply after this song</button></footer>${stv ? stv.screen : ""}
   </form>
 </main>
 <script>
@@ -307,7 +398,7 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
     if (inp.name === "years_from") hi = Math.min(hi, year("years_to"));
     if (inp.name === "years_to") lo = Math.max(lo, year("years_from"));
     inp.value = String(Math.max(lo, Math.min(hi, Math.round(v))));
-    rows().forEach(draw);
+    rows().forEach(draw);${stv ? " stSync();" : ""}
   }
   main.addEventListener("click", function (ev) {
     var t = ev.target && ev.target.closest ? ev.target : null; if (!t) return;
@@ -316,7 +407,7 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
        DJ run, one press from Back). */
     if (t.closest("[data-reset]")) {
       rows().forEach(function (row) { field(row).value = String(num(row, "data-own")); });
-      rows().forEach(draw); return;
+      rows().forEach(draw);${stv ? " stReset();" : ""} return;
     }
     var b = t.closest("[data-step]");
     if (b) {
@@ -332,20 +423,20 @@ export function renderTvTune({ base, room = null, dj, action, dials = [], runsLe
     }
   });
   var form = main.querySelector("form");
-  var apply = main.querySelector(".pill.apply"), applyWords = apply ? apply.textContent : "";
+  var apply = main.querySelector(".pill.apply[type=submit]"), applyWords = apply ? apply.textContent : "";
   form.addEventListener("submit", function (ev) {
     if (form.getAttribute("data-sent")) { ev.preventDefault(); return; }
     form.setAttribute("data-sent", "1");
     if (apply) apply.textContent = "Sending\u2026";
   });
   window.addEventListener("pageshow", function (ev) { if (ev.persisted) { form.removeAttribute("data-sent"); if (apply) apply.textContent = applyWords; } });
-  function home() { return main.querySelector('.step[data-step="1"]') || main.querySelector("a.pill"); }
+  function home() { return ${stv ? 'form.classList.contains("picking") ? main.querySelector(".stile") : ' : ""}main.querySelector('.step[data-step="1"]') || main.querySelector("a.pill"); }
   document.addEventListener("keydown", function (ev) {
     var dir = TV_DIRS[ev.key]; if (!dir || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     var was = document.activeElement;
     setTimeout(function () { if (document.activeElement === was) tvMove(main, dir, home); }, 0);
   });
-  rows().forEach(draw);
+  rows().forEach(draw);${stv ? STYLES_TV_JS(stv.press) : ""}
   var el = home(); if (el) el.focus();
 })();
 </script>

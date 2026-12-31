@@ -1647,7 +1647,7 @@ export class StationLedger {
     // THE ARRIVALS LIST (arrivals.js): Wikipedia's albums of the year, read,
     // kept and sliced here, where there is the CPU to read 690 KB of wikitext;
     // a Worker's request has 10 ms. The read is this object's own fetch.
-    if (op === "arrivals-slice" || op === "arrivals-refresh") {
+    if (op === "arrivals-slice" || op === "arrivals-refresh" || op === "arrivals-counts") {
       try {
         return Response.json(await arrivalsOp(this.state.storage, (u, init) => fetch(u, init), op, args, now,
           { after: (work) => { try { this.state.waitUntil(work); } catch { /* it runs on its own fetches */ } } }));
@@ -1994,7 +1994,7 @@ export function stationStub(env) {
 // known read lets them go, so a page that writes reads its own write.
 const ONCE_OPS = new Set(["endless-get", "helper-get"]);
 const READ_OPS = new Set([...ONCE_OPS, "endless-peek", "endless-list", "list", "voice-day", "fav-has", "fav-read", "calls", "kv-ops",
-  "kv-count", "count-many"]);
+  "kv-count", "count-many", "arrivals-counts"]);
 export async function station(env, op, args = {}, opts = {}) {
   const once = env?.__once;
   if (once && !READ_OPS.has(op)) for (const k of ONCE_OPS) once.delete(k);

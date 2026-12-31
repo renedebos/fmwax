@@ -20,9 +20,10 @@ test("every DJ with dials is a DJ, and every dial stays inside what the owner ch
     assert.ok(PERSONAS[key], `${key} is a DJ`);
     for (const d of dialsOf(key)) {
       if (d.id === "years") { assert.ok(d.track[0] < d.track[1]); continue; }
+      if (d.id === "styles") { assert.equal(key, "new-arrivals"); continue; }
       assert.ok(d.stops.includes(d.own), `${key}'s ${d.id} has its own stop among its stops`);
     }
-    assert.ok(dials.length >= 3 && dials.length <= 4, `${key} has three or four dials`);
+    assert.ok(dials.length >= 3 && dials.length <= (key === "new-arrivals" ? 5 : 4), `${key} has three or four dials, New Arrivals its Styles besides`);
   }
   // The owner's word, 2026-10-23: Dr. Funkenstein may go up to half.
   assert.deepEqual(dialsOf("dr-funkenstein").find((d) => d.id === "hits").stops, ["none", "few", "half"]);

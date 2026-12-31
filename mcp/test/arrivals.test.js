@@ -114,6 +114,11 @@ function makeStore() {
   const kept = new Map();
   return { kept, get: async (k) => structuredClone(kept.get(k)), put: async (k, v) => { kept.set(k, structuredClone(v)); } };
 }
+// The three other lists (arrivals-more.js) as just read: their own tests are
+// in arrivals-more.test.js.
+const moreRead = async (store, at = NOW) => {
+  for (const id of ["hiphop:2026", "hiphop:2025", "world", "reggae"]) await store.put(`arrivals:more:${id}`, { at, rows: [] });
+};
 const table = (rows) => `{| class="wikitable"\n${rows.map(([d, a, t, g, l, p]) => {
   const m = new Date(`${d}T00:00:00Z`);
   return `|-\n! scope="row" | ${m.toLocaleString("en-US", { month: "long", timeZone: "UTC" })}<br>${m.getUTCDate()}\n| ${p ? `[[${p}|${a}]]` : a}\n| ''${t}''\n| ${g}\n| ${l}\n|`;
@@ -404,6 +409,7 @@ test("an act's styles keep an album out only when that is what the act mostly is
 
 test("the upkeep does one piece of work a run: a year due first, else the styles, and never two runs at once", async () => {
   const store = makeStore();
+  await moreRead(store, NOW + 9 * DAY);
   const sp = installFetch({});
   const list = Array.from({ length: 20 }, (_, i) => row("2026-11-10", `Act ${i}`, `Album ${i}`, "", "L", `Act ${i}`));
   const w = wikipedia({ "List of 2026 albums": table(list), "List of 2025 albums": table([row("2025-12-20", "Z", "Old", "Pop")]) }, () => BOX("| genre = [[Soul music|Soul]]"));
@@ -440,6 +446,12 @@ test("only New Arrivals gets a slice, and the house builds the list for its firs
     // The list is the station object's: the Worker holds no copy of it.
     assert.equal(await env.PROGRAMS.get("arrivals:2026"), null);
     // The watch's look: nothing due while the copy is fresh, one year read again after a week.
+    // (The three other lists are not to be had here: asked once each, then left alone.)
+    for (let i = 0; i < 4; i++) {
+      const more = await arrivalsWatch(env, NOW + DAY);
+      assert.equal(more?.ok, false);
+      assert.ok(more.source && more.why === "not read");
+    }
     const heard = w.heard.length;
     assert.equal(await arrivalsWatch(env, NOW + DAY), null);
     assert.equal(w.heard.length, heard);
@@ -454,6 +466,7 @@ test("only New Arrivals gets a slice, and the house builds the list for its firs
 
 test("the object's two ops, and anything else refused", async () => {
   const store = makeStore();
+  await moreRead(store);
   const sp = installFetch({});
   const w = wikipedia((title) => (title === "List of 2026 albums" ? table(LIST.filter((r) => r[0].startsWith("2026")))
     : title === "List of 2025 albums" ? table([row("2025-12-20", "Z", "Old")]) : null));
@@ -544,10 +557,12 @@ test("its brief: the last twelve months, the list first, never a reissue, across
   assert.match(b, /no artist more than once an hour/);
 });
 
-test("its four dials: how new in place of the years, hits, same artist, genres", () => {
+test("its dials: how new in place of the years, its styles, hits, same artist, genres", () => {
   const dials = dialsOf("new-arrivals");
   assert.deepEqual(dials.map((d) => [d.name, d.labels, d.own]), [
     ["How new", ["This month", "Three months", "The year"], "year"],
+    // A choice, not a slider: its own tests are in arrivals-styles.test.js.
+    ["Styles", undefined, undefined],
     ["Hits", ["A few", "Half", "Mostly"], "half"],
     ["Same artist", ["Any", "Sometimes", "Rarely"], "rarely"],
     ["Genres", ["Close", "Drift", "Anywhere"], "anywhere"],
