@@ -297,7 +297,7 @@ async function songInfo(env, { isrc = "", ms = 0, title = "", artist = "", album
   // facts, never beside them: both ask MusicBrainz, a call a second.
   let extra = null;
   if (t && a && mainTextOf(facts, genius).length < THIN) {
-    try { extra = await songExtra(env, { title: t, artist: a }); } catch { extra = null; }
+    try { extra = await songExtra(env, { title: t, artist: a, album: String(album).slice(0, 200) }); } catch { extra = null; }
   }
   return { facts, genius, extra };
 }

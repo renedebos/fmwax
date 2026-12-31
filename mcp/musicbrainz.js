@@ -257,6 +257,7 @@ export function recordingFacts(rec) {
 // length, and drawn as text.
 const SONG_INC = "artist-rels+place-rels+area-rels+work-rels+work-level-rels+url-rels+releases+release-groups";
 const SONG_DEADLINE_MS = 10000;
+const DIRECT_MS = 5000;
 const SONG_KEEP_S = 90 * 86400, SONG_NONE_S = 14 * 86400, SONG_MISS_S = 900;
 const WRITES = ["writer", "composer", "lyricist"];
 const plainAlbum = (r) => r?.status === "Official" && r?.["release-group"]?.["primary-type"] === "Album" &&
@@ -471,6 +472,81 @@ export async function artistArticle(env, name, { title = "", acts = {}, deadline
   return { ...w, artist: mbText(artist.name, 120) };
 }
 
+// THE ARTIST'S ARTICLE WITHOUT MUSICBRAINZ (2026-12-31), for when it does
+// not answer. Two ways, by how much the name itself says:
+//   1. A name of two words or more: Wikidata, which says in a line who each
+//      entry of that name is ("American jazz pianist"). One music act of the
+//      very name: its article. (The owner, the same night: Christian Sands
+//      had no story, since his page did not name the album just out; new
+//      albums seldom are, and New Arrivals plays nothing else.)
+//   2. A one-word name ("Fine", "Low"), or one that several music acts have:
+//      the article must also name the album playing, or else the song,
+//      somewhere in its text. Wikipedia's own search checks that, a phrase
+//      at a time. A one-word album or song proves too little ("Gold"), one
+//      named like the act proves nothing. Two articles that pass: null.
+// Either way the article's title or Wikidata's name is the very name asked
+// ("Ace (band)" counts as Ace) and its opening reads as music. null when
+// there is none; undefined when a site did not answer.
+const MUSIC_LINE = new RegExp(`${MUSIC_WORDS.source}|\\b(music|musical|jazz|rock|rapper|percussionist|violinist|cellist|flautist|harpist|keyboardist|multi-instrumentalist|recording artist|bandleader|conductor)\\b`, "i");
+// { title } the one act's article (null: it has none), { several: true }, or
+// {} for no music act of the name. undefined: no answer.
+async function actOnWikidata(env, name, k, deadline) {
+  const get = async (params) => {
+    const r = await subrequest(env, `https://www.wikidata.org/w/api.php?${new URLSearchParams({ ...params, format: "json" })}`,
+      { ...WIKI_H, signal: AbortSignal.timeout(leftOf(deadline)) });
+    return silent(r) ? undefined : r.ok ? r.json() : {};
+  };
+  try {
+    const found = await get({ action: "wbsearchentities", search: name, language: "en", type: "item", limit: "10" });
+    if (!found) return undefined;
+    const acts = (Array.isArray(found.search) ? found.search : []).filter((h) => /^Q\d{1,12}$/.test(h?.id ?? "") &&
+      [h.label, h.match?.text].some((n) => nameKey(n) === k) && MUSIC_LINE.test(String(h.description ?? "")) &&
+      !/\b(album|song|single|ep|film|episode|record label|festival|magazine)\b(?! (?:score )?(?:composer|director|producer|actor|writer))/i.test(String(h.description ?? "")));
+    if (acts.length !== 1) return acts.length ? { several: true } : {};
+    if (Date.now() > deadline - 1000) return undefined;
+    const q = acts[0].id, got = await get({ action: "wbgetentities", ids: q, props: "sitelinks", sitefilter: "enwiki" });
+    return got ? { title: got.entities?.[q]?.sitelinks?.enwiki?.title ?? null } : undefined;
+  } catch (e) { if (e?.budgetExhausted) throw e; return undefined; }
+}
+export async function artistArticleDirect(env, name, { title = "", album = "", deadlineMs = DIRECT_MS } = {}) {
+  if (!artistLookupOn(env)) return null;
+  const asked = String(name ?? "").replace(/["\\\s]+/g, " ").trim().slice(0, 120), k = nameKey(asked);
+  if (!k) return null;
+  const proofs = [cleanAlbum(album), bareTitle(title)].map(luceneWords)
+    .filter((v, i, all) => v.split(" ").length > 1 && nameKey(v) !== k && all.indexOf(v) === i);
+  const deadline = Date.now() + deadlineMs;
+  let silentAct = false;
+  if (asked.split(" ").length > 1) {
+    const act = await actOnWikidata(env, asked, k, deadline);
+    if (act?.title) {
+      const w = await wikiSummary(env, act.title, deadline);
+      if (w === undefined) return undefined;
+      return w && MUSIC_WORDS.test(w.text) ? { ...w, artist: asked } : null;
+    }
+    // The one act of the name has no article: another's would be wrong.
+    if (act?.title === null) return null;
+    silentAct = act === undefined;
+  }
+  for (const proof of proofs) {
+    if (Date.now() > deadline - 1000) return undefined;
+    let hits;
+    try {
+      const r = await subrequest(env, `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(`intitle:"${asked}" "${proof}"`)}&srlimit=10&format=json&formatversion=2`,
+        { ...WIKI_H, signal: AbortSignal.timeout(leftOf(deadline)) });
+      if (silent(r)) return undefined;
+      hits = r.ok ? (await r.json())?.query?.search ?? [] : [];
+    } catch (e) { if (e?.budgetExhausted) throw e; return undefined; }
+    // "(album)" and "(song)" pages carry the act's name when it named a record.
+    const same = hits.map((h) => String(h?.title ?? "")).filter((t) => nameKey(t.replace(/\s*\([^)]*\)$/, "")) === k && !/\((?:[^)]* )?(album|song|ep|single|soundtrack|film|discography)\)$/i.test(t));
+    if (same.length > 1) return null;
+    if (!same.length) continue;
+    const w = await wikiSummary(env, same[0], deadline);
+    if (w === undefined) return undefined;
+    return w && MUSIC_WORDS.test(w.text) ? { ...w, artist: mbText(w.title.replace(/\s*\([^)]*\)$/, ""), 120) } : null;
+  }
+  return silentAct ? undefined : null;
+}
+
 // AN ACT SPOTIFY NAMES TWICE (2026-12-20, the owner: "God Can" by "The
 // Staples aka The Staple Singers" had an empty About this song). Every
 // source is asked by the artist's name, and none knows that one: the
@@ -626,6 +702,20 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
       else if (albumWiki) facts = { writers: [], recorded: null, place: null, live: false, released: null, album: null, wiki: null, albumWiki, byName: true };
     }
   } catch { answered = false; }
+  // MUSICBRAINZ DID NOT ANSWER: THE ALBUM'S ARTICLE FROM WIKIPEDIA ITSELF
+  // (2026-12-31, the owner: Sleaford Mods' "The Good Life" had Guardian
+  // pieces and nothing from Wikipedia, which has the album and the band;
+  // MusicBrainz was refusing two calls in three). Its own few seconds, since
+  // the asking above may have used all of its own. Kept for hours, not
+  // months: the writers and dates are still to come.
+  if (!answered && !old) {
+    const sp = cleanAlbum(spotifyAlbum);
+    const w = sp && !COLLECTION.test(sp) ? await albumBySearch(env, sp, artist, Date.now() + DIRECT_MS).catch(() => null) : null;
+    if (w) {
+      facts = { writers: [], recorded: null, place: null, live: false, released: null, album: null, wiki: null, albumWiki: { ...w, album: sp }, byName: true };
+      answered = soon = true;
+    }
+  }
   // Asked again and not answered (MusicBrainz busy): what was kept stands.
   if ((!answered || (soon && !facts?.albumWiki)) && old) return old;
   // Nothing found while a source was down is not "nobody knows it".

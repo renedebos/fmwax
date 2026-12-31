@@ -439,7 +439,7 @@ PLAYLIST_ALIASES = '{{aliasesJson}}'
 #                           (toollist.js AGENT_TOOLS). openssl rand -hex 32.
 #   OPENAI_API_KEY          only with the Talk page: the Worker mints each
 #                           voice session with it and the phone never sees it.
-#   LASTFM_KEY              optional: a free Last.fm API key, the DJs'
+#   LASTFM_KEY              optional (paid since 2026-12): a Last.fm API key, the DJs'
 #                           look_up_artist (lastfm.js). Unset, it is not listed.
 
 # The Worker's schedule: the endless DJ's watch (every ten minutes).

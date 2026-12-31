@@ -19,7 +19,7 @@
 // when a source did not answer. A house with no LASTFM_KEY has the
 // Wikipedia half alone.
 import { wideSlug } from "./endless.js";
-import { artistArticle } from "./musicbrainz.js";
+import { artistArticle, artistArticleDirect } from "./musicbrainz.js";
 import { artistLookupOn, lastfmOn, programsKV, subrequest } from "./services.js";
 
 export const THIN = 300;
@@ -128,7 +128,7 @@ export async function lastfmSongText(env, { title, artist }, { keptOnly = false 
 // `title`, the song playing, tells apart acts of one name (artistArticle).
 // Kept as `artistnote2:` since that rule (2026-11-23): what was kept under
 // the old key could be another act of the name.
-export async function artistNote(env, artist, { title = "" } = {}) {
+export async function artistNote(env, artist, { title = "", album = "" } = {}) {
   const names = namesOf(artist);
   if (!names.length) return null;
   // SEVERAL ACTS OF ONE NAME (2026-12-24: two Nirvanas shared one story): the
@@ -146,8 +146,15 @@ export async function artistNote(env, artist, { title = "" } = {}) {
         if (got === undefined) { unanswered = true; break; }
         if (got) { w = { name: got.artist || n, text: got.text, from: "wikipedia", wiki: got.title }; break; }
       }
+      // MusicBrainz did not answer: Wikipedia itself, by a stricter rule.
+      // Half an answer, so kept for hours and then asked properly.
+      for (const n of unanswered ? names : []) {
+        const got = await artistArticleDirect(env, n, { title, album });
+        if (got === undefined) continue;
+        if (got) { w = { name: got.artist || n, text: got.text, from: "wikipedia", wiki: got.title }; break; }
+      }
     }
-    if (w && w.text.length >= THIN) return w;
+    if (w && w.text.length >= THIN) return unanswered ? { ...w, soon: true } : w;
     if (lastfmOn(env)) {
       for (const n of w ? [w.name] : names) {
         const j = await lastfm(env, "artist.getInfo", { artist: n });
@@ -181,10 +188,10 @@ export async function artistNoteKept(env, artist, { title = "" } = {}) {
 
 // What is added under a thin song: { song, artist }, or null for neither.
 // `keptOnly`: from what the house keeps, with nobody asked.
-export async function songExtra(env, { title, artist }, { keptOnly = false } = {}) {
+export async function songExtra(env, { title, artist, album = "" }, { keptOnly = false } = {}) {
   const [song, about] = await Promise.all([
     lastfmSongText(env, { title, artist }, { keptOnly }).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
-    (keptOnly ? artistNoteKept(env, artist, { title }) : artistNote(env, artist, { title })).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
+    (keptOnly ? artistNoteKept(env, artist, { title }) : artistNote(env, artist, { title, album })).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
   ]);
   return song || about ? { song: song ?? null, artist: about ?? null } : null;
 }

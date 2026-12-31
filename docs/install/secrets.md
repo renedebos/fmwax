@@ -194,9 +194,10 @@ this does the same.
 **Last.fm for the DJs** (2026-10-18, `mcp/lastfm.js`) — the curator's `look_up_artist`:
 who Last.fm's listeners play alongside an artist, and their songs by
 listening, read by the Worker and kept 90 days in KV (`lastfm:<artist>`).
-Needs `LASTFM_KEY`: a free API key from last.fm/api/account/create (an app
-name and a line of description; no callback). Free, no billing. Push it with
-`wrangler secret put LASTFM_KEY`. Without it, `look_up_artist` carries no
+Needs `LASTFM_KEY`: an API key from last.fm/api/account/create (an app name
+and a line of description; no callback). Since 2026-12-01 a key is reported
+to need a paid Last.fm Pro subscription; the house works without one. Push it
+with `wrangler secret put LASTFM_KEY`. Without it, `look_up_artist` carries no
 Last.fm part, and the per-request notes don't mention it.
 
 **Genius for the songs** (2026-11-16, `mcp/genius.js`): a song's producers
