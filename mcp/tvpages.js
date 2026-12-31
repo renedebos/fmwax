@@ -544,7 +544,9 @@ a.ritem{display:flex;align-items:center;gap:1.25rem;padding:.875rem 1.25rem;bord
 .rqr svg{display:block;width:100%;height:100%}
 .rcw{max-width:32rem}
 .rct{margin:0 0 1rem;font-size:1.875rem;font-weight:800;line-height:1.2}
-.rcp{margin:0;font-size:1.25rem;line-height:1.5;color:var(--ink-2)}`;
+.rcp{margin:0;font-size:1.25rem;line-height:1.5;color:var(--ink-2)}
+.rwho{margin:0 0 1.375rem;max-width:54rem;font-family:Newsreader,Georgia,serif;font-size:1.3125rem;line-height:1.4;color:var(--ink)}
+.rwait+.rfoot{margin-top:.5rem}`;
 
 // `song` and `songQ` (its query words) ride every link, so the list stays
 // the one for the song it was opened from. `find` is where the song stands
@@ -622,6 +624,103 @@ export function renderTvRead({ base, room = null, name = "", items = [], song = 
      the answer's words, until the pieces are here. */
   if (main.querySelector("[data-wait]")) setTimeout(function () { location.replace(location.href.replace(/&fc=[a-z-]+/, "")); }, 60000);
   var el = home(); if (el) el.focus();
+})();
+</script>
+${touchJs(touch)}</body>
+</html>
+`;
+}
+
+// ABOUT THE ARTIST (readfind.js, its note; the canvas "About the artist", A;
+// the owner, 2026-12-30: "build the About Fine row and artist screen"). One
+// screen an artist, the same from any of their songs: who this is (the
+// house's story of the act from Wikipedia or Last.fm, cut to an opening,
+// else the curator's own two or three sentences, each under whose words they
+// are), every piece held about them, and the artist's own search. `song` and
+// `songQ` ride every link, as on Read more: the search is filed under the
+// song the screen was opened from. `art` is artistState's answer; `until`
+// the day a resting search may be asked again, in words.
+const STORY_MAX = 600;
+const opening = (text) => {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= STORY_MAX) return t;
+  const cut = t.slice(0, STORY_MAX), end = cut.lastIndexOf(". ");
+  return end > STORY_MAX * 0.4 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+};
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0] ?? "");
+export function renderTvArtist({ base, room = null, name = "", items = [], song = null, songQ = "", art = null, story = null, until = "", said = "", touch = false }) {
+  const rq = room ? `room=${encodeURIComponent(room.slug)}&` : "";
+  // Back is the menu the screen was opened from (`v=more`, tv.js), on the
+  // artist's row; the song's own screen when the song has changed since.
+  const back = `${base}/tv?${rq}v=more`;
+  const at = `${base}/tv/artist?${rq}${songQ || `a=${encodeURIComponent(name)}`}`;
+  let n = 0;
+  const f = (extra = "") => `data-f="r${n}"${n++ === 0 ? " data-home" : ""}${extra}`;
+  const row = (it) => `
+    <a class="ritem" ${f()} href="${esc(`${at}&id=${encodeURIComponent(it.id)}`)}">` +
+    `<span class="rk">${esc(it.kind)}</span><span class="rw"><span class="rt">${esc(it.title)}</span>` +
+    `<span class="rm">${esc(["The Guardian", it.year, it.min ? `${it.min} min` : ""].filter(Boolean).join(" · "))}</span></span><span class="rgo">Read ›</span></a>`;
+  const web = (it) => `
+    <a class="ritem rweb" ${f()} href="${esc(`${at}&s=${encodeURIComponent(it.slug)}&x=${it.ix}`)}">` +
+    `<span class="rk">${esc(it.kind)}</span><span class="rw"><span class="rt">${esc(it.title)}</span>` +
+    `<span class="rm">${esc(it.line)}</span></span><span class="rgo">Phone ›</span></a>`;
+  const pieces = art?.pieces ?? [], held = items.length + pieces.length;
+  const who = story?.text ? `
+  <p class="rlbl">${esc(`About ${story.name || name}, from ${story.from === "wikipedia" ? "Wikipedia" : "Last.fm, written by its listeners"}`)}</p>
+  <p class="rwho">${esc(opening(story.text))}</p>` : art?.who?.text ? `
+  <p class="rlbl">${esc(`Who this is · the curator’s words${art.who.sources?.length ? `, from ${listed(art.who.sources)}` : ""}`)}</p>
+  <p class="rwho">${esc(art.who.text)}</p>` : "";
+  const guardian = items.length ? `
+  <p class="rlbl">Read here on the TV</p>
+  <div class="rlist">${items.map(row).join("")}
+  </div>` : "";
+  const found = pieces.length ? `
+  <p class="rlbl">To read · opens on your phone</p>
+  <div class="rlist">${pieces.map(web).join("")}
+  </div>` : "";
+  const state = art?.state ?? "none";
+  const tail = state === "ask" && song?.title ? `
+  <form class="rask" method="post" action="${esc(base)}/readfind"><input type="hidden" name="t" value="${esc(song.title)}">` +
+    `<input type="hidden" name="a" value="${esc(song.artist)}"><input type="hidden" name="al" value="${esc(song.album ?? "")}">` +
+    `<input type="hidden" name="room" value="${esc(room?.slug ?? "")}"><input type="hidden" name="scope" value="artist">` +
+    `<button type="submit" class="pill" ${f()}>${esc(held ? `Find more about ${name}` : `Find articles about ${name}`)}</button>` +
+    `<span class="rhint">The curator searches by name, albums and label. A few minutes.</span></form>`
+    : state === "asked" ? `
+  <p class="rwait" data-wait>${esc(`The curator is searching ${held ? "for more about" : "the web for"} ${name}. A few minutes: this page looks again by itself.`)}</p>`
+    : state === "rest" ? `
+  <p class="rwait">${esc(held ? `The curator looked again and found nothing new. That is all there is about ${name} for now: ${held} piece${held === 1 ? "" : "s"}.`
+    : `The curator searched the web and found nothing worth listing about ${name}.`)}</p>${until ? `
+  <p class="rfoot">${esc(`You can ask again from ${until}.`)}</p>` : ""}`
+    : !held && !who ? `
+  <p class="rfoot">${esc(`Nothing to read about ${name} yet.`)}</p>` : "";
+  return `${HEAD(`About ${name}, on the TV`, READ_CSS, touch).replace("family=Archivo:wght@400;600;700;800&display=swap", "family=Archivo:wght@400;600;700;800&family=Newsreader:opsz,wght@6..72,400&display=swap")}
+<main class="tvr">
+  <header class="rhead"><a class="pill" data-f="back" href="${esc(back)}">${TV_I_BACK}Back</a><h1>${esc(`About ${name}`)}</h1><span class="gap"></span>` +
+    `${touch ? "" : `<p class="rhint">Up and down to choose · OK to open</p>`}</header>${said ? `
+  <p class="rsaid" role="status">${esc(said)}</p>` : ""}${who}${guardian}${found}${tail}${items.length ? `
+  <p class="rfoot">Guardian articles courtesy of Guardian News &amp; Media Ltd. The music keeps playing while you read.</p>` : ""}
+</main>
+<script>
+(function () {
+  var main = document.querySelector("main.tvr"); if (!main) return;
+  ${TV_ARROWS_JS}
+  function home() { return main.querySelector("[data-home]") || main.querySelector("a.pill"); }
+  document.addEventListener("keydown", function (ev) {
+    var dir = TV_DIRS[ev.key]; if (!dir || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    var was = document.activeElement;
+    setTimeout(function () { if (document.activeElement === was) tvMove(main, dir, home); }, 0);
+  });
+  var form = main.querySelector("form.rask");
+  if (form) form.addEventListener("submit", function (ev) {
+    if (form.getAttribute("data-sent")) { ev.preventDefault(); return; }
+    form.setAttribute("data-sent", "1"); form.querySelector("button").textContent = "Asking…";
+  });
+  /* A search is waiting: the page asks for itself again each minute, without
+     the answer's words, until the pieces are here. */
+  if (main.querySelector("[data-wait]")) setTimeout(function () { location.replace(location.href.replace(/&fc=[a-z-]+/, "")); }, 60000);
+  var el = home(); if (el) el.focus();
+  /* Opened on its first row, it shows from its top: who this is leads. */
+  window.scrollTo(0, 0);
 })();
 </script>
 ${touchJs(touch)}</body>

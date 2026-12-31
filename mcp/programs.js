@@ -4665,7 +4665,12 @@ ${SHEET_JS}(function () {
       "&uri=" + encodeURIComponent(c.getAttribute("data-uri") || "") + "&slug=" + encodeURIComponent(c.getAttribute("data-slug") || "") + "&al=" + encodeURIComponent(c.getAttribute("data-al") || "") +
       "&isrc=" + encodeURIComponent(c.getAttribute("data-isrc") || "") + "&ms=" + encodeURIComponent(c.getAttribute("data-ms") || "");
     note("");
-    fetch(bar.getAttribute("data-base") + "/about" + q, { cache: "no-store" })
+    /* WHAT THE HOUSE KEEPS FIRST (the owner, 2026-12-30: "do the same for
+       the phone's about view"): kept=1 is the view from the house's own
+       records and comes at once; the full view, which waits on the open
+       databases the first time a song is looked up, is asked for behind it
+       (below). A press used to show nothing until those had answered. */
+    fetch(bar.getAttribute("data-base") + "/about" + q + "&kept=1", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("no view"); return r.text(); })
       .then(function (html) {
         if (aboutShut) aboutShut();
@@ -4687,7 +4692,8 @@ ${SHEET_JS}(function () {
            here the next time the view is opened. */
         /* MORE FROM WIKIPEDIA (2026-12-13, as the TV's): the rest of the
            article's story, from the TV's own door, asked only when pressed. */
-        var wb = box.querySelector("[data-wikimore]"), wbox = box.querySelector("[data-wikimore-box]");
+        function wikiWire(scope) {
+        var wb = scope.querySelector("[data-wikimore]"), wbox = scope.querySelector("[data-wikimore-box]");
         if (wb && wbox) wb.addEventListener("click", function () {
           if (wb.disabled) return; wb.disabled = true; wb.textContent = "Loading\u2026";
           fetch(bar.getAttribute("data-base") + "/tv/song?more=1&w=" + encodeURIComponent(wb.getAttribute("data-w") || "") +
@@ -4705,6 +4711,8 @@ ${SHEET_JS}(function () {
             })
             .catch(function () { wb.disabled = false; wb.textContent = "Try Wikipedia again"; });
         });
+        }
+        wikiWire(box);
         var fb = box.querySelector("[data-readfind]"), fsay = box.querySelector("[data-readfind-say]");
         if (fb) fb.addEventListener("click", function () {
           if (fb.disabled) return; fb.disabled = true;
@@ -4717,6 +4725,28 @@ ${SHEET_JS}(function () {
             })
             .catch(function () { if (fsay) fsay.textContent = "That did not reach the house. Try again."; fb.disabled = false; });
         });
+        /* THE REST, WHEN IT COMES: what the full view brings takes its place
+           here, while this view is still the one open: the song facts, in
+           the "Looking up this song" line's place, and the Guardian's list.
+           What is already shown stays as it is, and so does an article
+           opened with More from Wikipedia. */
+        fetch(bar.getAttribute("data-base") + "/about" + q, { cache: "no-store" })
+          .then(function (r) { return r.ok ? r.text() : ""; })
+          .catch(function () { return ""; })
+          .then(function (whole) {
+            if (!box.parentNode) return;
+            var look = box.querySelector("[data-ab-look]"); if (look) look.parentNode.removeChild(look);
+            if (!whole) return;
+            var tmp = document.createElement("div"); tmp.innerHTML = whole;
+            var nf = tmp.querySelector(".nbabf"), of = box.querySelector(".nbabf"), grown = of && of.querySelector("[data-wikimore-box]");
+            if (nf && !(of && (of.innerHTML === nf.innerHTML || (grown && grown.firstChild)))) {
+              if (of) of.parentNode.replaceChild(nf, of);
+              else { var after = box.querySelector(".nbabw") || box.querySelector(".nbabsong"); after.parentNode.insertBefore(nf, after.nextSibling); }
+              wikiWire(nf);
+            }
+            var nr = tmp.querySelector("[data-ab-read]");
+            if (nr && !box.querySelector("[data-ab-read]")) { var before = box.querySelector("[data-ab-web]") || box.querySelector(".nbabask"); before.parentNode.insertBefore(nr, before); }
+          });
       })
       .catch(function () { note("That did not load \u2014 try again"); });
   }

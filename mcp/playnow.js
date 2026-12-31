@@ -567,6 +567,38 @@ export async function playNow(words, { catalog, rooms = [], fallback = null, pla
   return out;
 }
 
+// AN ARTIST BY THEIR OWN ID, NOT BY A NAME SAID (the end of an album,
+// 2026-12-30: "More by Fine" on the TV, after Fine's "Jazz dreams"). The page
+// names the artist Spotify itself named for the album, so nothing is read and
+// nothing can be unsure: a search for the name "Fine" gave Fine Young
+// Cannibals and FINNEAS and not one song of theirs (measured that day), which
+// is why the songs are kept by the id. The bridge: their songs from one
+// search by name that are not on the album just heard, then the album's own
+// to fill it (one more call, the album as Spotify lists it). The DJ is told
+// the album too, so the right artist of that name is researched.
+// → what playNow answers, for startPlayNow.
+export async function playNowArtist({ id, name, album = null }, { catalog, places = null, device = null } = {}) {
+  let searches = 0;
+  const ask = async (fn) => { searches += 1; try { return await fn(); } catch { return null; } };
+  const dj = CARRIER.artist, place = placeOf(places, dj);
+  let songs = [];
+  if (place && !place.own) {
+    const found = (await ask(() => catalog.search(`artist:"${String(name).replace(/"/g, "")}"`, 10))) ?? [];
+    songs = ownSongs(found.filter((t) => t && (!album?.id || t.album?.id !== album.id)), id);
+    if (songs.length < BRIDGE_SONGS && album?.id) {
+      const al = await ask(() => catalog.album(album.id));
+      songs = ownSongs([...songs, ...(al?.tracks?.items ?? [])], id);
+    }
+  }
+  const out = {
+    kind: "artist", dj, place, words: album?.name ? `${name}, who made the album ${album.name}` : name, withWords: !!album?.name,
+    title: name, by: null, songs: songs.map(song), album: null, readings: null, why: null,
+    device, deviceFrom: "page", minutes: null, lengthSaid: false, searches,
+  };
+  out.say = sayFor(out);
+  return out;
+}
+
 // --------------------------------------------------------------- the sentence
 
 const djName = (key) => ROSTER[key]?.name ?? key;

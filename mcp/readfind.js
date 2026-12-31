@@ -51,11 +51,28 @@
 // house drops a repeat, and a song's view shows, under its own pieces, what
 // another song's search found about its artist (and about its album, when
 // it is the same album).
+//
+// ABOUT THE ARTIST (the owner, 2026-12-30, on Fine, a new Danish act: "i
+// wanted to know more about the artist ... i clicked on finding more and was
+// expecting it to find more articles about the artist but it failed"; the
+// canvas "About the artist", A). The TV's More has a row for the artist, and
+// its screen has a search of its own: a job that says scope "artist". The
+// curator is told to work out who the act is first and to search by their
+// names and records, not the song; for an act the house holds under five
+// pieces about (a first search could not fill its five: Fine had three),
+// shorter pieces count; and it may hand in "who this is", two
+// or three sentences from what it read, kept by artist (`readartist:<key>`)
+// and shown where the house has no story of the act from Wikipedia or
+// Last.fm. The pieces are kept under the song the search was asked from, as
+// every search's are, and the artist's screen shows them from all the songs.
+// An artist's search that brings nothing rests two weeks BY ARTIST: a song's
+// own empty round (which never knew who the act was) does not rest it.
 import { cleanSongTitle } from "./about.js";
 import { curatorKind } from "./curator-events.js";
 import { wideSlug } from "./endless.js";
 import { readName } from "./readmore.js";
-import { artistReading, fold, indexFound, readingLists } from "./readindex.js";
+import { artistKey, artistReading, fold, indexFound, pieceKey, readingLists } from "./readindex.js";
+import { artistNoteKept } from "./songextra.js";
 import { programsKV, subrequest } from "./services.js";
 import { houseDay } from "./voice.js";
 
@@ -63,11 +80,14 @@ export const FIND_MAX = 6, FIND_SONG_MAX = 15, FIND_OPEN_MAX = 3, FIND_DAY_MAX =
 export const ALSO_MAX = 12;
 const ALSO_READ = 36, HELD_TOLD = 40, HANDED_MAX = 24;
 const KEEP_S = 180 * 86400, NONE_S = 14 * 86400, JOB_S = 6 * 3600, CHECK_MS = 6000;
-const JOB = "readjob:", FOUND = "readfound:", DAY = "readfind:day", NEWS = "readfind:news";
+const JOB = "readjob:", FOUND = "readfound:", DAY = "readfind:day", NEWS = "readfind:news", ARTIST = "readartist:";
+const ARTIST_SHOWN = 30, SHORT_UNDER = 5, WHO_MIN = 40, WHO_MAX = 400;
 const NEWS_S = 30 * 60;
 
 export const ABOUTS = ["song", "album", "artist"];
-export const KINDS = ["interview", "feature", "video", "audio"];
+// "review" and "news" since 2026-12-30: an artist's search may bring them for
+// an act little is written about, and a review read as a "feature".
+export const KINDS = ["interview", "feature", "review", "news", "video", "audio"];
 const LANGS = { en: "English", nl: "Dutch", fr: "French", de: "German", es: "Spanish", it: "Italian", pt: "Portuguese", sv: "Swedish", da: "Danish", no: "Norwegian", ja: "Japanese" };
 
 const clean = (v, max) => String(v ?? "").replace(/<[^>]{0,400}>/g, " ").replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u2060\ufeff]/g, " ")
@@ -239,6 +259,71 @@ export async function findState(env, song, now = Date.now()) {
   return findOn(env) ? { slug, state: "ask", ...plus } : also.length ? { slug, state: "also", also } : null;
 }
 
+// THE ARTIST'S SCREEN (the note at the top). When the artist's last search
+// brought nothing, until when it rests; 0 when it does not.
+const restUntil = (art, now) => {
+  const at = Date.parse(art?.none_at ?? "");
+  return Number.isFinite(at) && now - at < NONE_S * 1000 ? at + NONE_S * 1000 : 0;
+};
+// Who this is, as the curator handed it in: plain bounded words, cut at a
+// sentence's end, and up to three sites' names. null for none worth keeping.
+function whoOf(who, sources) {
+  let text = clean(who, WHO_MAX * 3);
+  if (text.length > WHO_MAX) {
+    const cut = text.slice(0, WHO_MAX), end = cut.lastIndexOf(". ");
+    text = end >= WHO_MIN ? cut.slice(0, end + 1) : cut.endsWith(".") ? cut : "";
+  }
+  if (text.length < WHO_MIN) return null;
+  return { text, sources: (Array.isArray(sources) ? sources.slice(0, 12) : []).map((s) => clean(s, 60)).filter(Boolean).slice(0, 3) };
+}
+// What a row of the artist's screen says: a song's piece names its song.
+const artistLine = (it) => (it.about === "song" && it.song ? findLine(it).replace(/^About the song/, `About “${clean(it.song, 80)}”`) : findLine(it));
+
+// WHERE AN ARTIST STANDS, for the screen opened from `song`:
+//   { name, key, slug, n, pieces, who, state, until? }
+// `pieces`: every web piece held about them, from this song and their other
+// songs, the artist's first, then the albums', then the songs'; each with
+// the `slug` and `ix` it is kept under and its `line`; never one the owner
+// removed (`hidden`, readindex.js) and none twice. `who`: { text, sources }
+// or null. `state`: asked (a search for one of their songs is waiting), rest
+// (the artist's last search brought nothing, until `until`), ask, or none (no
+// curator, or no song to file it under). `light` skips the waiting jobs
+// (the row's count needs no state). null for no artist.
+export async function artistState(env, song, { now = Date.now(), hidden = new Set(), light = false } = {}) {
+  const name = readName(song?.artist), key = artistKey(song?.artist);
+  if (!name || !key) return null;
+  const slug = findSlug(song ?? {}), kv = programsKV(env);
+  const quiet = (p) => Promise.resolve(p).catch((e) => { if (e?.budgetExhausted) throw e; return null; });
+  const [found, lists, art, open] = await Promise.all([
+    slug ? quiet(kv.get(FOUND + slug, { type: "json" })) : null, quiet(readingLists(env, { guardian: false })),
+    quiet(kv.get(ARTIST + key, { type: "json" })), light || !findOn(env) ? [] : quiet(openJobs(kv))]);
+  const seen = heldSet([]), all = [];
+  const add = (it, s, ix, of) => {
+    if (!findUrl(it?.url) || hidden.has(pieceKey("web", it)) || seen.has(it)) return;
+    seen.add(it); all.push({ ...it, slug: s, ix, song: of ?? "" });
+  };
+  (found?.items ?? []).forEach((it, ix) => add(it, slug, ix, found.song));
+  for (const e of artistReading(lists, song.artist, now).web) if (e.slug !== slug) e.items.forEach((it, ix) => add(it, e.slug, ix, e.song));
+  const order = ["artist", "album", "song"];
+  const pieces = all.sort((a, b) => order.indexOf(a.about) - order.indexOf(b.about)).slice(0, ARTIST_SHOWN).map((it) => ({ ...it, line: artistLine(it) }));
+  const until = restUntil(art, now);
+  const state = (open ?? []).some((j) => artistKey(j.artist) === key) ? "asked" : !findOn(env) || !slug ? "none" : until ? "rest" : "ask";
+  return { name, key, slug, n: pieces.length, pieces, who: art?.who?.text ? { text: clean(art.who.text, WHO_MAX), sources: (art.who.sources ?? []).map((s) => clean(s, 60)).filter(Boolean).slice(0, 3) } : null,
+    state, ...(state === "rest" ? { until } : {}) };
+}
+async function openJobs(kv) {
+  const keys = (await kv.list({ prefix: JOB, limit: FIND_OPEN_MAX + 2 }))?.keys ?? [];
+  const recs = await Promise.all(keys.map((k) => kv.get(k.name, { type: "json" }).catch(() => null)));
+  return recs.filter((r) => r?.artist);
+}
+// What a press on the artist's screen is answered with; "" where the screen's
+// own line says it (rest, all).
+export function artistSay(code, name) {
+  if (code === "asked" || code === "more") return `Asked. The curator is searching for more about ${name}: a few minutes, then it is here.`;
+  if (code === "rest" || code === "all" || code === "found") return "";
+  return FIND_SAY[code] ?? FIND_SAY.failed;
+}
+
 // THE CAPS ARE NOT EXACT (Codex, 2026-11-22): two presses in the same
 // moment can both pass the counts, since the store has no check-and-set. In
 // one household that is a fourth waiting job or a thirteenth search, or one
@@ -252,7 +337,11 @@ export async function findState(env, song, now = Date.now()) {
 // (twelve today), no-curator, no-song, failed.
 // `ring` rings the curator with the job's name; a ring that fails leaves the
 // job for the curator's hourly look.
-export async function fileFind(env, song, { ring = null, now = Date.now() } = {}) {
+// `scope` "artist" is the press on the artist's screen: the same job with
+// the artist's own rules (the note at the top), answered `rest` while the
+// artist's last search brought nothing, within its two weeks.
+export async function fileFind(env, song, { ring = null, now = Date.now(), scope = "" } = {}) {
+  const wide = scope === "artist";
   const slug = findSlug(song);
   if (!slug) return { code: "no-song" };
   if (!findOn(env)) return { code: "no-curator" };
@@ -262,8 +351,15 @@ export async function fileFind(env, song, { ring = null, now = Date.now() } = {}
     const [found, job] = await Promise.all([kv.get(FOUND + slug, { type: "json" }), kv.get(JOB + slug, { type: "json" })]);
     if (job) return { code: "already", slug };
     const more = !!found?.items?.length;
-    if (found && !more) return { code: "found", slug };
-    if (more && (found.items.length >= FIND_SONG_MAX || (found.more_none_at && now - Date.parse(found.more_none_at) < NONE_S * 1000))) return { code: "all", slug };
+    if (wide) {
+      const key = artistKey(song.artist);
+      const art = key ? await kv.get(ARTIST + key, { type: "json" }) : null;
+      if (restUntil(art, now)) return { code: "rest", slug };
+      if (more && found.items.length >= FIND_SONG_MAX) return { code: "all", slug };
+    } else {
+      if (found && !more) return { code: "found", slug };
+      if (more && (found.items.length >= FIND_SONG_MAX || (found.more_none_at && now - Date.parse(found.more_none_at) < NONE_S * 1000))) return { code: "all", slug };
+    }
     const open = await kv.list({ prefix: JOB, limit: FIND_OPEN_MAX + 1 });
     if ((open?.keys?.length ?? 0) >= FIND_OPEN_MAX) return { code: "full", slug };
     const day = houseDay(env, now);
@@ -272,7 +368,7 @@ export async function fileFind(env, song, { ring = null, now = Date.now() } = {}
     const n = count?.day === day ? Number(count.n) || 0 : 0;
     if (n >= FIND_DAY_MAX) return { code: "cap", slug };
     rec = { at: new Date(now).toISOString(), title: clean(cleanSongTitle(song.title), 200), artist: clean(song.artist, 200),
-      ...(clean(song.album, 200) ? { album: clean(song.album, 200) } : {}), ...(more ? { more: true } : {}) };
+      ...(clean(song.album, 200) ? { album: clean(song.album, 200) } : {}), ...(more ? { more: true } : {}), ...(wide ? { scope: "artist" } : {}) };
     await kv.put(JOB + slug, JSON.stringify(rec), { expirationTtl: JOB_S });
     await kv.put(DAY, JSON.stringify({ day, n: n + 1 }), { expirationTtl: 2 * 86400 });
   } catch (e) { if (e?.budgetExhausted) throw e; return { code: "failed", slug }; }
@@ -328,14 +424,25 @@ export async function findJobs(env, now = Date.now()) {
     try { rec = await kv.get(k.name, { type: "json" }); } catch { rec = null; }
     if (!rec?.title || !rec?.artist) continue;
     const slug = k.name.slice(JOB.length);
-    let held = [];
+    let held = [], wide = {};
     try {
       lists ??= await readingLists(env);
       const own = rec.more ? await kv.get(FOUND + slug, { type: "json" }) : null;
       held = heldPieces(lists, rec.artist, slug, own, now).slice(0, HELD_TOLD).map((it) => ({ title: clean(it.title, 200), source: clean(it.source, 60), url: it.url }));
     } catch (e) { if (e?.budgetExhausted) throw e; held = []; }
+    // THE ARTIST'S OWN SEARCH: shorter pieces count for an act little is
+    // held about, and who this is is asked for once, where the house has
+    // no story of the act.
+    if (rec.scope === "artist") {
+      let who = false;
+      try {
+        const key = artistKey(rec.artist);
+        who = !!(key && (await kv.get(ARTIST + key, { type: "json" }))?.who?.text) || !!(await artistNoteKept(env, rec.artist, { title: rec.title }))?.text;
+      } catch (e) { if (e?.budgetExhausted) throw e; who = false; }
+      wide = { scope: "artist", ...(held.length < SHORT_UNDER ? { short_ok: true } : {}), ...(who ? {} : { who_wanted: true }) };
+    }
     jobs.push({ job_id: slug, song: rec.title, artist: rec.artist, album: rec.album ?? null, asked_at: rec.at ?? null,
-      ...(rec.more ? { more: true } : {}), ...(held.length ? { held } : {}) });
+      ...(rec.more ? { more: true } : {}), ...wide, ...(held.length ? { held } : {}) });
   }
   return jobs.sort((a, b) => String(a.asked_at).localeCompare(String(b.asked_at)));
 }
@@ -354,11 +461,20 @@ export const FIND_NOTE =
   "one of those in again, nor the same piece at another address, nor a reprint or copy of it: the house drops what it holds. " +
   "A job that says more: true is a listener asking for MORE after a first search of this song: look for what is left, about " +
   "the album and the artist as much as the song, and hold the same bar. For an act little is written about, nothing good is " +
-  "usually left: then hand in the empty list and the listener is told that is all. Do not lower the bar to fill a list.";
+  "usually left: then hand in the empty list and the listener is told that is all. Do not lower the bar to fill a list. " +
+  "A job that says scope: \"artist\" is a listener asking about the ARTIST, not the song: the song and album only say which act " +
+  "is meant (names are shared: be sure it is the act that recorded this song on this album). First work out who this is: their " +
+  "full or real name, other names, where they are from, their records and their label (look_up_artist and the album's own pages " +
+  "may help). Then search by those names and records, not by the song, and label each piece album or artist as it is. When the " +
+  "job says short_ok, the house holds under five pieces about them, and shorter pieces count too: a review, an album " +
+  "announcement or a news piece of about 150 words or more from a real publication (kind review or news). When the job says who_wanted, also hand in " +
+  "who: who this is, in two or three plain sentences of at most 400 characters, only facts you read in pieces you opened, with " +
+  "who_sources naming those sites; no praise and no guesses, and leave who out when you could not establish it. who may be " +
+  "handed in with an empty items list.";
 
 // save_reading: the job's pieces, checked and kept. Answers what was kept
 // and what was dropped, in words the curator can act on.
-export async function saveFind(env, { job_id, items }, { ownHost = "", now = Date.now() } = {}) {
+export async function saveFind(env, { job_id, items, who = undefined, who_sources = undefined }, { ownHost = "", now = Date.now() } = {}) {
   const slug = findSlugOk(job_id);
   if (!slug) throw new Error("save_reading needs the job_id of a reading job, as list_requests gave it.");
   const kv = programsKV(env);
@@ -397,7 +513,7 @@ export async function saveFind(env, { job_id, items }, { ownHost = "", now = Dat
     return { ok: false, kept: 0, ...(gone.length ? { gone } : {}), ...(dup ? { held: dup } : {}), note: "None of these could be kept" +
       (gone.length ? ": the addresses listed under gone did not answer (404, or no such site)" : "") +
       (dup ? `; ${dup} the house holds already (the job's held list)` : "") +
-      (Math.min(handed, HANDED_MAX) > all.length ? "; the rest were left out (not https, a site the note says to leave out, a label that is not song, album or artist, or a kind that is not interview, feature, video or audio)" : "") +
+      (Math.min(handed, HANDED_MAX) > all.length ? "; the rest were left out (not https, a site the note says to leave out, a label that is not song, album or artist, or a kind that is not interview, feature, review, news, video or audio)" : "") +
       ". The job is still open: hand in others, or an empty list if there is nothing." };
   }
   const at = new Date(now).toISOString();
@@ -414,17 +530,29 @@ export async function saveFind(env, { job_id, items }, { ownHost = "", now = Dat
   // And onto the Shelf's Reading list (readindex.js).
   // (An empty search for more is listed too: the list says when that was.)
   await indexFound(env, slug, rec);
+  // THE ARTIST'S OWN SEARCH: who this is, and when it last brought nothing,
+  // kept by artist. A round that brought pieces ends the rest.
+  const wide = job.scope === "artist", whoKept = wide ? whoOf(who, who_sources) : null;
+  if (wide) {
+    const key = artistKey(job.artist);
+    try {
+      const had = key ? await kv.get(ARTIST + key, { type: "json" }) : null;
+      const keep = whoKept ? { ...whoKept, at } : had?.who ?? null;
+      if (key) await kv.put(ARTIST + key, JSON.stringify({ at, ...(keep ? { who: keep } : {}), ...(kept.length ? {} : { none_at: at }) }), { expirationTtl: KEEP_S });
+    } catch (e) { if (e?.budgetExhausted) throw e; /* the pieces are kept; the rest is asked again */ }
+  }
   try { await kv.delete(JOB + slug); } catch { /* it runs out by itself */ }
   // THE RESULTS ARE IN (the owner, 2026-11-22): the pages show a dot for half
   // an hour, so a search need not be waited for with the view open.
   try {
-    await kv.put(NEWS, JSON.stringify({ at, slug, title: job.title, artist: job.artist, ...(job.album ? { album: job.album } : {}), n: kept.length }), { expirationTtl: NEWS_S });
+    await kv.put(NEWS, JSON.stringify({ at, slug, title: job.title, artist: job.artist, ...(job.album ? { album: job.album } : {}), n: kept.length, ...(wide ? { scope: "artist" } : {}) }), { expirationTtl: NEWS_S });
     newsKept = null;
   } catch { /* the pieces are kept; only the dot is missed */ }
   return { ok: true, kept: kept.length, ...(gone.length ? { gone, gone_note: "These did not answer and were dropped. Do not hand them in again." } : {}),
     ...(dup ? { held: dup, held_note: "The house holds these already (the job's held list): they were left out." } : {}),
     ...(Math.min(handed, HANDED_MAX) > all.length ? { left_out: Math.min(handed, HANDED_MAX) - all.length } : {}),
     ...(over > 0 ? { over, over_note: more ? "More than a song has room for, or than one search may add: the first were taken." : "More than one search may hand in: the first were taken." } : {}),
+    ...(wide && whoKept ? { who: "kept" } : wide && who != null && String(who).trim() ? { who: `left out: who needs ${WHO_MIN} to ${WHO_MAX} characters of plain words` } : {}),
     note: more ? (kept.length ? "Added under the song's pieces. The listener's pages show them now." : "Kept as nothing more: the listener is told that is all, and may ask again in two weeks.")
       : kept.length ? "Kept. The listener's pages show them now." : "Kept as nothing found: the listener is told, and the song may be asked again in two weeks." };
 }
@@ -439,7 +567,8 @@ export async function findNews(env, now = Date.now()) {
   let v = null;
   try { v = await programsKV(env).get(NEWS, { type: "json" }); } catch { return null; }
   if (!v || !findSlugOk(v.slug) || typeof v.at !== "string" || now - Date.parse(v.at) > NEWS_S * 1000) v = null;
-  else v = { at: v.at, slug: v.slug, title: clean(v.title, 200), artist: clean(v.artist, 200), ...(v.album ? { album: clean(v.album, 200) } : {}), n: Number(v.n) || 0 };
+  else v = { at: v.at, slug: v.slug, title: clean(v.title, 200), artist: clean(v.artist, 200), ...(v.album ? { album: clean(v.album, 200) } : {}), n: Number(v.n) || 0,
+    ...(v.scope === "artist" ? { scope: "artist" } : {}) };
   newsKept = { kv: env.PROGRAMS, got: now, v };
   return v;
 }

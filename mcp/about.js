@@ -147,7 +147,10 @@ export function factsView({ facts: f = null, genius: g = null, extra: x = null }
   </section>`;
 }
 
-export function aboutView({ title, artist, stop = null, page = null, dj = null, ask, read = null, find = null, facts = null, genius = null, extra = null }) {
+// `looking` (2026-12-30): this is the house's first answer, from what it
+// keeps, for a song never looked up; the full view is on its way and the
+// bar's script puts its facts in this line's place (programs.js aboutOpen).
+export function aboutView({ title, artist, stop = null, page = null, dj = null, ask, read = null, find = null, facts = null, genius = null, extra = null, looking = false }) {
   const song = cleanSongTitle(title) || "This song";
   const words = stop ? `
   <section class="nbabw">
@@ -158,7 +161,7 @@ export function aboutView({ title, artist, stop = null, page = null, dj = null, 
   </section>` : "";
   const items = Array.isArray(read?.items) ? read.items.filter((it) => /^[a-z0-9-]+(\/[a-z0-9-]+){2,8}$/.test(String(it?.id ?? ""))) : [];
   const more = items.length ? `
-  <section class="nbabr">
+  <section class="nbabr" data-ab-read>
     <p class="nbablbl">Read more about ${esc(read.name)}</p>
     <ul class="nbabrl">${items.map((it) => `
       <li><a class="nbabri" href="https://www.theguardian.com/${esc(it.id)}" target="_blank" rel="noopener noreferrer">` +
@@ -188,7 +191,7 @@ export function aboutView({ title, artist, stop = null, page = null, dj = null, 
     : find.more === "full" ? `
     <p class="nbabnote">Fifteen pieces is the most a song holds.</p>` : "";
   const web = pieces.length || stands ? `
-  <section class="nbabr">
+  <section class="nbabr" data-ab-web>
     <p class="nbablbl">More on the web</p>${pieces.length ? `
     <ul class="nbabrl">${pieces.map((it) => `
       <li><a class="nbabri" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">` +
@@ -201,7 +204,8 @@ export function aboutView({ title, artist, stop = null, page = null, dj = null, 
   const mark = /^[a-z0-9][a-z0-9-]{2,79}$/.test(String(find?.slug ?? "")) ? `<span hidden data-find-slug="${esc(find.slug)}"></span>` : "";
   return `${mark}<div class="nbabhead"><button type="button" class="nbabback" data-ab-back aria-label="Back to the song">${BACK}</button>` +
     `<h2 class="nbabt">About this song</h2></div>
-  <div class="nbabsong"><p class="nbabs1">${esc(song)}</p>${artist ? `<p class="nbabs2">${esc(artist)}</p>` : ""}</div>${words}${factsView({ facts, genius, extra })}${more}${web}
+  <div class="nbabsong"><p class="nbabs1">${esc(song)}</p>${artist ? `<p class="nbabs2">${esc(artist)}</p>` : ""}</div>${words}${factsView({ facts, genius, extra })}${looking ? `
+  <section class="nbabf" data-ab-look><p class="nbabnote" role="status">Looking up this song…</p></section>` : ""}${more}${web}
   <div class="nbabask">
     <a class="nbabgo" href="${esc(ask.href)}" target="_blank" rel="noopener noreferrer">${ASK}Ask ${esc(ask.name)} about this song${OUT}</a>
     <p class="nbabnote">${esc(ask.name)} opens with the question typed, for you to send.${ask.name === "Claude"

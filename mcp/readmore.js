@@ -120,20 +120,22 @@ async function piecesFor(env, name) {
 }
 
 // { name, items: [{ id, kind, title, year, min }] } or null (nothing to read).
-export async function readMore(env, artist) {
+// `keptOnly`: the list the house keeps, with the Guardian not asked.
+export async function readMore(env, artist, { keptOnly = false } = {}) {
   for (const name of readNames(artist)) {
-    const got = await readOne(env, name);
+    const got = await readOne(env, name, keptOnly);
     if (got !== null) return got ?? null;
   }
   return null;
 }
 // One name's list: null when there is none, undefined when the Guardian did
 // not answer.
-async function readOne(env, whole) {
+async function readOne(env, whole, keptOnly = false) {
   if (!guardianOn(env) || fold(whole).length < 2) return null;
   const kv = programsKV(env), key = `readmore:${researchSlug(whole).slice(0, 120)}`;
   try {
     const had = await kv.get(key, { type: "json" });
+    if (keptOnly) return had ? had.v ?? null : null;
     if (had) {
       // A list kept before the Shelf's Reading existed joins it once (readindex.js).
       if (had.v?.items?.length && !had.ix) {
@@ -142,6 +144,7 @@ async function readOne(env, whole) {
       return had.v ?? null;
     }
   } catch { /* asked, then */ }
+  if (keptOnly) return null;
   let v = null;
   try {
     for (const name of asked(whole)) {

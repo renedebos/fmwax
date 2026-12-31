@@ -68,15 +68,28 @@ async function lastfm(env, method, params) {
 // One kept answer: `make` gives a value, null (there is none: kept as a
 // miss) or undefined (no answer: nothing kept).
 // `at` gives the key to keep it under, when only the making tells (artistNote).
-async function kept(env, key, make, at = () => key) {
+// A SOURCE THAT DID NOT ANSWER IS LEFT ALONE FOR A QUARTER OF AN HOUR (the
+// owner's logs, 2026-12-30: Fine's story was asked for on all 15 later looks
+// at her songs, 5 to 22 s each, since "no answer" kept nothing): a short mark
+// beside the key, as a song's facts already leave one (musicbrainz.js
+// `mbmiss:`). `keptOnly`: what is kept, and nobody asked.
+const BUSY_S = 900, busyKey = (key) => `mbmiss:x-${key}`;
+async function kept(env, key, make, at = () => key, { keptOnly = false } = {}) {
   const kv = programsKV(env);
-  try { const had = await kv.get(key, { type: "json" }); if (had) return had.v ?? null; } catch { /* asked, then */ }
+  let busy = false;
+  try {
+    const [had, miss] = await Promise.all([kv.get(key, { type: "json" }), keptOnly ? null : kv.get(busyKey(key))]);
+    if (had) return had.v ?? null;
+    busy = !!miss;
+  } catch { /* asked, then */ }
+  if (keptOnly || busy) return null;
   let v;
   try { v = await make(); } catch (e) { if (e?.budgetExhausted) throw e; v = undefined; }
   // `soon`: half an answer (one source was busy), asked again in a few hours.
   const soon = !!v?.soon;
   if (soon) v = (({ soon: _, ...rest }) => rest)(v);
   if (v !== undefined) { try { await kv.put(at(), JSON.stringify({ at: Date.now(), v }), { expirationTtl: soon ? SOON_S : v ? KEEP_S : MISS_S }); } catch { /* asked again */ } }
+  else { try { await kv.put(busyKey(key), "1", { expirationTtl: BUSY_S }); } catch { /* asked again sooner */ } }
   return v ?? null;
 }
 
@@ -93,7 +106,7 @@ const bare = (t) => String(t ?? "").replace(/\s+/g, " ").trim().replace(/\s+-\s+
 const words = (v) => String(v ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, " ").trim();
 
 // { text, from: "lastfm" } or null.
-export async function lastfmSongText(env, { title, artist }) {
+export async function lastfmSongText(env, { title, artist }, { keptOnly = false } = {}) {
   const t = bare(title), a = namesOf(artist).pop();
   if (!lastfmOn(env) || !t || !a) return null;
   return kept(env, `lfsong:${wideSlug(`${a} ${t}`).slice(0, 120)}`, async () => {
@@ -104,7 +117,7 @@ export async function lastfmSongText(env, { title, artist }) {
     // the song is not about it.
     const text = tidyLastfm(j.track?.wiki?.content, SONG_MAX);
     return text && words(text).includes(words(t)) && words(t).length >= 3 ? { text, from: "lastfm" } : null;
-  });
+  }, undefined, { keptOnly });
 }
 
 // { name, text, from: "wikipedia" | "lastfm", wiki? } or null. `wiki` is the
@@ -151,11 +164,27 @@ export async function artistNote(env, artist, { title = "" } = {}) {
   return note;
 }
 
+// The story the house already keeps of an artist, without asking anyone: for
+// a reading job, which asks the curator for "who this is" only where there
+// is none (readfind.js). null for none kept, or a miss.
+export async function artistNoteKept(env, artist, { title = "" } = {}) {
+  const names = namesOf(artist);
+  if (!names.length) return null;
+  const kv = programsKV(env), key = `artistnote2:${wideSlug(names[0]).slice(0, 120)}`;
+  try {
+    const had = await kv.get(key, { type: "json" });
+    if (!had) return null;
+    if (!had.shared) return had.v ?? null;
+    return (await kv.get(`${key}:${wideSlug(bare(title))}`, { type: "json" }))?.v ?? null;
+  } catch (e) { if (e?.budgetExhausted) throw e; return null; }
+}
+
 // What is added under a thin song: { song, artist }, or null for neither.
-export async function songExtra(env, { title, artist }) {
+// `keptOnly`: from what the house keeps, with nobody asked.
+export async function songExtra(env, { title, artist }, { keptOnly = false } = {}) {
   const [song, about] = await Promise.all([
-    lastfmSongText(env, { title, artist }).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
-    artistNote(env, artist, { title }).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
+    lastfmSongText(env, { title, artist }, { keptOnly }).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
+    (keptOnly ? artistNoteKept(env, artist, { title }) : artistNote(env, artist, { title })).catch((e) => { if (e?.budgetExhausted) throw e; return null; }),
   ]);
   return song || about ? { song: song ?? null, artist: about ?? null } : null;
 }

@@ -566,7 +566,9 @@ async function songBySearch(env, title, artist, durationMs, deadline, cap) {
 // the Bravia, and the live house had made no lookup, so the TV's answers
 // carried no code): the song is found by its title and artist, and kept
 // under them.
-export async function songFacts(env, isrc, durationMs = 0, { title = "", artist = "", album: spotifyAlbum = "", deadlineMs = env?.__mbDeadlineMs ?? SONG_DEADLINE_MS } = {}) {
+// `keptOnly`: what the house keeps, with nobody asked; `undefined` when the
+// song was never looked up (null is a kept "nobody knows it").
+export async function songFacts(env, isrc, durationMs = 0, { title = "", artist = "", album: spotifyAlbum = "", deadlineMs = env?.__mbDeadlineMs ?? SONG_DEADLINE_MS, keptOnly = false } = {}) {
   if (!artistLookupOn(env)) return null;
   const code = String(isrc ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const byCode = ISRC_RE.test(code);
@@ -577,13 +579,14 @@ export async function songFacts(env, isrc, durationMs = 0, { title = "", artist 
   const key = `songfacts:${tag}`, miss = `mbmiss:song-${tag}`;
   // A song kept before the album's article (no `v`) and without an article
   // of its own is asked once more, for its album's (2026-11-17).
-  let old = null;
+  let old = null, had = false;
   try {
     const kept = await kv.get(key, { type: "json" });
     if (kept && (kept.v >= 2 || kept.facts?.wiki)) return kept.facts ?? null;
-    if (kept) old = kept.facts ?? null;
-    else if (await kv.get(miss)) return null;
+    if (kept) { old = kept.facts ?? null; had = true; }
+    else if (!keptOnly && await kv.get(miss)) return null;
   } catch { /* asked, then */ }
+  if (keptOnly) return had ? old : undefined;
   const deadline = Date.now() + deadlineMs;
   const cap = { left: 5 };
   let facts = null, answered = false, soon = false, rg = null;

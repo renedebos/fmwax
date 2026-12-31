@@ -2010,7 +2010,7 @@ export async function callTool(env, name, args, budget) {
     case "save_reading": {
       let ownHost = "";
       try { ownHost = new URL(String(env.PROGRAM_BASE_URL ?? "")).hostname; } catch { ownHost = ""; }
-      return saveFind(env, { job_id: args.job_id, items: args.items }, { ownHost });
+      return saveFind(env, { job_id: args.job_id, items: args.items, who: args.who, who_sources: args.who_sources }, { ownHost });
     }
 
     case "look_up_song": {

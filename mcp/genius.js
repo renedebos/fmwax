@@ -63,7 +63,8 @@ function ranked(list, n, all = false) {
 // The song on Genius, kept. `title` and `artist` as the speaker or Spotify
 // names them. Answers null when the house has no token or Genius does not
 // know it; throws nothing but the subrequest budget.
-export async function geniusSong(env, { title = "", artist = "" } = {}) {
+// `keptOnly`: what the house keeps, with nobody asked.
+export async function geniusSong(env, { title = "", artist = "", keptOnly = false } = {}) {
   if (!geniusOn(env)) return null;
   const t = clip(title, 200), a = clip(artist, 120);
   if (!fold(t) || !fold(a)) return null;
@@ -73,6 +74,7 @@ export async function geniusSong(env, { title = "", artist = "" } = {}) {
     const had = await kv.get(key, { type: "json" });
     if (had) return had.miss ? null : had;
   } catch { /* asked again */ }
+  if (keptOnly) return null;
   try {
     const found = await ask(env, `/search?q=${encodeURIComponent(`${fold(t)} ${a}`)}`);
     const hit = (found?.hits ?? []).map((h) => h?.result).filter((r) => r?.id && sameArtist(a, r.primary_artist?.name ?? r.artist_names)

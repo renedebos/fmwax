@@ -19,9 +19,10 @@ import { ROSTER } from "./djs.js";
 import { endlessLoad, endlessPageSteer, endlessSlots, parseEndless, playEndless, sleptThrough, NO_CURATOR } from "./endless.js";
 import { startAlbumOnDevice } from "./playback.js";
 import { parseSpeakers } from "./room.js";
-import { playNow, playNowPlaces, sayFor, spoken } from "./playnow.js";
+import { playNow, playNowArtist, playNowMode, playNowPlaces, sayFor, spoken } from "./playnow.js";
 import { catalogFor } from "./services.js";
 import { keyNames, NOT_PRESSED, wiimPress } from "./alexa-act.js";
+import { endedAlbum } from "./transport.js";
 
 // The kinds that play; the rest are said (unsure asks, none, a mood…).
 const PLAYS = ["artist", "song", "album", "genre", "era"];
@@ -156,6 +157,31 @@ export async function startPlayNow(env, x, { budget = { remaining: 40 }, press =
     case "off": return { say: "Endless DJs are off in this house, so I couldn't start it.", did };
     case "no-curator": return { say: `${NO_CURATOR}, so ${who} has no preset to play on.`, did };
     default: return { say: `I couldn't start ${what(x)}${where}.`, did };
+  }
+}
+
+// MORE BY THE ARTIST, AT AN ALBUM'S END (the owner, 2026-12-30: "shouldnt
+// there be more options like playing agian or play artist"). The TV's and
+// the tablet's row names the artist of the album the house started and the
+// speaker has just finished (albumnote.js); read fresh here, as a press is
+// (transport.js endedAlbum): "gone" when Spotify plays somewhere, the speaker
+// has moved on, or the artist is not that album's. Then play now's own start
+// by the artist's id: their songs at once on the guest DJ's preset, and the
+// DJ who carries an artist on. → { code: "ok" | "gone" | "off" | "failed", say }
+export async function startArtistAfterAlbum(env, box, uri, { catalog = null } = {}) {
+  if (playNowMode(env) !== "on") return { code: "off", say: "Playing at once is off in this house." };
+  try {
+    const after = await endedAlbum(env, box);
+    if (!after?.artist || after.artist.uri !== String(uri ?? "")) return { code: "gone", say: null };
+    const x = await playNowArtist({ id: after.artist.uri.split(":").pop(), name: after.artist.name,
+      album: { id: after.album.uri.split(":").pop(), name: after.album.name } },
+    { catalog: catalog ?? catalogFor(env, "spotify"), places: await playNowPlacesNow(env), device: box.name });
+    const out = await startPlayNow(env, x, { budget: { remaining: 40 }, press: pressFor(env, box.name) });
+    const d = out.did ?? {};
+    const ok = ["ok", "sent", "pressed"].includes(d.start) || d.put === "making";
+    return { code: ok ? "ok" : "failed", say: out.say };
+  } catch {
+    return { code: "failed", say: null };
   }
 }
 

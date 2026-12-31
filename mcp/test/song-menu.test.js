@@ -146,7 +146,7 @@ test("the TV: one More button on the band and the display, and the song's menu a
   assert.match(dis, /class="iconbtn dmove"[^>]*>[^]*?<\/button><button type="button" class="pill dmore" data-f="d-more" data-open="more" aria-label="More for this song" hidden>More<\/button><button type="button" class="pill dpre" data-f="d-presets" data-open="ctl">Home<\/button>/, "Move, More, Home");
   assert.ok(!/class="iconbtn (babout|btune|dabout|dtune)"/.test(html), "About and Tune are rows of the menu now");
   const menu = html.slice(html.indexOf('<div class="view vmore"'), html.indexOf('<div class="view vabout"'));
-  assert.deepEqual([...menu.matchAll(/class="orow (\w+)" data-f="([^"]+)"/g)].map((m) => `${m[1]}=${m[2]}`), ["oabout=o-about", "oalbum=o-album", "odj=o-dj", "otune=o-tune"]);
+  assert.deepEqual([...menu.matchAll(/class="orow (\w+)" data-f="([^"]+)"/g)].map((m) => `${m[1]}=${m[2]}`), ["oabout=o-about", "owho=o-who", "oalbum=o-album", "oartist=o-artist", "oret=o-ret", "odj=o-dj", "otune=o-tune"]);
   assert.ok(menu.includes('<button type="button" class="orow oabout" data-f="o-about" data-open="about" hidden><b>About this song</b>') && menu.includes('data-album hidden><b>Play the album</b>'));
   assert.ok(!/spotify\.com/i.test(menu), "a TV has no Spotify app to open");
   // The script: the menu remembers where it was opened from, so Back from
@@ -158,7 +158,7 @@ test("the TV: one More button on the band and the display, and the song's menu a
   // A search that came back: the dot on More, and words on the About row
   // (the owner, 2026-12-13: "add the articles are in words first").
   assert.ok(html.includes('all(".bmore,.dmore").forEach(function (el) { el.classList.toggle("news", dot); });'));
-  assert.ok(html.includes('dot ? (news.n ? "Articles are in" : "The search found nothing more") : ""'));
+  assert.ok(html.includes('dot && !wide ? (news.n ? "Articles are in" : "The search found nothing more") : ""'));
   // With nothing the menu could show, the band's button waits hidden.
   assert.match(renderTv({ base: `/buttons/${KEY}`, rooms: [PRO], room: PRO, now: { state: "quiet" } }),
     /class="iconbtn bmore" data-f="more" data-open="more" aria-label="More for this song" hidden>/);

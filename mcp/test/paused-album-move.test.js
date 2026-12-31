@@ -275,8 +275,9 @@ test("the page: Move from the paused band says paused=1, a paused room's tile sa
     assert.ok(html.includes('body: "do=move&device=" + enc(name) + (fromPause ? "&paused=1" : "")'), "only the paused band's move says so");
     assert.ok(html.includes('out.ok || out.code === "here" || out.code === "sent"'), "a start Spotify took without a read-back still goes to the room");
     assert.ok(html.includes('r.disabled ? (pausedHere() ? "Paused here" : "Playing here") : ""'));
-    assert.ok(html.includes('if (fromPause) { hold = { until: Date.now() + 3900, live: true }; ask(true); }'), "an album started from a pause is looked for at once, as the bar's play is");
+    // Since 2026-12-30 an album started again at its own end is looked for the same way (album-end.test.js).
+    assert.ok(html.includes('if (fromPause || fromEnd) { hold = { until: Date.now() + 3900, live: true }; ask(true); }'), "an album started from a pause is looked for at once, as the bar's play is");
     assert.ok(html.includes('if (out && out.code === "expired") { open("ctl"); say("Nothing is paused here any more, so there was nothing to move."); ask(true); return; }'), "a pause that ended meanwhile is said, and the screen looks again");
-    assert.ok(html.includes('fromPause && out.code === "gone" ? ALBUM_PAUSE_OVER'), "from a pause, a refused album says why in its own words");
+    assert.ok(html.includes('out.code === "gone" ? (fromEnd ? ALBUM_END_OVER : fromPause ? ALBUM_PAUSE_OVER : "")'), "from a pause, a refused album says why in its own words");
   } finally { f.restore(); }
 });

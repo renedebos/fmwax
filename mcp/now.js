@@ -9,6 +9,7 @@ import { askSet } from "./setwords.js";
 import {
   atWords, endlessNamed, findDj, guestFor, guestHolders, houseClockWords, ownPresetKeys, playingFromWords, speakerPresetFor, unseenWords,
 } from "./house.js";
+import { albumAfter, albumMayHaveEnded, readAlbumNote } from "./albumnote.js";
 import { favMark, favsHere } from "./favorites.js";
 import { foldName, parseRoomDevices, parseSpeakers, readReadings, roomRoster, speakerSlug, wiimNames } from "./room.js";
 import {
@@ -552,7 +553,12 @@ export async function nowAnswer(env, request, p, { recs = {}, holders = null, no
   }
   if (!p) {
     const paused = pausedFor(env, note), mark = paused ? await favP : null;
-    return { ...also, state: "quiet", ...(paused ? { paused: { ...paused, ...(mark ? { uri: note.uri, fav: mark.on } : {}) } } : {}) };
+    // THE END OF AN ALBUM (albumnote.js, the owner, 2026-12-30): the album
+    // the house started, while the helper reads its speaker stopped on it.
+    // One more KV read, and only while some speaker reads that way.
+    const after = !paused && albumMayHaveEnded(hv.lan) ? albumAfter(env, await readAlbumNote(env), hv.lan) : null;
+    return { ...also, state: "quiet", ...(paused ? { paused: { ...paused, ...(mark ? { uri: note.uri, fav: mark.on } : {}) } } : {}),
+      ...(after ? { after } : {}) };
   }
   const { band, guestBand, preset } = await presetOfList(env, p, recs);
   const rooms = parseRoomDevices(env);

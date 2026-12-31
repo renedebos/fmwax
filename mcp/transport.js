@@ -10,9 +10,10 @@
 // they are the bar's alone.
 
 import { endlessAfterSkip, sleptThrough } from "./endless.js";
-import { dropPauseNote, helperView, nowAnswer, PAUSE_NOTE_KEY, PAUSE_NOTE_MS, readPauseNote, roomPlaying, shelfQueueFor } from "./now.js";
+import { albumAfter, readAlbumNote } from "./albumnote.js";
+import { dropPauseNote, helperView, nowAnswer, PAUSE_NOTE_KEY, PAUSE_NOTE_MS, presetOfList, readPauseNote, roomPlaying, shelfQueueFor } from "./now.js";
 import { startAlbumOnDevice, startPlaylistOnDevice, startUrisOnDevice } from "./playback.js";
-import { foldName, readReadings } from "./room.js";
+import { foldName, parseSpeakers, readReadings } from "./room.js";
 import { steerOf } from "./programs.js";
 import { playerState, programsKV, resolveDevice, spotify, withBudget } from "./services.js";
 import { moveTo } from "./shelf.js";
@@ -196,24 +197,58 @@ export async function moveOn(env, box, { paused = false } = {}) {
 // speaker playing something that is not Spotify (Tidal, the radio, the TV)
 // since: a screen minutes old still never takes a speaker away from those. The
 // pause is over once the album has started.
+// OR AT THE ALBUM'S OWN END (the owner, 2026-12-30: "there is no option to go
+// back or play again"): Spotify playing nowhere, and the home helper reading
+// that speaker stopped on the album the house started there (albumnote.js,
+// endedAlbum). The album again, from its first song.
+// A start that took is written down with the preset that played in the room
+// before it (the playing one, or the paused one), for the way back.
 export async function albumOn(env, box, uri) {
   if (!/^spotify:album:[A-Za-z0-9]{22}$/.test(String(uri ?? ""))) return { code: "failed" };
   let code;
   try {
     const st = await playerState(withBudget(env, { remaining: 3 }));
     const here = !!st?.device?.id && st.is_playing === true && fold(st.device.name) === fold(box.name);
-    if (!here && (st?.is_playing === true || !(await pausedAlbum(env, box, uri)))) return { code: "gone" };
-    code = await startAlbumOnDevice(env, { uri: String(uri) }, box.name, { remaining: 10 });
-    if (!here && (code === "ok" || code === "sent")) await dropPauseNote(env);
+    let paused = null;
+    if (!here) {
+      if (st?.is_playing === true) return { code: "gone" };
+      paused = await pausedAlbum(env, box, uri);
+      if (!paused && (await endedAlbum(env, box, st))?.album.uri !== uri) return { code: "gone" };
+    }
+    const back = here ? () => presetBefore(env, st) : paused?.preset ? () => paused.preset : null;
+    code = await startAlbumOnDevice(env, { uri: String(uri) }, box.name, { remaining: 10 }, null, { back });
+    if (paused && (code === "ok" || code === "sent")) await dropPauseNote(env);
   } catch (e) { code = sleptThrough(e) ? "asleep" : "failed"; }
   return { code };
 }
+// The house's pause note, when it holds this speaker on a song of this album.
 async function pausedAlbum(env, box, uri) {
   const note = await readPauseNote(env);
-  if (!note || fold(note.device) !== fold(box.name) || note.songAlbum?.uri !== uri) return false;
+  if (!note || fold(note.device) !== fold(box.name) || note.songAlbum?.uri !== uri) return null;
   // No reading (no helper, or none fresh) decides nothing, as for the bar's play.
   const heard = Object.entries((await helperView(env)).lan?.speakers ?? {}).find(([n]) => fold(n) === fold(box.name))?.[1];
-  return !(heard?.state === "play" && !/^spotify/i.test(String(heard.source ?? "")));
+  return heard?.state === "play" && !/^spotify/i.test(String(heard.source ?? "")) ? null : note;
+}
+// The preset that plays on Spotify now (`st`, read before a start takes the
+// room): the key that holds the playing playlist, as the bar names it.
+async function presetBefore(env, st) {
+  const p = roomPlaying(st);
+  if (!p?.pid) return null;
+  const { preset } = await presetOfList(env, p, await readReadings(env, parseSpeakers(env)));
+  return preset?.btn ? { btn: preset.btn, name: preset.name ?? "" } : null;
+}
+
+// THE ALBUM THAT HAS JUST ENDED ON THIS SPEAKER (albumnote.js, 2026-12-30), as
+// a press may act on it: read fresh, as the pause and the skip read. Spotify
+// plays nowhere (`st`, the caller's own read of the player, or one made
+// here), and the helper reads this speaker stopped on the album the house
+// started there. The offer ({ device, album, artist?, back? }) or null: a
+// screen minutes old never takes a speaker that has moved on.
+export async function endedAlbum(env, box, st = undefined) {
+  if (st === undefined) st = await playerState(withBudget(env, { remaining: 3 }));
+  if (st?.is_playing === true) return null;
+  const after = albumAfter(env, await readAlbumNote(env), (await helperView(env)).lan);
+  return after && fold(after.device) === fold(box.name) ? after : null;
 }
 
 // PAUSE the speaker named, if Spotify is playing there, and write it down.

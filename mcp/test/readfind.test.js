@@ -58,7 +58,7 @@ test("an address the house will show: https, an ordinary site, not a reference p
 test("what the curator hands in is held to known labels and plain words, the song's pieces first, six at most", () => {
   const got = findItems([
     piece({ about: "artist", title: "An <b>artist</b> piece\u0007" }), piece({ about: "song", url: "https://a.example.org/1", kind: "FEATURE", lang: "NL" }),
-    piece({ about: "everything", url: "https://a.example.org/2" }), piece({ kind: "review", url: "https://a.example.org/3" }),
+    piece({ about: "everything", url: "https://a.example.org/2" }), piece({ kind: "listicle", url: "https://a.example.org/3" }),
     piece({ url: "https://en.wikipedia.org/wiki/Okonski" }), piece(), piece({ url: "https://a.example.org/4", title: "" }),
     ...[5, 6, 7, 8, 9, 10].map((n) => piece({ url: `https://a.example.org/${n}`, paywalled: n === 5 })),
   ]);

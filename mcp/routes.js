@@ -85,12 +85,12 @@ import { aboutStop, aboutView, askLink, assistantOf } from "./about.js";
 import { LISTEN_CALLS, dropListen, listenId, listenable, makeListen, removeListen } from "./listen.js";
 import { inTvApp, renderTv, tvAnswer, tvFlashWords, tvReadSig, tvSong } from "./tv.js";
 import { isTablet, tabletHandsFree } from "./tablet.js";
-import { renderTvAbout, renderTvCode, renderTvReading, renderTvReadingArtist, renderTvDj, renderTvDjs, renderTvFavorites, renderTvNotes, renderTvPiece, renderTvRead, renderTvShelf, renderTvTalk, renderTvTune } from "./tvpages.js";
+import { renderTvAbout, renderTvArtist, renderTvCode, renderTvReading, renderTvReadingArtist, renderTvDj, renderTvDjs, renderTvFavorites, renderTvNotes, renderTvPiece, renderTvRead, renderTvShelf, renderTvTalk, renderTvTune } from "./tvpages.js";
 import { actName, songFacts, wikiMore } from "./musicbrainz.js";
 import { geniusForTv, geniusSong } from "./genius.js";
-import { THIN, mainTextOf, songExtra } from "./songextra.js";
+import { THIN, artistNote, artistNoteKept, mainTextOf, songExtra } from "./songextra.js";
 import { guardianId, guardianOn, guardianPiece, readMore, readName } from "./readmore.js";
-import { ALSO_MAX, FIND_SAY, fileFind, fileMore, findAsked, findItem, findLine, findOn, findSlugOk, findState, moreOf } from "./readfind.js";
+import { ALSO_MAX, FIND_SAY, artistSay, artistState, fileFind, fileMore, findAsked, findItem, findLine, findOn, findSlugOk, findState, moreOf } from "./readfind.js";
 import { hiddenSet, pieceKey, pieceKeyOk, readingAct, readingCount, readingIndex, readingPiece, readingView, unhidden } from "./readindex.js";
 import { qrSvg } from "./qr.js";
 import { TV_NOT_CAUGHT, tvIntent, tvLine } from "./tvsay.js";
@@ -98,6 +98,7 @@ import { TV_DJ_COOKIE, cookieOf, tvDjAct, tvDjClear, tvDjCookie, tvDjFacts, tvDj
 import { ARCHIVE } from "./archive-identity.js";
 import { ALEXA_BODY_MAX, alexaBox, alexaDoor, alexaHeard, alexaPlayNow } from "./alexa.js";
 import { playNowMode } from "./playnow.js";
+import { startArtistAfterAlbum } from "./playnow-start.js";
 import { fallenToLossy, liftFallen } from "./lossless.js";
 import { favList, favMend, favPlay, favTap, favsHere, justPlayed } from "./favorites.js";
 import { favPlayedWords, renderFavorites, renderJustPlayed } from "./favpages.js";
@@ -122,6 +123,18 @@ const findShown = (find, hidden) => {
   if (find.state === "also" && !also.length) return null;
   const { also: _all, ...rest } = find;
   return { ...rest, ...(find.items ? { items: unhidden(find.items, "web", hidden) } : {}), ...(also.length ? { also } : {}) };
+};
+// What the TV page's song answer says of the reading: the Guardian's list as
+// a count, and where the song stands with the curator's web search. Pieces
+// the owner removed are not counted (readindex.js).
+const readCount = (list, hidden) => {
+  if (!list) return null;
+  const items = unhidden(list.items, "guardian", hidden);
+  return items.length ? { name: list.name, n: items.length } : null;
+};
+const findCount = (found, hidden) => {
+  const fs = findShown(found, hidden);
+  return fs ? { state: fs.state, n: (fs.items?.length ?? 0) + (fs.also?.length ?? 0), slug: fs.slug, ...(fs.more ? { more: fs.more } : {}) } : null;
 };
 const findLined = (find) => (!find ? find : { ...find,
   ...(find.items ? { items: find.items.map((it) => ({ ...it, line: findLine(it) })) } : {}),
@@ -228,17 +241,47 @@ export function songLookupAllowed(now = Date.now()) {
   return songLookups.n <= SONG_LOOKUPS_AN_HOUR;
 }
 
+// AN ARTIST'S STORY, ASKED FOR BEHIND THE ARTIST'S SCREEN (2026-12-30): the
+// lookup (songextra.js artistNote: MusicBrainz, Wikipedia, Last.fm) runs on
+// after the screen is answered, and what it finds is kept for the next open.
+// One that found or kept nothing is not asked again for STORY_AGAIN_MS: a
+// busy source would else be asked on every open. null: not asked this time.
+export const STORY_WAIT_MS = 2500, STORY_AGAIN_MS = 600_000;
+const storyAsked = new Map();
+export const storyForget = () => storyAsked.clear();
+export function storyAsk(env, act, title, ctx, now = Date.now()) {
+  const key = `${String(act).toLowerCase()}|${String(title).toLowerCase()}`;
+  if (now - (storyAsked.get(key) ?? -Infinity) < STORY_AGAIN_MS) return null;
+  if (storyAsked.size > 400) storyAsked.clear();
+  storyAsked.set(key, now);
+  const p = artistNote(env, act, { title }).catch(() => null);
+  if (ctx?.waitUntil) ctx.waitUntil(p);
+  return p;
+}
+
 // A SONG'S FACTS, GENIUS AND EXTRA, as About this song shows them: the TV's
 // song door and the phone's About view alike (the phone since 2026-12-13,
 // the owner: "Is the Wikipedia section ... not available on the phone?").
 // The caller counts the lookup (songLookupAllowed). Kept by the house: a
 // song asked by either is not asked again by the other.
-async function songInfo(env, { isrc = "", ms = 0, title = "", artist = "", album = "" }) {
+// `keptOnly` (2026-12-30): what the house keeps of the three, with nobody
+// asked, for the page's first answer (…/tv/song?kept=1). A song whose facts
+// were never looked up gets no extra yet: whether little is said of it is
+// not known until they were.
+async function songInfo(env, { isrc = "", ms = 0, title = "", artist = "", album = "" }, { keptOnly = false } = {}) {
   const t = String(title).slice(0, 300), a = String(artist).slice(0, 200);
   const [facts, genius] = await Promise.all([
-    songFacts(env, isrc, ms, { title: t, artist: a, album: String(album).slice(0, 200) }).catch(() => null),
-    t && a ? geniusSong(env, { title: t, artist: a }).then(geniusForTv).catch(() => null) : null,
+    songFacts(env, isrc, ms, { title: t, artist: a, album: String(album).slice(0, 200), keptOnly }).catch(() => (keptOnly ? undefined : null)),
+    t && a ? geniusSong(env, { title: t, artist: a, keptOnly }).then(geniusForTv).catch(() => null) : null,
   ]);
+  if (keptOnly) {
+    let extra = null;
+    if (facts !== undefined && t && a && mainTextOf(facts, genius).length < THIN) {
+      try { extra = await songExtra(env, { title: t, artist: a }, { keptOnly: true }); } catch { extra = null; }
+    }
+    // `pending`: never looked up, so the full answer may bring more.
+    return { facts: facts ?? null, genius, extra, pending: facts === undefined };
+  }
   // Little said of the song itself: Last.fm's words on it and the
   // artist's story are added (songextra.js, 2026-11-20). After the
   // facts, never beside them: both ask MusicBrainz, a call a second.
@@ -1669,7 +1712,7 @@ export async function handleRequest(request, env, ctx) {
         // have taken the room away from Tidal and called that un-pausing.
         // "again" is a fresh start of the set the bar's pause wrote down —
         // what tapping that key does — and only from the bar's script.
-        if (verb !== "pause" && !((verb === "again" || verb === "move" || verb === "next" || verb === "prev" || verb === "hpause" || verb === "hplay" || verb === "hnext" || verb === "hprev" || verb === "hmove" || verb === "hkey" || verb === "vol" || verb === "album") && json)) return refuse(400, "verb", "The form must say pause.");
+        if (verb !== "pause" && !((verb === "again" || verb === "move" || verb === "next" || verb === "prev" || verb === "hpause" || verb === "hplay" || verb === "hnext" || verb === "hprev" || verb === "hmove" || verb === "hkey" || verb === "vol" || verb === "album" || verb === "artist") && json)) return refuse(400, "verb", "The form must say pause.");
         const boxes = parseSpeakers(env);
         const wanted = String(form?.get("device") ?? "").trim();
         // A WiiM, or since 2026-09-23 any other speaker the play form may
@@ -1825,6 +1868,13 @@ export async function handleRequest(request, env, ctx) {
           // 2026-12-28 also the paused song's, from the TV's paused band.
           ({ code } = await albumOn(env, box, form?.get("album")));
           return new Response(JSON.stringify({ ok: code === "ok" || code === "sent", code }), { status: 200, headers: {
+            "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+        } else if (verb === "artist") {
+          // MORE BY THE ARTIST, at an album's end (2026-12-30): the artist
+          // of the album the speaker has just finished, by play now's start
+          // (playnow-start.js); `say` is the house's one sentence about it.
+          const out = await startArtistAfterAlbum(env, box, form?.get("artist"));
+          return new Response(JSON.stringify({ ok: out.code === "ok", code: out.code, ...(out.say ? { say: out.say } : {}) }), { status: 200, headers: {
             "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
         } else {
           ({ code, noted } = await pauseOn(env, box, boxes));
@@ -2601,7 +2651,7 @@ export async function handleRequest(request, env, ctx) {
     //   …/tv/djs     every DJ, in three groups (tvdj.js, tvpages.js)
     //   …/tv/dj/<dj> one DJ's screen; a POST is a press on it
     //   …/tv/face/<dj>.jpg  a DJ's sleeve (art/covers, the COVERS binding)
-    const tvMore = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/tv\/(song|shelf|favorites|say|djs|talk|about|read|reading|tune\/([a-z0-9-]{1,40})|notes\/([a-z0-9-]{1,64})|dj\/([a-z0-9-]{1,40})|face\/([a-z0-9-]{1,40})\.jpg)$/);
+    const tvMore = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/tv\/(song|shelf|favorites|say|djs|talk|about|read|reading|artist|tune\/([a-z0-9-]{1,40})|notes\/([a-z0-9-]{1,64})|dj\/([a-z0-9-]{1,40})|face\/([a-z0-9-]{1,40})\.jpg)$/);
     if (tvMore) {
       const key = env.PROGRAM_LIBRARY_KEY;
       if (!key || !sameSecret(tvMore[1], key)) return notFound();
@@ -2628,6 +2678,39 @@ export async function handleRequest(request, env, ctx) {
         try { more = await wikiMore(env, String(q.get("w") ?? "").slice(0, 160), String(q.get("s") ?? "").slice(0, 120)); } catch { more = null; }
         return new Response(JSON.stringify({ more }), { headers: { "content-type": "application/json; charset=utf-8",
           "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+      }
+      if (tvMore[2] === "song" && (q.get("kept") === "1" || q.get("who") === "1")) {
+        // WHAT THE HOUSE ALREADY KEEPS OF THE SONG, ASKED BY ITSELF (the
+        // owner, 2026-12-30: "the about fine and play the album show up
+        // quite a bit later"; then, of About this song's own text, "build
+        // both parts"). The song's full answer waits on the open databases:
+        // in the owner's logs 11 s at the median the first time a song is
+        // asked about, 46 of 53 over 5 s. This one asks nobody outside, so
+        // the rows of More and what is known already are there at once, and
+        // the full answer fills in the rest when it comes.
+        // `who`: what More's row for the artist says: how much there is to
+        // read about them from any of their songs (readfind.js; the
+        // Guardian's pieces are counted by the page), whether the house can
+        // say who this is, and whether a search may be asked for.
+        // `who=1` alone answered only that (the page of 2026-12-30).
+        const t = String(q.get("t") ?? "").slice(0, 300), a = String(q.get("a") ?? "").slice(0, 200), al = String(q.get("al") ?? "").slice(0, 200);
+        const all = q.get("kept") === "1";
+        let who = null, facts = null, genius = null, extra = null, read = null, find = null, pending = false;
+        if (t && a) {
+          const quiet = (p) => Promise.resolve(p).catch(() => null);
+          const [hidden, act] = await Promise.all([hiddenSet(env).catch(() => new Set()), actName(env, a, { keptOnly: true }).catch(() => a)]);
+          const [art, story, info, list, fs] = await Promise.all([
+            quiet(artistState(env, { title: t, artist: a, album: al }, { hidden, light: true })),
+            quiet(artistNoteKept(env, act, { title: t })),
+            all ? quiet(songInfo(env, { isrc: String(q.get("isrc") ?? ""), ms: Number(q.get("ms")) || 0, title: t, artist: act, album: al }, { keptOnly: true })) : null,
+            all && act && guardianOn(env) ? quiet(readMore(env, act, { keptOnly: true })) : null,
+            all ? quiet(findState(env, { title: t, artist: a, album: al })) : null]);
+          who = art ? { name: art.name, n: art.n ?? 0, note: !!(art.who || story?.text), ask: findOn(env) } : null;
+          if (info) ({ facts, genius, extra, pending } = info);
+          read = readCount(list, hidden); find = findCount(fs, hidden);
+        }
+        return new Response(JSON.stringify(all ? { facts, genius, extra, read, find, who, pending } : { who }), { headers: { "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store", "x-content-type-options": "nosniff", "x-robots-tag": "noindex, nofollow" } });
       }
       if (tvMore[2] === "song") {
         const slug = String(q.get("slug") ?? ""), btn = Number(q.get("btn"));
@@ -2662,14 +2745,12 @@ export async function handleRequest(request, env, ctx) {
           ({ facts, genius, extra } = info);
           // Removed pieces are not counted (readindex.js).
           const hidden = (read || t) ? await hiddenSet(env) : new Set();
-          if (read) { const items = unhidden(read.items, "guardian", hidden); read = items.length ? { name: read.name, n: items.length } : null; }
+          read = readCount(read, hidden);
           // FIND MORE (readfind.js): where the song stands with the curator's
           // web search: pieces kept, a search waiting, or free to ask.
           if (t && a) {
-            try {
-              const fs = findShown(await findState(env, { title: t, artist: a, album: String(q.get("al") ?? "").slice(0, 200) }), hidden);
-              find = fs ? { state: fs.state, n: (fs.items?.length ?? 0) + (fs.also?.length ?? 0), slug: fs.slug, ...(fs.more ? { more: fs.more } : {}) } : null;
-            } catch { find = null; }
+            try { find = findCount(await findState(env, { title: t, artist: a, album: String(q.get("al") ?? "").slice(0, 200) }), hidden); } catch { find = null; }
+            // (More's row for the artist is asked by itself, above: `who=1`.)
           }
         }
         return new Response(JSON.stringify({ ...tvSong({ uri: q.get("uri"), title: String(q.get("t") ?? "").slice(0, 300), rec, session, dj }), facts, genius, extra, read, find }), {
@@ -2705,7 +2786,11 @@ export async function handleRequest(request, env, ctx) {
       // READ MORE: the list for an artist, or one piece of it. A piece is
       // only read from an artist's own list, so the page cannot be made to
       // fetch any Guardian address at all.
-      if (tvMore[2] === "read") {
+      // ABOUT THE ARTIST (tvpages.js renderTvArtist) is the same door: its
+      // list is the artist's, from every song of theirs, and a piece of it
+      // comes back to it.
+      if (tvMore[2] === "read" || tvMore[2] === "artist") {
+        const wide = tvMore[2] === "artist";
         const artist = String(q.get("a") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
         // An act named twice reads the list its song page asked for (actName).
         const act = await actName(env, artist, { keptOnly: true }).catch(() => artist), name = readName(act);
@@ -2714,14 +2799,15 @@ export async function handleRequest(request, env, ctx) {
         const song = { title: String(q.get("t") ?? "").slice(0, 300), artist, album: String(q.get("al") ?? "").slice(0, 200) };
         const songQ = `a=${encodeURIComponent(artist)}${song.title ? `&t=${encodeURIComponent(song.title)}` : ""}${song.album ? `&al=${encodeURIComponent(song.album)}` : ""}`;
         // Opened from the Shelf's Reading (`from=reading`): back is that list.
-        const listAt = q.get("from") === "reading" ? `${base}/tv/reading${room ? `?room=${room.slug}` : ""}` : `${base}/tv/read?${room ? `room=${room.slug}&` : ""}${songQ}`;
+        const listAt = !wide && q.get("from") === "reading" ? `${base}/tv/reading${room ? `?room=${room.slug}` : ""}` : `${base}/tv/${wide ? "artist" : "read"}?${room ? `room=${room.slug}&` : ""}${songQ}`;
         const gone = () => new Response(null, { status: 303, headers: { location: `${base}/tv?${room ? `room=${room.slug}&` : ""}v=dis`, "cache-control": "no-store" } });
         const toList = () => new Response(null, { status: 303, headers: { location: listAt, "cache-control": "no-store" } });
         // A PIECE ON ANOTHER SITE: its code for a phone's camera. Only a kept
         // piece, by its place in the song's own list.
         // FROM THE SHELF'S READING, BY DJ: a piece by its name (readindex.js),
         // and back to its artist there.
-        if (q.get("from") === "reading" && pieceKeyOk(q.get("k"))) {
+        if (wide && !readName(artist)) return gone();
+        if (!wide && q.get("from") === "reading" && pieceKeyOk(q.get("k"))) {
           const rd = /^(none|[a-z0-9-]{1,60})$/.exec(q.get("rd") ?? "")?.[0] ?? "";
           const ra = /^[a-z0-9]{1,80}$/.exec(q.get("ra") ?? "")?.[0] ?? "";
           const backTo = `${base}/tv/reading?${[room ? `room=${room.slug}` : "", rd ? `dj=${encodeURIComponent(rd)}` : "", ra ? `a=${ra}` : ""].filter(Boolean).join("&")}`.replace(/\?$/, "");
@@ -2746,6 +2832,37 @@ export async function handleRequest(request, env, ctx) {
         }
         let list = null, find = null;
         try { list = name && guardianOn(env) ? await readMore(env, act) : null; } catch { list = null; }
+        if (wide) {
+          const hidden = await hiddenSet(env);
+          const items = list ? unhidden(list.items, "guardian", hidden) : [];
+          const id = guardianId(q.get("id"));
+          if (id) {
+            let piece = null;
+            try { piece = items.some((it) => it.id === id) ? await guardianPiece(env, id) : null; } catch { piece = null; }
+            if (!piece) return toList();
+            return roomPage(renderTvPiece({ touch, back: listAt, piece: { ...piece, kind: items.find((it) => it.id === id)?.kind ?? "" } }));
+          }
+          // Who this is: the house's story of the act where it keeps one,
+          // else the curator's. A story never asked for is asked for now, and
+          // the screen does not wait on it (the owner, 2026-12-30: "clicking
+          // on the link was very very slow"; measured, 5 to 13 s on every
+          // open while MusicBrainz was busy, since an unanswered lookup keeps
+          // nothing): it opens with the curator's words at once where there
+          // are some, else after STORY_WAIT_MS at most, and the lookup
+          // carries on behind it for the next open.
+          const [art, keptStory] = await Promise.all([
+            artistState(env, song, { hidden }).catch(() => null),
+            artistNoteKept(env, act, { title: song.title }).catch(() => null)]);
+          if (!art) return gone();
+          let story = keptStory;
+          if (!story) {
+            const asked = storyAsk(env, act, song.title, ctx);
+            if (asked && !art.who) story = await Promise.race([asked, new Promise((r) => setTimeout(() => r(null), STORY_WAIT_MS))]);
+          }
+          const fc = /^(asked|more|already|found|all|full|cap|rest|no-curator|no-song|failed)$/.exec(q.get("fc") ?? "")?.[0] ?? null;
+          const until = art.until ? new Date(art.until).toLocaleDateString("en-US", { timeZone: env.HOUSE_TZ || "UTC", month: "long", day: "numeric" }) : "";
+          return roomPage(renderTvArtist({ touch, base, room, name: art.name, items, song, songQ, art, story, until, said: fc ? artistSay(fc, art.name) : "" }));
+        }
         try { find = song.title ? await findState(env, song) : null; } catch { find = null; }
         // Pieces the owner removed are not shown; a web piece keeps its place (`ix`) for its code page.
         const hidden = (list || find?.items || find?.also) ? await hiddenSet(env) : new Set();
@@ -3165,15 +3282,18 @@ export async function handleRequest(request, env, ctx) {
       try { form = await request.formData(); } catch { form = null; }
       const song = { title: String(form?.get("t") ?? "").slice(0, 300), artist: String(form?.get("a") ?? "").replace(/\s+/g, " ").trim().slice(0, 200),
         album: String(form?.get("al") ?? "").slice(0, 200) };
+      // From the artist's screen (`scope` artist): the artist's own search,
+      // answered on that screen.
+      const wide = String(form?.get("scope") ?? "") === "artist";
       let out;
-      try { out = await fileFind(env, song, { ring: (id) => emitRequestEvent(env, id) }); } catch { out = { code: "failed" }; }
+      try { out = await fileFind(env, song, { ring: (id) => emitRequestEvent(env, id), ...(wide ? { scope: "artist" } : {}) }); } catch { out = { code: "failed" }; }
       if (json) {
         return new Response(JSON.stringify({ ok: out.code === "asked" || out.code === "more", code: out.code, say: FIND_SAY[out.code] ?? FIND_SAY.failed }), { headers: {
           "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
       }
       const rs = /^[a-z0-9-]{1,40}$/.exec(String(form?.get("room") ?? ""))?.[0] ?? "";
       return new Response(null, { status: 303, headers: { "cache-control": "no-store", location:
-        `/buttons/${key}/tv/read?${rs ? `room=${rs}&` : ""}a=${encodeURIComponent(song.artist)}&t=${encodeURIComponent(song.title)}` +
+        `/buttons/${key}/tv/${wide ? "artist" : "read"}?${rs ? `room=${rs}&` : ""}a=${encodeURIComponent(song.artist)}&t=${encodeURIComponent(song.title)}` +
         `${song.album ? `&al=${encodeURIComponent(song.album)}` : ""}&fc=${out.code}` } });
     }
     const roomAbout = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/about$/);
@@ -3207,11 +3327,19 @@ export async function handleRequest(request, env, ctx) {
       const isrc = String(q.get("isrc") ?? "");
       // An act named twice is asked for by its one name (actName); Find more
       // and the page's own lines keep the song's artist as Spotify gave it.
-      const act = await actName(env, artist, { title }).catch(() => artist);
+      // WHAT THE HOUSE KEEPS FIRST (`kept=1`, the owner, 2026-12-30: "do
+      // the same for the phone's about view"): the same view from the
+      // house's own records, with nobody outside asked, so a press on the
+      // row opens at once; the bar's script asks for the full view behind
+      // it and puts in what that brings. A press used to show nothing until
+      // the open databases had answered: 11 s at the median for a song never
+      // looked up, in the owner's logs of the TV's same ask.
+      const keptOnly = q.get("kept") === "1";
+      const act = await actName(env, artist, keptOnly ? { keptOnly: true } : { title }).catch(() => artist);
       const [info, read0, find0] = await Promise.all([
-        (isrc || (title && artist)) && songLookupAllowed()
-          ? songInfo(env, { isrc, ms: Number(q.get("ms")) || 0, title, artist: act, album: String(q.get("al") ?? "") }).catch(() => null) : null,
-        act && guardianOn(env) ? readMore(env, act).catch(() => null) : null,
+        (isrc || (title && artist)) && (keptOnly || songLookupAllowed())
+          ? songInfo(env, { isrc, ms: Number(q.get("ms")) || 0, title, artist: act, album: String(q.get("al") ?? "") }, { keptOnly }).catch(() => null) : null,
+        act && guardianOn(env) ? readMore(env, act, { keptOnly }).catch(() => null) : null,
         findState(env, { title, artist, album: String(q.get("al") ?? "").slice(0, 200) }).catch(() => null),
       ]);
       let read = read0, find = find0;
@@ -3221,7 +3349,7 @@ export async function handleRequest(request, env, ctx) {
       find = findLined(findShown(find, hidden));
       return new Response(aboutView({ title, artist, stop, page, dj, ask: askLink(kind, title, artist), read,
         find: find ? { ...find, album: String(q.get("al") ?? "").slice(0, 200) } : null,
-        facts: info?.facts ?? null, genius: info?.genius ?? null, extra: info?.extra ?? null }),
+        facts: info?.facts ?? null, genius: info?.genius ?? null, extra: info?.extra ?? null, looking: keptOnly && !!info?.pending }),
         { headers: roomHeaders });
     }
     const roomDj = url.pathname.match(/^\/buttons\/([A-Za-z0-9_-]{8,128})\/([a-z0-9-]{1,40})$/);

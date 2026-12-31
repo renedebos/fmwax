@@ -475,10 +475,11 @@ export const TOOLS = [
       "Hand in the reading for one reading job from list_requests (reading_jobs): in-depth pieces about the song a " +
       "listener was hearing, found by your own web search as reading_note says. Each piece: what it is mostly about " +
       "(song, album or artist: be honest, an artist interview is not about the song), its kind (interview, feature, " +
-      "video, audio), its language, the site's name, the piece's own title and its address. Only an address you saw " +
+      "review, news, video, audio), its language, the site's name, the piece's own title and its address. Only an address you saw " +
       "in a search result or opened; the house asks each one and drops any that is gone, and tells you. Five at most, " +
       "the best first. If you found nothing worth a listener's time, call it with an empty items list: that is an " +
-      "answer, and the listener is told. One call settles the job.",
+      "answer, and the listener is told. One call settles the job. A job that says who_wanted (a search about the " +
+      "artist) also takes who and who_sources, as reading_note says.",
     inputSchema: {
       type: "object",
       properties: {
@@ -490,7 +491,7 @@ export const TOOLS = [
             type: "object",
             properties: {
               about: { type: "string", enum: ["song", "album", "artist"], description: "What the piece is mostly about." },
-              kind: { type: "string", enum: ["interview", "feature", "video", "audio"] },
+              kind: { type: "string", enum: ["interview", "feature", "review", "news", "video", "audio"] },
               lang: { type: "string", description: "The piece's language, two letters: en, nl, fr." },
               source: { type: "string", description: "The site or publication's name, as a reader knows it." },
               title: { type: "string", description: "The piece's own title." },
@@ -500,6 +501,8 @@ export const TOOLS = [
             required: ["about", "kind", "source", "title", "url"],
           },
         },
+        who: { type: "string", description: "Only for a job that says who_wanted: who the artist is, in two or three plain sentences, 400 characters at most, only facts you read." },
+        who_sources: { type: "array", items: { type: "string" }, description: "The names of the sites those facts came from, three at most." },
       },
       required: ["job_id", "items"],
     },

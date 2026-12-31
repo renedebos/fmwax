@@ -159,6 +159,21 @@ export function tvBand(o, room, now = Date.now(), { canTune = false } = {}) {
       if (v.track) band.still = true;
       if (spot && v.hands && v.preset?.btn) band.ctl = { do: "hkey", device: who, btn: Number(v.preset.btn), label: `Play preset ${v.preset.btn} on the ${who}` };
       else if (!spot && v.hands) band.ctl = { do: "hplay", device: who, label: `Play the ${who}` };
+      // THE END OF AN ALBUM (the owner, 2026-12-30: "when the album stops
+      // after the last song there is no option to go back or play again ...
+      // only to go home or about this song"): the album the house started in
+      // this room, read stopped by the helper (now.js, albumnote.js). The
+      // round button plays it again from its first song, and More offers it
+      // again, more by its artist (play now) and the preset that played
+      // before it (its key, by the helper).
+      const af = spot && o?.after && norm(o.after.device) === norm(who) ? o.after : null;
+      if (af) {
+        const dev = String(af.device);
+        band.ctl = { do: "album", device: dev, album: String(af.album.uri), label: `Play ${af.album.name} again on the ${who}` };
+        band.more = { album: { uri: String(af.album.uri), name: String(af.album.name || ""), device: dev, again: true }, dj: null,
+          ...(af.artist ? { artist: { uri: String(af.artist.uri), name: String(af.artist.name || ""), device: dev } } : {}),
+          ...(af.back ? { back: { btn: Number(af.back.btn), name: String(af.back.name || ""), device: dev } } : {}) };
+      }
       if (band.ctl) band.tone = "held";
     }
   } else if (st === "quiet" && v.paused) {
@@ -780,7 +795,8 @@ html.scroll main.tv{width:100%;height:auto;min-height:100vh}
 .axp{white-space:pre-line}
 .awmore h3{margin:1.25rem 0 .5rem;font-size:1.125rem;font-weight:800;letter-spacing:.02em;color:var(--ink)}
 .awmore .ap+.ap{margin-top:.75rem}
-.asrc{margin:0;font-size:.875rem;color:var(--ink-3)}`;
+.asrc{margin:0;font-size:.875rem;color:var(--ink-3)}
+.awords+.alook{margin-top:1.25rem}`;
 
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -788,7 +804,7 @@ const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${M
 function transport(b, where) {
   const f = (n) => (where ? `${where}-${n}` : n);
   return `<button type="button" class="bprev" data-f="${f("prev")}" data-t="prev" data-do="${b.skipH ? "hprev" : "prev"}" data-device="${esc(b.skip)}" aria-label="Back to the song before"${b.skip ? "" : " disabled"}>${I_PREV}</button>
-      <button type="button" class="bmain" data-f="${f("main")}" data-t="main" data-do="${esc(b.ctl?.do ?? "")}" data-device="${esc(b.ctl?.device ?? "")}" data-btn="${esc(String(b.ctl?.btn ?? ""))}" aria-label="${esc(b.ctl?.label ?? "Nothing here to pause or play")}"${b.ctl ? "" : " disabled"}>${I_PAUSE}${I_PLAY}</button>
+      <button type="button" class="bmain" data-f="${f("main")}" data-t="main" data-do="${esc(b.ctl?.do ?? "")}" data-device="${esc(b.ctl?.device ?? "")}" data-btn="${esc(String(b.ctl?.btn ?? ""))}" data-al="${esc(b.ctl?.album ?? "")}" aria-label="${esc(b.ctl?.label ?? "Nothing here to pause or play")}"${b.ctl ? "" : " disabled"}>${I_PAUSE}${I_PLAY}</button>
       <button type="button" class="bskip" data-f="${f("skip")}" data-t="skip" data-do="${b.skipH ? "hnext" : "next"}" data-device="${esc(b.skip)}" aria-label="Skip to the next song"${b.skip ? "" : " disabled"}>${I_SKIP}</button>`;
 }
 
@@ -876,7 +892,10 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
       <div class="oside"><div class="ocover" data-note="${esc(I_NOTE)}">${I_NOTE}</div><p class="o1"></p><p class="o2"></p></div>
       <div class="olist">
         <button type="button" class="orow oabout" data-f="o-about" data-open="about" hidden><b>About this song</b><small></small></button>
+        <a class="orow owho" data-f="o-who" href="#" hidden><b></b><small></small></a>
         <button type="button" class="orow oalbum" data-f="o-album" data-album hidden><b>Play the album</b><small></small></button>
+        <button type="button" class="orow oartist" data-f="o-artist" data-artist hidden><b></b><small>Their songs now, then a DJ carries on</small></button>
+        <button type="button" class="orow oret" data-f="o-ret" data-ret hidden><b></b><small></small></button>
         <a class="orow odj" data-f="o-dj" href="#" hidden><b></b><small>The DJ’s screen</small></a>
         <a class="orow otune" data-f="o-tune" href="#" hidden><b></b><small>The dials</small></a>
         <p class="osay" role="status" hidden></p>
@@ -888,7 +907,7 @@ function viewsHtml(b, rooms, room = null, on = {}, base = "", version = null) {
     `<a class="pill aread" data-f="a-read" href="#" hidden>Read more</a><a class="pill anotes" data-f="a-notes" href="#" hidden>Program notes</a><button type="button" class="pill awbtn" data-f="a-wiki" data-more hidden>More from Wikipedia</button><button type="button" class="pill apage" data-page="-1">Page up</button><button type="button" class="pill apage" data-page="1">Page down</button></div>
     <div class="abody">
       <div class="aside"><div class="acover" data-note="${esc(I_NOTE)}">${I_NOTE}</div><p class="a1"></p><p class="a2"></p><p class="a3"></p></div>
-      <div class="ascroll"><div class="awords"><p class="albl"></p><h2 class="ah"></h2><p class="ap"></p></div>
+      <div class="ascroll"><div class="awords"><p class="albl"></p><h2 class="ah"></h2><p class="ap"></p></div><p class="asrc alook" role="status" hidden>Looking up this song\u2026</p>
         <div class="afacts" hidden><p class="albl afl">Song facts</p><dl class="adl"></dl>
           <div class="awiki" hidden><p class="albl afl awlbl">From Wikipedia</p><p class="ap awp"></p><div class="awmore"></div></div>` +
     `<div class="awiki axsong" hidden><p class="albl afl">About the song, from Last.fm</p><p class="ap axp axsp"></p></div>` +
@@ -1065,6 +1084,12 @@ const TV_SCRIPT = `<script>
   function songId(b) { return b ? ((b.song && b.song.uri) || b.title || "") : ""; }
   var c0 = main.getAttribute("data-clock"), clock = c0 ? { s: Number(c0), got: loadedAt } : null, H24 = main.getAttribute("data-hours") === "24";
   var view = "ctl", backTo = "ctl", moreFrom = "ctl", lastCtl = null, wantDis = false, offAt = 0, GAP = 45000, song = { key: "", next: [], about: null };
+  /* What the page knew of the song when it left for the artist's screen
+     ("tv:menu", written by a press on that row): read once, used only for
+     the same song, within half an hour (songLook). */
+  var left = null;
+  try { left = JSON.parse(sessionStorage.getItem("tv:menu") || "null"); sessionStorage.removeItem("tv:menu"); } catch (e) { left = null; }
+  if (!left || typeof left.key !== "string" || !left.key || !(Date.now() - left.at < 1800000)) left = null;
   /* ABOUT THIS SONG STAYS OPEN (the owner, 2026-11-18: it went back to the
      song page when the song changed, before the article was read). It closes
      only with Back, or ten minutes after the remote was last used. */
@@ -1182,15 +1207,41 @@ const TV_SCRIPT = `<script>
   function songHas() { return !!(song.about || song.facts || song.genius || song.extra || song.read || song.find); }
   /* What About this song opens for: the row shows only then. */
   function aboutHas() { return !!(song.about || song.facts || song.genius || song.read || song.find); }
-  function moreOn() { var b = band || {}, m = b.more || {}; return !!(aboutHas() || b.tune || m.album || m.dj); }
+  /* THE ARTIST'S ROW: asked by itself (who=1, the house's own records), so
+     it is there at once; the Guardian's count and the artist's story come
+     with the song's facts and are added when they do. No row where there
+     would be nothing behind it. */
+  function whoHas() {
+    var w = song.who; if (!w || !w.name) return null;
+    var n = (Number(w.n) || 0) + (song.read ? Number(song.read.n) || 0 : 0), note = !!(w.note || (song.extra && song.extra.artist && song.extra.artist.text));
+    return n || note || w.ask ? { name: w.name, n: n, note: note } : null;
+  }
+  function moreOn() { var b = band || {}, m = b.more || {}; return !!(aboutHas() || whoHas() || b.tune || m.album || m.dj || m.artist || m.back); }
   /* THE SONG'S MENU, filled from the same answer the band shows. */
   function fillMore() {
     var b = band || {}, m = b.more || {};
     set(q(".o1"), b.title || ""); set(q(".o2"), [b.artist, b.album].filter(Boolean).join(" \\u00b7 "));
     pic(q(".ocover"), b.art);
     show(q(".oabout"), aboutHas());
+    /* ABOUT THE ARTIST (the owner, 2026-12-30: "i wanted to know more about
+       the artist but the menu option is more about this song"): a row of its
+       own, to the artist's screen, saying what waits there. */
+    var w = whoHas(), wr = q(".owho"); show(wr, !!w);
+    if (w) {
+      set(wr.querySelector("b"), "About " + w.name);
+      wr.setAttribute("href", base + "/tv/artist?room=" + enc(room) + "&a=" + enc(b.artist || w.name) + "&t=" + enc(b.title || "") + "&al=" + enc(b.album || ""));
+      if (!wr.classList.contains("told")) set(wr.querySelector("small"), [w.note ? "Who this is" : "", w.n ? w.n + (w.n === 1 ? " piece to read" : " pieces to read") : w.note ? "" : "Find articles"].filter(Boolean).join(" \\u00b7 "));
+    }
     var al = q(".oalbum"); show(al, !!m.album);
-    if (m.album) { al.setAttribute("data-uri", m.album.uri); al.setAttribute("data-device", m.album.device); set(al.querySelector("small"), m.album.name || ""); }
+    if (m.album) { al.setAttribute("data-uri", m.album.uri); al.setAttribute("data-device", m.album.device); set(al.querySelector("small"), m.album.name || "");
+      set(al.querySelector("b"), m.album.again ? "Play the album again" : "Play the album"); }
+    /* AT AN ALBUM'S END (2026-12-30): more by its artist, and the preset that
+       played before it. */
+    var ar = q(".oartist"); show(ar, !!m.artist);
+    if (m.artist) { ar.setAttribute("data-uri", m.artist.uri); ar.setAttribute("data-device", m.artist.device); set(ar.querySelector("b"), "More by " + (m.artist.name || "the artist")); }
+    var rt = q(".oret"); show(rt, !!m.back);
+    if (m.back) { rt.setAttribute("data-btn", String(m.back.btn)); rt.setAttribute("data-device", m.back.device);
+      set(rt.querySelector("b"), "Back to " + (m.back.name || "preset " + m.back.btn)); set(rt.querySelector("small"), m.back.name ? "Preset " + m.back.btn : ""); }
     var dj = q(".odj"); show(dj, !!m.dj);
     if (m.dj) { dj.setAttribute("href", base + "/tv/dj/" + enc(m.dj.key) + "?room=" + enc(room)); set(dj.querySelector("b"), m.dj.name || "The DJ"); }
     var tn = q(".otune"); show(tn, !!b.tune);
@@ -1216,8 +1267,12 @@ const TV_SCRIPT = `<script>
     all(".bmore,.dmore").forEach(function (el) { el.classList.toggle("news", dot); });
     /* In the menu the row says it in words (the owner, 2026-12-13: "add the
        articles are in words"): the row in hand is amber, and so is a dot. */
-    var ab = q(".oabout"); ab.classList.toggle("told", dot);
-    set(ab.querySelector("small"), dot ? (news.n ? "Articles are in" : "The search found nothing more") : "");
+    /* An artist's search (readfind.js, scope artist) says it on the artist's row. */
+    var wide = dot && news.scope === "artist" && !!whoHas();
+    var ab = q(".oabout"); ab.classList.toggle("told", dot && !wide);
+    set(ab.querySelector("small"), dot && !wide ? (news.n ? "Articles are in" : "The search found nothing more") : "");
+    var wr = q(".owho"); wr.classList.toggle("told", wide);
+    if (wide) set(wr.querySelector("small"), news.n ? "Articles are in" : "The search found nothing more");
     show(q(".bicons"), !!(b.move || on));
     /* Not for the next song: the article open is the last song's, and stays. */
     if (view === "about" && !has && aboutKey === song.key) open("back");
@@ -1238,8 +1293,20 @@ const TV_SCRIPT = `<script>
     var s = band && (band.tone !== "off" || band.still) ? band.song : null;
     var key = s && s.uri ? s.uri + "|" + (s.slug || "") + "|" + (s.btn || "") : "";
     if (key === song.key) return;
-    song = { key: key, next: [], about: null, facts: null, genius: null, extra: null, more: null };
-    song.readAt = "";
+    song = { key: key, next: [], about: null, facts: null, genius: null, extra: null, more: null, who: null };
+    /* BACK FROM THE ARTIST'S SCREEN, THE SAME SONG STILL ON: what the page
+       knew of it when it left is put back at once (the owner, 2026-12-30:
+       "when i go back to the menu it shows about this song but the about
+       fine and play the album show up quite a bit later"), and asked for
+       again behind it, as for any song. */
+    var st = left && key && left.key === key ? left : null; left = null;
+    if (st) {
+      var o = st.song || {};
+      song.next = o.next || []; song.about = o.about || null; song.facts = o.facts || null; song.genius = o.genius || null;
+      song.extra = o.extra || null; song.more = o.more || null; song.who = o.who || null; song.read = o.read || null; song.find = o.find || null;
+      song.full = !!o.full;
+      if (st.more) { band.more = band.more || {}; ["album", "dj", "artist", "back"].forEach(function (k) { if (!band.more[k] && st.more[k]) band.more[k] = st.more[k]; }); }
+    }
     if (!key || !(s.slug || s.btn || s.isrc || band.artist)) return;
     /* Two asks: what comes next and the DJ's words (the house's own records,
        at once), and the song facts (open databases, a few seconds the first
@@ -1254,13 +1321,41 @@ const TV_SCRIPT = `<script>
     }).catch(function () {});
     /* By the song's code when the answer carries one, else by its title and
        artist (the house finds it by name). */
-    if (s.isrc || band.artist) song.readAt = at + "&isrc=" + enc(s.isrc || "") + "&ms=" + enc(s.ms || "") + "&a=" + enc(band.artist || "") + "&al=" + enc(band.album || "");
+    var full = s.isrc || band.artist ? at + "&isrc=" + enc(s.isrc || "") + "&ms=" + enc(s.ms || "") + "&a=" + enc(band.artist || "") + "&al=" + enc(band.album || "") : "";
     song.readGot = Date.now();
-    if (s.isrc || band.artist) fetch(at + "&isrc=" + enc(s.isrc || "") + "&ms=" + enc(s.ms || "") + "&a=" + enc(band.artist || "") + "&al=" + enc(band.album || ""), { cache: "no-store" }).then(got()).then(function (a) {
+    if (!full) return;
+    /* WHAT THE HOUSE KEEPS FIRST, THE REST WHEN IT COMES (the owner,
+       2026-12-30: "build both parts"; their logs: the full answer took 11 s
+       at the median the first time a song was asked about). Two asks side by
+       side: kept=1 is the house's own records and answers at once; the full
+       one waits on the open databases and takes its place. */
+    if (band.artist) { song.keptAt = full + "&kept=1"; keptAsk(false); }
+    function whole(a) {
+      if (song.key !== key) return;
+      song.full = true; song.pending = false;
       /* Reading alone is an answer too (Codex, 2026-11-22): a song with no
-         facts still has its Guardian pieces or its web search. */
-      if (!a || song.key !== key || !(a.facts || a.genius || a.extra || a.read || a.find)) return;
-      song.facts = a.facts || null; song.genius = a.genius || null; song.extra = a.extra || null; song.read = a.read || null; song.find = a.find || null; drawSong();
+         facts still has its Guardian pieces or its web search. An answer
+         with nothing in it (the house's hourly limit) leaves what was kept. */
+      if (a && (a.facts || a.genius || a.extra || a.read || a.find)) {
+        song.facts = a.facts || null; song.genius = a.genius || null; song.extra = a.extra || null; song.read = a.read || null; song.find = a.find || null;
+      }
+      drawSong();
+      if (view === "about" && aboutKey === song.key) fillAbout();
+    }
+    fetch(full, { cache: "no-store" }).then(got()).then(whole).catch(function () { whole(null); });
+  }
+  /* What the house keeps of the song, and the artist's row: never behind the
+     open databases. again (news of a search, a search under way): the
+     reading as it stands now, whatever came before. */
+  function keptAsk(again) {
+    var key = song.key, at = song.keptAt; if (!key || !at) return;
+    fetch(at, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (a) {
+      if (!a || song.key !== key) return;
+      song.who = a.who || null;
+      if (again || !song.full) { song.read = a.read || null; song.find = a.find || null; }
+      if (!song.full) { song.facts = a.facts || null; song.genius = a.genius || null; song.extra = a.extra || null; song.pending = !!a.pending; }
+      drawSong();
+      if (view === "about" && aboutKey === song.key) fillAbout();
     }).catch(function () {});
   }
   /* The band and the display, from the one answer. */
@@ -1273,7 +1368,7 @@ const TV_SCRIPT = `<script>
     var c = b.ctl || null;
     all("[data-t=main]").forEach(function (m) {
       m.setAttribute("data-do", c ? c.do : ""); m.setAttribute("data-device", c ? c.device : "");
-      m.setAttribute("data-btn", c && c.btn ? String(c.btn) : "");
+      m.setAttribute("data-btn", c && c.btn ? String(c.btn) : ""); m.setAttribute("data-al", c && c.album ? c.album : "");
       m.setAttribute("aria-label", c ? c.label : "Nothing here to pause or play"); m.disabled = !c;
     });
     all("[data-t=skip],[data-t=prev]").forEach(function (s) {
@@ -1305,6 +1400,9 @@ const TV_SCRIPT = `<script>
        song's): drawn here, with the words, not with every look. */
     pic(q(".acover"), b.art);
     show(q(".awords"), !!a);
+    /* The song was never looked up and the answer is on its way: said, so a
+       page opened in its first seconds does not read as all there is. */
+    show(q(".alook"), !!song.pending && !song.full);
     if (a) {
       set(q(".albl"), [a.dj, a.label, a.years].filter(Boolean).join(" \\u00b7 "));
       set(q(".ah"), a.heading || ""); show(q(".ah"), !!a.heading);
@@ -1395,17 +1493,19 @@ const TV_SCRIPT = `<script>
   var news = null;
   function newsSeen() { try { return localStorage.getItem("tv:news") || ""; } catch (e) { return ""; } }
   function readAgain() {
-    var key = song.key, at = song.readAt; if (!key || !at) return;
+    if (!song.key || !song.keptAt) return;
     song.readGot = Date.now();
-    fetch(at, { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (a) {
-      if (!a || song.key !== key) return;
-      song.read = a.read || null; song.find = a.find || null; drawSong();
-      if (view === "about" && aboutKey === song.key) fillAbout();
-    }).catch(function () {});
+    keptAsk(true);
   }
   function newsTake(nw) {
     var was = news ? news.at : ""; news = nw || null;
-    if (news && news.at !== was) readAgain();
+    /* Not on the first look after the page opened or the song changed: the
+       song was asked about seconds ago, and that answer holds what the news
+       is of (the logs, 2026-12-30: every load of the page asked twice, ten
+       seconds apart, and the two waited on the same busy database, 12 to
+       14 s each where one alone took 5 to 9). */
+    var fresh = !was && Date.now() - (song.readGot || 0) < 30000;
+    if (news && news.at !== was && !fresh) readAgain();
     else if (song.find && (song.find.state === "asked" || song.find.more === "asked") && Date.now() - (song.readGot || 0) > 60000) readAgain();
     else if ((news ? news.at : "") !== was) drawSong();
   }
@@ -1680,13 +1780,15 @@ const TV_SCRIPT = `<script>
     if (!what || !dev || btn.getAttribute("aria-busy") === "true") return;
     btn.setAttribute("aria-busy", "true"); say("");
     /* A pause asks for the look with its answer (tv=1): see below. */
-    var body = "do=" + enc(what) + "&device=" + enc(dev) + (n ? "&btn=" + enc(n) : "") + (what === "pause" ? "&tv=1" : "");
+    /* The round button at an album's end (2026-12-30) names the album. */
+    var al = what === "album" ? btn.getAttribute("data-al") : "";
+    var body = "do=" + enc(what) + "&device=" + enc(dev) + (n ? "&btn=" + enc(n) : "") + (al ? "&album=" + enc(al) : "") + (what === "pause" ? "&tv=1" : "");
     fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: body, headers: HEAD })
       .then(function (r) { return r.json(); })
       .then(function (out) {
         if (!out || !out.ok) {
           btn.removeAttribute("aria-busy");
-          say((out && (NO[out.code] || out.why)) || "That did not work. Try again.");
+          say((out && ((what === "album" && (out.code === "gone" ? ALBUM_END_OVER : NO_ALBUM[out.code])) || NO[out.code] || out.why)) || "That did not work. Try again.");
           ask(true); return;
         }
         if (!/^h?(next|prev)$/.test(what)) hold = { until: Date.now() + 3900, live: what !== "pause" && what !== "hpause" };
@@ -1750,25 +1852,62 @@ const TV_SCRIPT = `<script>
     stuck: "Spotify took it, but the album is not what plays there.", failed: "The album did not start. Try again." };
   /* From a pause, "gone" is the pause over, or the speaker on something else since (2026-12-28). */
   var ALBUM_PAUSE_OVER = "The pause has ended, or the speaker is playing something else now, so the album was not started.";
+  /* At the album's own end (2026-12-30), "gone" is the speaker on something else since. */
+  var ALBUM_END_OVER = "The speaker is on something else now, so nothing was started.";
+  function endedHere() { return !!(band && band.ctl && band.ctl.do === "album"); }
   function albumPlay(btn) {
-    var uri = btn.getAttribute("data-uri"), dev = btn.getAttribute("data-device"), osay = q(".osay"), fromPause = pausedHere();
+    var uri = btn.getAttribute("data-uri"), dev = btn.getAttribute("data-device"), osay = q(".osay"), fromPause = pausedHere(), fromEnd = endedHere();
     if (!uri || !dev || btn.getAttribute("aria-busy") === "true") return;
     btn.setAttribute("aria-busy", "true"); set(osay, "Starting the album\\u2026"); show(osay, true);
     function no(t) { btn.removeAttribute("aria-busy"); set(osay, t); show(osay, true); }
     fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: "do=album&device=" + enc(dev) + "&album=" + enc(uri), headers: HEAD })
       .then(function (r) { return r.json(); })
       .then(function (out) {
-        if (!out || !out.ok) { no((out && ((fromPause && out.code === "gone" ? ALBUM_PAUSE_OVER : "") || NO_ALBUM[out.code] || NO[out.code] || out.why)) || NO_ALBUM.failed); return; }
+        if (!out || !out.ok) { no((out && ((out.code === "gone" ? (fromEnd ? ALBUM_END_OVER : fromPause ? ALBUM_PAUSE_OVER : "") : "") || NO_ALBUM[out.code] || NO[out.code] || out.why)) || NO_ALBUM.failed); return; }
         btn.removeAttribute("aria-busy"); show(osay, false);
         if (view === "more") open("back");
         /* FROM A PAUSE (2026-12-28, the owner: "build play the album and move
            while paused"): a play, so looked for at once, and a late "Paused"
            is not believed for a moment, as with the bar's own play (send). */
-        if (fromPause) { hold = { until: Date.now() + 3900, live: true }; ask(true); }
+        if (fromPause || fromEnd) { hold = { until: Date.now() + 3900, live: true }; ask(true); }
         setTimeout(function () { ask(true); }, 1500);
         setTimeout(function () { ask(true); }, 4000);
       })
       .catch(function () { no("The house could not be reached. Try again."); });
+  }
+  /* AT AN ALBUM'S END (the owner, 2026-12-30: "shouldnt there be more options
+     like playing agian or play artist"): two more rows of the song's menu.
+     MORE BY THE ARTIST is play now's own start by the artist's id: their
+     songs at once, and the DJ who carries an artist on (the house says which
+     in its answer, shown in the band). BACK TO THE PRESET that played before
+     the album is its key on the speaker, pressed by the home helper, as the
+     round button of a stopped preset presses it. Both then go back to where
+     the menu was opened from, and the music is looked for at once. */
+  function afterPlay(btn, body, failed) {
+    var osay = q(".osay");
+    if (btn.getAttribute("aria-busy") === "true") return;
+    btn.setAttribute("aria-busy", "true"); set(osay, "Starting\\u2026"); show(osay, true);
+    function no(t) { btn.removeAttribute("aria-busy"); set(osay, t); show(osay, true); }
+    fetch(base + "/wiim/transport", { method: "POST", cache: "no-store", body: body, headers: HEAD })
+      .then(function (r) { return r.json(); })
+      .then(function (out) {
+        if (!out || !out.ok) { no((out && (out.say || (out.code === "gone" ? ALBUM_END_OVER : "") || NO[out.code] || out.why)) || failed); return; }
+        btn.removeAttribute("aria-busy"); show(osay, false);
+        if (view === "more") open("back");
+        if (out.say) say(out.say);
+        hold = { until: Date.now() + 3900, live: true }; ask(true);
+        setTimeout(function () { ask(true); }, 1500);
+        setTimeout(function () { ask(true); }, 4000);
+      })
+      .catch(function () { no("The house could not be reached. Try again."); });
+  }
+  function artistPlay(btn) {
+    var uri = btn.getAttribute("data-uri"), dev = btn.getAttribute("data-device");
+    if (uri && dev) afterPlay(btn, "do=artist&device=" + enc(dev) + "&artist=" + enc(uri), "That did not start. Try again.");
+  }
+  function retPlay(btn) {
+    var n = btn.getAttribute("data-btn"), dev = btn.getAttribute("data-device");
+    if (n && dev) afterPlay(btn, "do=hkey&device=" + enc(dev) + "&btn=" + enc(n), "The preset did not start. Try again.");
   }
   /* THE HEART (2026-12-16): the song on the screen into Favorites or out
      again (favorites.js). The icon alone answers; words only when something
@@ -1806,13 +1945,20 @@ const TV_SCRIPT = `<script>
     })();
   }
   main.addEventListener("click", function (ev) {
+    /* Off to the artist's screen: what the page knows of this song is noted,
+       so the menu is whole at once on the way back (songLook, "tv:menu"). */
+    if (ev.target && ev.target.closest && ev.target.closest(".owho")) {
+      try { sessionStorage.setItem("tv:menu", JSON.stringify({ at: Date.now(), key: song.key, song: song, more: (band && band.more) || null })); } catch (e) {}
+    }
     var hb = ev.target && ev.target.closest ? ev.target.closest("[data-heart]") : null;
     if (hb) { heartPress(); return; }
-    var t = ev.target && ev.target.closest ? ev.target.closest("[data-t],[data-open],[data-page],[data-more],[data-album],.mroom") : null;
+    var t = ev.target && ev.target.closest ? ev.target.closest("[data-t],[data-open],[data-page],[data-more],[data-album],[data-artist],[data-ret],.mroom") : null;
     if (!t || t.disabled) return;
     if (t.hasAttribute("data-page")) turn(Number(t.getAttribute("data-page")));
     else if (t.hasAttribute("data-more")) askMore(t);
     else if (t.hasAttribute("data-album")) albumPlay(t);
+    else if (t.hasAttribute("data-artist")) artistPlay(t);
+    else if (t.hasAttribute("data-ret")) retPlay(t);
     else if (t.hasAttribute("data-t")) send(t);
     else if (t.hasAttribute("data-open")) open(t.getAttribute("data-open"));
     else moveTo(t);
@@ -1894,8 +2040,12 @@ const TV_SCRIPT = `<script>
        not send the screen to the buttons. */
     var voiced = /[?&]vs=/.test(qs);
     var steering = keep === "ctl" || (!sayEl.hidden && !voiced) || /[?&](rooms=all|tn=)/.test(qs) || (!voiced && keep !== "dis" && /^\\?room=[^&]*$/.test(qs));
-    if (/[?&]v=dis(?:&|$)/.test(qs)) steering = false;
-    if (!steering) { if (band && band.tone !== "off") open("dis"); else wantDis = /[?&](k|sp|mv)=/.test(qs); }
+    /* v=more: back from the artist's screen, to the menu it was opened
+       from, on the artist's row, when the song is still the one it was. */
+    var toMore = /[?&]v=more(?:&|$)/.test(qs);
+    if (/[?&]v=dis(?:&|$)/.test(qs) || toMore) steering = false;
+    if (!steering) { if (band && (band.tone !== "off" || (toMore && look(band)))) open("dis"); else wantDis = /[?&](k|sp|mv)=/.test(qs); }
+    if (toMore && moreOn()) { open("more"); if (view === "more" && seen(q(".owho"))) q(".owho").focus(); }
     /* Back from a press: Spotify's own answer comes a moment after its yes,
        so two more looks, the first a fresh read. */
     if (k || /[?&](sp|mv|tn)=/.test(qs)) { setTimeout(function () { ask(true); }, 2500); setTimeout(function () { ask(false); }, 8000); }

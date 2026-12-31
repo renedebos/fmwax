@@ -5,6 +5,7 @@ import { djForPlaylistId, guestForPlaylistId } from "./house.js";
 import {
   catalogFor, forgetPlayer, playerState, programsKV, resolveDevice, spotify, withBudget,
 } from "./services.js";
+import { noteAlbumStart } from "./albumnote.js";
 import { STALE_WAITS_MS, liftToLossless, playingOneOf } from "./lossless.js";
 
 // THE EXPLICIT FIELD, and why it is shaped the way it is.
@@ -422,7 +423,10 @@ export async function startUrisOnDevice(env, uris, deviceName, budget, { positio
 // playOnDevice throws (a speaker asleep: sleptThrough in endless.js).
 // `from` (2026-12-13, the bar's play-again): the song of the album to start
 // at, and its place; the first song from its start otherwise.
-export async function startAlbumOnDevice(env, album, deviceName, budget, from = null) {
+// An album seen playing is written down for its end (albumnote.js,
+// 2026-12-30), from this same read-back; `opts.back` answers the preset that
+// played in the room before it, where the caller knows.
+export async function startAlbumOnDevice(env, album, deviceName, budget, from = null, opts = {}) {
   env = withBudget(env, budget);
   const contextUri = String(album?.uri ?? "");
   if (!/^spotify:album:[A-Za-z0-9]+$/.test(contextUri)) throw new Error("not a Spotify album");
@@ -432,7 +436,9 @@ export async function startAlbumOnDevice(env, album, deviceName, budget, from = 
     position_ms: at ? Math.max(0, Number(at.positionMs) || 0) : 0 }, env.__staleWaitsMs ? 0 : START_WAIT_MS);
   let st;
   try { st = await playerState(env); } catch { return "sent"; }
-  return startedContext(st, deviceId, contextUri) ? "ok" : "stuck";
+  if (!startedContext(st, deviceId, contextUri)) return "stuck";
+  await noteAlbumStart(env, st, deviceName, opts?.back ?? null);
+  return "ok";
 }
 
 // Start a saved playlist on a named device and verify it actually took —
